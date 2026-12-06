@@ -65,7 +65,9 @@ The white, lab-sheet design made for System Zero and Breadboard Brain, shared by
 
 ## Deploying
 
-Any static host. With Cloudflare Pages: build command `bun install --frozen-lockfile && bun run build`, output directory `dist`, environment variables `SITE_URL` (the site's address) and `BUN_VERSION` = `1.4.5`. For a GitHub Pages project site, also set `BASE_PATH` (e.g. `/field-notes/`). Downloads are never part of the build (see "Downloads" above), so no file in it comes near Cloudflare Pages' 25 MiB limit.
+The site is live at **https://ramseskamanda.github.io/field-notes/**, on GitHub Pages. `.github/workflows/deploy.yml` builds it and publishes it on every push to `main`, with `SITE_URL=https://ramseskamanda.github.io` and `BASE_PATH=/field-notes/` (every internal link goes through `src/lib/url.ts`, so the site works under that sub-path). So publishing a post is: `bun run sync`, `bun run release --publish` if it has downloads, then commit and push.
+
+For a custom domain later: set it in the repository's Pages settings, then change `SITE_URL` in the workflow to it and `BASE_PATH` to `/`. Any other static host works too: build command `bun install --frozen-lockfile && bun run build`, output `dist`, the same two variables, and `BUN_VERSION` = `1.4.5`.
 
 ## Fonts
 
