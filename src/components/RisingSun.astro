@@ -48,11 +48,11 @@ const ROWS = 27;
 		const REST = mix(HOLE, HOLE, 0);
 		const NEAR = mix(HOLE, LOW, 0.7);
 		// The halo: pale dots around the rim, its outer edge rolling in a few broad waves, a faint ripple drifting outward.
-		const HALO = 3.2; // its width, in cells
+		const HALO = 1.8; // its width, in cells
 		const WAVES = [
-			[3, 0.75, 0.9, 0], // waves around the rim, amplitude in cells, speed, phase
-			[5, 0.45, -0.7, 1.3],
-			[2, 0.4, 0.5, 2.1],
+			[3, 0.7, 1.6, 0], // waves around the rim, amplitude in cells, speed, phase
+			[2, 0.45, -1.1, 2.1],
+			[5, 0.3, 1.3, 1.3],
 		];
 		const HALO_SHADES = 8;
 		const halos = Array.from({ length: HALO_SHADES + 1 }, (_, k) => mix(HOLE, LOW, 0.25 + (0.75 * k) / HALO_SHADES));
@@ -84,7 +84,7 @@ const ROWS = 27;
 			let edge = R + HALO;
 			for (const [k, amp, speed, phase] of WAVES) edge += amp * Math.sin(k * a + speed * clock + phase);
 			const s = clamp((edge - d) / (0.5 * (edge - R))); // full strength over its inner half, fading over the outer half
-			return s * s * (3 - 2 * s) * (0.75 + 0.25 * Math.sin((d - R) * 2.6 - clock * 1.8));
+			return s * s * (3 - 2 * s) * (0.7 + 0.3 * Math.sin((d - R) * 3 - clock * 3));
 		};
 
 		const draw = () => {
@@ -131,7 +131,7 @@ const ROWS = 27;
 					const g = pointer.glow > 0.01 ? pointer.glow * Math.exp(-((x - pointer.x) ** 2 + (y - pointer.y) ** 2) / 7) : 0;
 					const h = y < HORIZON ? halo(x, y) : 0;
 					if (h > 0.03) {
-						dot(glow[Math.round(h * HALO_SHADES)], i, j, pitch * (0.085 * Math.max(v, 0.5) + 0.12 * h + 0.1 * g));
+						dot(glow[Math.round(h * HALO_SHADES)], i, j, pitch * (0.085 * Math.max(v, 0.5) + 0.1 * h + 0.1 * g));
 						continue;
 					}
 					const r = pitch * (0.085 * v + 0.1 * g);
