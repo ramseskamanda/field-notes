@@ -1,0 +1,18 @@
+$ 65 0.0005 12 50 5 50 5e-11
+34 D1N4148 0 2.5e-9 0.6 1.75 100
+g 96 240 96 272 0 0
+i 96 240 96 160 0 2e-05
+w 96 160 224 160 0
+c 224 160 224 240 2 1e-06 0
+g 224 240 224 272 0 0
+w 224 160 352 160 0
+r 352 160 352 240 0 100000
+g 352 240 352 272 0 0
+207 224 160 224 136 4 m
+x 200 304 208 312 4 12 Cm\s1\suF
+x 328 304 336 312 4 12 Rm\s100k
+x 96 72 104 80 4 12 Slide\sthe\scurrent:\sthe\svoltage
+x 96 88 104 96 4 12 settles\sat\scurrent\sx\sresistance
+x 96 104 104 112 4 12 in\sabout\shalf\sa\ssecond.
+38 1 0 0 4e-05 Input\scurrent\s(A)
+o 3 64 0 4098 5 0.1 0 1 membrane\svoltage
