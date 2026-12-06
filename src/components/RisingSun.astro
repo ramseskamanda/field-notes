@@ -1,5 +1,6 @@
 ---
-// A sun of dots rising over a horizon. It follows the pointer up and down and settles back when let go.
+// A sun of dots rising over a horizon, ringed by a slowly rolling halo. It follows the pointer up and down and settles
+// back when let go.
 const COLS = 47;
 const ROWS = 27;
 ---
@@ -8,7 +9,7 @@ const ROWS = 27;
 	<canvas
 		class="sun-canvas"
 		role="img"
-		aria-label="A sun made of dots, rising over a thin horizon line, with its reflection below. It follows the pointer up and down."
+		aria-label="A sun made of dots, ringed by a soft, slowly rolling halo, rising over a thin horizon line, with its reflection below. It follows the pointer up and down."
 	></canvas>
 </figure>
 
@@ -46,6 +47,15 @@ const ROWS = 27;
 		const shades = Array.from({ length: SHADES + 1 }, (_, k) => mix(SUN, LOW, (k / SHADES) ** 1.6));
 		const REST = mix(HOLE, HOLE, 0);
 		const NEAR = mix(HOLE, LOW, 0.7);
+		// The halo: pale dots around the rim, its outer edge rolling in a few broad waves, a faint ripple drifting outward.
+		const HALO = 3.2; // its width, in cells
+		const WAVES = [
+			[3, 0.75, 0.9, 0], // waves around the rim, amplitude in cells, speed, phase
+			[5, 0.45, -0.7, 1.3],
+			[2, 0.4, 0.5, 2.1],
+		];
+		const HALO_SHADES = 8;
+		const halos = Array.from({ length: HALO_SHADES + 1 }, (_, k) => mix(HOLE, LOW, 0.25 + (0.75 * k) / HALO_SHADES));
 
 		let size = { w: 0, h: 0 };
 		let pitch = 0;
@@ -65,6 +75,17 @@ const ROWS = 27;
 
 		const sun = { x: CX, y: SET, vx: 0, vy: 0, tx: CX, ty: SET, rate: SLOW };
 		const pointer = { x: 0, y: 0, glow: 0, on: false };
+		let clock = 0; // seconds, for the halo
+
+		const halo = (x: number, y: number) => {
+			const d = Math.hypot(x - sun.x, y - sun.y);
+			if (d < R - 1 || d > R + HALO + 1.5) return 0;
+			const a = Math.atan2(y - sun.y, x - sun.x);
+			let edge = R + HALO;
+			for (const [k, amp, speed, phase] of WAVES) edge += amp * Math.sin(k * a + speed * clock + phase);
+			const s = clamp((edge - d) / (0.5 * (edge - R))); // full strength over its inner half, fading over the outer half
+			return s * s * (3 - 2 * s) * (0.75 + 0.25 * Math.sin((d - R) * 2.6 - clock * 1.8));
+		};
 
 		const draw = () => {
 			const { x: cx, y: cy } = sun;
@@ -72,6 +93,7 @@ const ROWS = 27;
 			const rest = new Path2D();
 			const near = new Path2D();
 			const lit: Path2D[] = shades.map(() => new Path2D());
+			const glow: Path2D[] = halos.map(() => new Path2D());
 			const dot = (p: Path2D, i: number, j: number, r: number) => {
 				const x = (i + 0.5) * pitch;
 				const y = (j + 0.5) * pitch;
@@ -107,6 +129,11 @@ const ROWS = 27;
 					}
 					const v = vignette(x, y);
 					const g = pointer.glow > 0.01 ? pointer.glow * Math.exp(-((x - pointer.x) ** 2 + (y - pointer.y) ** 2) / 7) : 0;
+					const h = y < HORIZON ? halo(x, y) : 0;
+					if (h > 0.03) {
+						dot(glow[Math.round(h * HALO_SHADES)], i, j, pitch * (0.085 * Math.max(v, 0.5) + 0.12 * h + 0.1 * g));
+						continue;
+					}
 					const r = pitch * (0.085 * v + 0.1 * g);
 					if (r > pitch * 0.004) dot(g > 0.2 ? near : rest, i, j, r);
 				}
@@ -115,6 +142,10 @@ const ROWS = 27;
 			ctx.fill(rest);
 			ctx.fillStyle = NEAR;
 			ctx.fill(near);
+			glow.forEach((p, k) => {
+				ctx.fillStyle = halos[k];
+				ctx.fill(p);
+			});
 			lit.forEach((p, k) => {
 				ctx.fillStyle = shades[k];
 				ctx.fill(p);
@@ -139,17 +170,18 @@ const ROWS = 27;
 			draw();
 		} else {
 			draw();
+			// The halo always moves, so the loop runs while the sun is on screen.
 			let running = false;
+			let visible = true;
 			let then = 0;
-			const settled = () =>
-				Math.abs(sun.y - sun.ty) < 0.002 &&
-				Math.abs(sun.vy) < 0.002 &&
-				Math.abs(sun.x - sun.tx) < 0.002 &&
-				Math.abs(sun.vx) < 0.002 &&
-				Math.abs(pointer.glow - (pointer.on ? 1 : 0)) < 0.002;
 			const frame = (now: number) => {
+				if (!visible) {
+					running = false;
+					return;
+				}
 				const dt = Math.min(1 / 30, (now - then) / 1000); // a long gap (a background tab) is not caught up
 				then = now;
+				clock += dt;
 				const w = sun.rate;
 				for (const [p, v, t] of [['y', 'vy', 'ty'], ['x', 'vx', 'tx']] as const) {
 					sun[v] += (w * w * (sun[t] - sun[p]) - 2 * w * sun[v]) * dt;
@@ -157,15 +189,18 @@ const ROWS = 27;
 				}
 				pointer.glow += ((pointer.on ? 1 : 0) - pointer.glow) * (1 - Math.exp(-dt * 6));
 				draw();
-				if (settled()) running = false;
-				else requestAnimationFrame(frame);
+				requestAnimationFrame(frame);
 			};
 			const wake = () => {
-				if (running) return;
+				if (running || !visible) return;
 				running = true;
 				then = performance.now();
 				requestAnimationFrame(frame);
 			};
+			new IntersectionObserver(([entry]) => {
+				visible = entry.isIntersecting;
+				wake();
+			}).observe(canvas);
 
 			window.setTimeout(() => {
 				if (!pointer.on) sun.ty = RISEN;
