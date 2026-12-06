@@ -1,22 +1,6 @@
-// Makes a research repository's Markdown work as pages of this site, without changing the Markdown itself.
-//
-// Each project's published files sit under <root>/<project>/ at the same paths they have in the project's own (private)
-// repository, so a post's relative links mean the same thing here as there. This plugin:
-// - drops the post's own H1 and the italic byline under it: the page header renders both from the front matter;
-// - resolves relative links and images against the post's place in its repository:
-//   images and media -> /media/<project>/<repo path> (copied there by scripts/media.ts; a missing file fails the build);
-//   a file the post lists under `downloads:` -> its asset in the post's GitHub release (src/lib/downloads.ts);
-//   another post -> its page, /<project>/<post id>/;
-//   any other repository file or folder -> no link at all: the repositories are private, so the link's text stays, as
-//   plain text;
-// - reports what a post uses (onMedia for files to serve, onDownload for its downloads, onFile for files components
-//   read at build time, such as <Circuit file="...">, onImport for the modules it imports), which scripts/sync.ts uses
-//   to copy exactly those;
-// - marks a GIF with an MP4 beside it so rehype-figures can show the video (with the GIF as fallback).
-//
-// Two modes. The site passes { root }: the project is the first folder under root. The scripts pass { repo, project }:
-// scripts/sync.ts reads the post in the research repository itself, before anything is copied, with strict on, so a
-// link to a file that doesn't exist fails even though the link will be dropped.
+// Resolves a post's relative links: media to /media/<project>/, downloads to their release, other posts to their
+// pages; links to any other repository file keep their text only. Also drops the post's own title and byline, and
+// reports what the post uses (for scripts/sync.ts). The site passes { root }; the scripts pass { repo, project }.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseFrontmatter } from '@astrojs/markdown-remark';
@@ -26,7 +10,7 @@ import { postId } from '../lib/post-id.ts';
 
 const MEDIA = /\.(png|jpe?g|gif|svg|webp|avif|mp4|webm)$/i;
 const ABSOLUTE = /^([a-z][a-z0-9+.-]*:|\/|#)/i;
-// A relative src or href in raw HTML is never rewritten, so it would 404 under /<project>/<id>/.
+// Relative src or href in raw HTML isn't rewritten, so it would 404.
 const RAW_RELATIVE = /\b(?:src|href|poster)\s*=\s*(?!["']?(?:[a-z][a-z0-9+.-]*:|\/|#))/i;
 
 const encodePath = (rel) => rel.split('/').map(encodeURIComponent).join('/');
@@ -52,7 +36,6 @@ export default function remarkRepoPaths({ root, repo: fixedRepo, project: fixedP
 		const dir = path.dirname(source);
 		const where = `${project}/${path.relative(repo, source)}`;
 		const frontmatter = file.data.astro?.frontmatter ?? {};
-		// Astro renders every post at content sync, drafts included; a draft that is not shown must not break the build.
 		const hiddenDraft = frontmatter.draft === true && !showDrafts;
 		const media = (rel) => `${site}media/${project}/${encodePath(rel)}`;
 
@@ -64,8 +47,6 @@ export default function remarkRepoPaths({ root, repo: fixedRepo, project: fixedP
 			return back;
 		};
 
-		// Downloads live in the research repository (checked in strict mode) and in the post's release, never in the site's
-		// copy: here they are found in the manifest the sync wrote.
 		const post = path.relative(repo, source).split(path.sep).join('/');
 		const downloads = new Map();
 		for (const d of frontmatter.downloads ?? []) {
@@ -113,7 +94,6 @@ export default function remarkRepoPaths({ root, repo: fixedRepo, project: fixedP
 					throw new Error(`${where}: missing media ${rel}`);
 				}
 				onMedia?.(rel);
-				// rehype-figures reads the file for its size; it resolves this path against the site's content root.
 				const props = { dataRepoPath: `${project}/${rel}` };
 				const mp4 = rel.replace(/\.gif$/i, '.mp4');
 				if (mp4 !== rel && fs.existsSync(path.join(repo, mp4))) {
@@ -129,14 +109,13 @@ export default function remarkRepoPaths({ root, repo: fixedRepo, project: fixedP
 		const setProps = (node, props) => {
 			node.data = { ...node.data, hProperties: { ...node.data?.hProperties, ...props } };
 		};
-		// Reference-style images ([id]: path) are images too: their definition is rewritten as one, and the image gets its props.
+		// Reference-style images ([id]: path) are images too.
 		const imageIds = new Set();
 		walk(tree, (node) => {
 			if (node.type === 'imageReference') imageIds.add(node.identifier);
 			if (node.type === 'html' && !hiddenDraft && RAW_RELATIVE.test(node.value)) {
 				throw new Error(`${where}: raw HTML with a relative src or href is not rewritten; use Markdown syntax: ${node.value.slice(0, 80)}`);
 			}
-			// Components that read a repository file at build time (<Circuit file="circuits/...">) need it copied too.
 			if ((node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement') && onFile) {
 				for (const a of node.attributes ?? []) {
 					if (a.type === 'mdxJsxAttribute' && a.name === 'file' && typeof a.value === 'string') onFile(inRepo(a.value, `<${node.name} file="${a.value}">`));
@@ -164,7 +143,6 @@ export default function remarkRepoPaths({ root, repo: fixedRepo, project: fixedP
 		walk(tree, (node) => {
 			if (node.type === 'imageReference' && defProps.has(node.identifier)) setProps(node, defProps.get(node.identifier));
 		});
-		// The repository is private, so a link into it would 404: keep its text and drop the link.
 		walk(tree, (node) => {
 			if (node.children?.some((c) => unlink.has(c))) node.children = node.children.flatMap((c) => (unlink.has(c) ? c.children : [c]));
 		});

@@ -1,10 +1,5 @@
-// Turns a paragraph holding only an image into a numbered <figure> (wider than the text column), with width and height
-// so the page doesn't jump while images load. The media sits on a "plate" the colour of the figures' own background.
-// A GIF with an MP4 beside it becomes a <video> with controls (the GIF stays inside as the fallback); a still image links
-// to its full-size file. Tables get a scrolling wrapper for narrow screens. A title on the image becomes a caption.
-//
-// Size: a PNG that records its resolution (matplotlib writes it) is shown at its print size, 96 CSS pixels per inch, so
-// chart text comes out the same size in every figure whatever its pixel count. Wide figures are still capped by the column.
+// Turns a paragraph holding only an image into a numbered <figure>; a GIF with an MP4 beside it becomes a <video>.
+// A PNG that records its resolution is shown at print size (96 CSS px per inch), so chart text matches across figures.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -37,7 +32,6 @@ export default function rehypeFigures({ repo }) {
 			const size = measure(path.join(repo, p.dataRepoPath));
 			if (size) {
 				const [w, h, dpi] = size;
-				// Only scale down: a figure drawn at screen resolution or lower keeps its pixel size.
 				const scale = dpi && dpi > 96 ? 96 / dpi : 1;
 				[p.width, p.height] = [Math.round(w * scale), Math.round(h * scale)];
 			}
@@ -66,7 +60,6 @@ export default function rehypeFigures({ repo }) {
 			delete img.properties.title;
 			children.push({ type: 'element', tagName: 'figcaption', properties: {}, children: [{ type: 'text', value: String(title) }] });
 		}
-		// The number is drawn by CSS from data-fig, so it is presentation only and never part of the post's text.
 		count += 1;
 		return { type: 'element', tagName: 'figure', properties: { className: video ? ['figure', 'figure-video'] : ['figure'], dataFig: count }, children };
 	};

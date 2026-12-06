@@ -1,5 +1,4 @@
-// Joins a number to its unit with a no-break space ("5 V", "50 µA", "100 ms"), so a line never ends on the number and
-// starts the next with the unit. The text is otherwise unchanged; code and typeset maths are left alone.
+// Joins a number to its unit with a no-break space ("5 V", "100 ms"); code and maths are left alone.
 const SKIP = new Set(['code', 'pre', 'script', 'style', 'svg']);
 const UNIT = String.raw`(?:[pnµumkMG]?(?:V|A|F|Hz|s|Ω|W|m)|ohms?|°C)`;
 const PATTERN = new RegExp(String.raw`(\d) (?=${UNIT}(?![\p{L}\p{N}]))`, 'gu');

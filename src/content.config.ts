@@ -4,9 +4,7 @@ import { z } from 'astro/zod';
 import { CONTENT_ROOT } from './lib/content';
 import { postId } from './lib/post-id';
 
-// Every project's posts, read from its copy under projects/ (or .drafts/ for a preview). They are Markdown or MDX, as
-// written in the research repository. "system-zero/posts/00-does-a-system-one-model-know-connect-four.md" gets the id
-// "system-zero/does-a-system-one-model-know-connect-four" and the page /system-zero/does-a-system-one-model-know-connect-four/.
+// "system-zero/posts/00-some-title.md" gets the id "system-zero/some-title" and the page /system-zero/some-title/.
 const posts = defineCollection({
 	loader: glob({
 		base: CONTENT_ROOT,
@@ -19,7 +17,6 @@ const posts = defineCollection({
 		date: z.coerce.date(),
 		part: z.number().int().nonnegative(),
 		draft: z.boolean().default(false),
-		/** Files from the repository that go out with the post, listed under it as downloads. */
 		downloads: z.array(z.string()).default([]),
 	}),
 });

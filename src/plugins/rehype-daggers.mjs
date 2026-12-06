@@ -1,5 +1,4 @@
-// Wraps each dagger (†) in prose in <span class="dagger">, so the marks the posts use for "worked out after the results"
-// can be set as one consistent, easy-to-spot sign. The text is unchanged; code is left alone.
+// Wraps each dagger (†) in prose in <span class="dagger"> for styling; code is left alone.
 const SKIP = new Set(['code', 'pre', 'script', 'style', 'svg']);
 
 export default function rehypeDaggers() {

@@ -1,5 +1,4 @@
 # Builds the site and publishes it to GitHub Pages on every push to main.
-# The build reads only this repository: the synced posts in projects/, never the research repositories.
 name: Deploy
 
 on:
@@ -23,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.5 # the version that wrote bun.lock (packageManager in package.json)
+          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - run: bun run build
         env:

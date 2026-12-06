@@ -1,7 +1,4 @@
-// Copies each GitHub-style footnote ([^1]) into a <span class="sidenote"> right after its reference, so on wide screens
-// the note sits in the right margin beside its line (CSS floats it there). The list of footnotes at the end stays, for
-// narrow screens; each item that also has a margin copy is marked .has-sidenote so CSS can hide it where the copy shows.
-// References inside tables, headings and summaries keep only the list entry.
+// Copies each footnote into a margin note beside its reference; the list at the end stays for narrow screens.
 const isEl = (n, tag) => n?.type === 'element' && (!tag || n.tagName === tag);
 const NO_NOTE = new Set(['table', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'summary', 'figure', 'pre', 'code']);
 

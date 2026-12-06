@@ -1,20 +1,8 @@
-// Copies each project's finished posts, and exactly the files they use, from its private research repository (the
-// `source` in src/projects.ts) into projects/<id>/, at the same paths they have there. What a post uses: its figures and
-// media (with the MP4 beside each GIF) and the files its components read at build time (<Circuit file="...">). Nothing
-// else in the repository is read into the site.
-//
-// A post's downloads (the files under `downloads:` in its front matter, its raw records) are not copied into the site:
-// they go out as the assets of the post's GitHub release (src/lib/downloads.ts). The sync lists them, with their sizes
-// and SHA-256, in projects/<id>/downloads.json, and stages them in releases/<tag>/ for scripts/release.ts to upload.
-//
-// Files under projects/<id>/ that no post uses any more are removed, so `git status` here shows exactly what is about
-// to go out. Nothing is written until every project checks out: a link to a draft, a missing or private file, a
-// component the site doesn't have, two downloads with one name, or a hit from the repository's own publish scan stops
-// the sync.
-//
-//   bun run sync                    finished posts, into projects/ (commit the result to publish it)
+// Copies each project's finished posts, and only the files they use, into projects/<id>/. Downloads are listed in
+// downloads.json and staged in releases/ for their GitHub release. Nothing is written if any check fails.
+//   bun run sync                    finished posts, into projects/
 //   bun run sync --only system-zero one project
-//   bun run sync --drafts           drafts too, into .drafts/ (never committed), for `bun run drafts`
+//   bun run sync --drafts           drafts too, into .drafts/ (never committed)
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -29,9 +17,8 @@ const drafts = args.includes('--drafts');
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
 const OUT = path.join(SITE, drafts ? '.drafts' : 'projects');
 const STAGE = path.join(SITE, 'releases');
-const PAGES_LIMIT = 25 * 1024 * 1024; // Cloudflare Pages serves no file larger than this
+const GITHUB_LIMIT = 100 * 1024 * 1024; // GitHub refuses larger files
 const TEXT = /\.(mdx?|txt|csv|tsv|json|jsonl|ya?ml)$|(^|\/)(README|SHA256SUMS)[^/]*$/i;
-// Components a post imports as ../site/src/components/<Name>.astro; the site keeps its own copy of each, per project.
 const COMPONENT = /^\.\.\/site\/src\/components\/([\w-]+\.astro)$/;
 
 if (only && !PROJECTS.some((p) => p.id === only)) throw new Error(`No project "${only}" in src/projects.ts`);
@@ -83,7 +70,7 @@ for (const p of PROJECTS.filter((p) => !only || p.id === only)) {
 		if (/\.gif$/i.test(f) && !used.media.has(f.replace(/\.gif$/i, '.mp4'))) console.warn(`${p.id}: ${f} has no MP4 beside it; it will show as a looping GIF`);
 	}
 
-	// Downloads: one release per post. Release assets have no folders, so the names within a post must differ.
+	// One release per post; release assets have no folders, so names within a post must differ.
 	const manifest: Manifest = {};
 	const tags = new Map<string, string>();
 	for (const [post, d] of used.downloads) {
@@ -105,8 +92,7 @@ for (const p of PROJECTS.filter((p) => !only || p.id === only)) {
 	const wanted = [...new Set([...used.posts, ...used.media, ...used.files])].sort();
 	if (wanted.includes(MANIFEST)) problems.push(`${p.id}: a post uses ${MANIFEST}, the name the site keeps for its list of downloads`);
 
-	// The repository's own check for what may go out (System Zero has one), on every text file,
-	// downloads included.
+	// The repository's own pre-publication scan, if it has one.
 	const scan = path.join(repo, 'private/publish/scan_files.py');
 	const texts = [...wanted, ...Object.values(manifest).flatMap((r) => r.files.map((f) => f.path))].filter((f) => TEXT.test(f));
 	if (existsSync(scan) && texts.length) {
@@ -129,14 +115,13 @@ for (const { id, repo, out, wanted, posts, manifest } of plans) {
 		const from = path.join(repo, rel);
 		const to = path.join(out, rel);
 		const bytes = statSync(from).size;
-		if (bytes > PAGES_LIMIT) console.warn(`${id}: ${rel} is ${mib(bytes)}, over Cloudflare Pages' 25 MiB limit for one file`);
+		if (bytes > GITHUB_LIMIT) console.warn(`${id}: ${rel} is ${mib(bytes)}; GitHub refuses files over 100 MiB`);
 		if (existsSync(to) && hash(from) === hash(to)) continue;
 		lines.push(`${existsSync(to) ? '~' : '+'} ${rel} (${size(bytes)})`);
 		mkdirSync(path.dirname(to), { recursive: true });
 		copyFileSync(from, to);
 	}
 
-	// The list of downloads, committed with the posts; the files themselves only in releases/ (never committed).
 	const list = path.join(out, MANIFEST);
 	const json = `${JSON.stringify(manifest, null, '\t')}\n`;
 	if (Object.keys(manifest).length) {
@@ -157,7 +142,6 @@ for (const { id, repo, out, wanted, posts, manifest } of plans) {
 	console.log(`${id}: ${posts.length} post${posts.length === 1 ? '' : 's'}, ${wanted.length} files${lines.length ? '' : ', no changes'}`);
 	for (const l of lines) console.log(`  ${l}`);
 
-	// Stage each release's files for upload: finished posts only, never drafts.
 	if (drafts) continue;
 	for (const old of existsSync(STAGE) ? readdirSync(STAGE) : []) {
 		if (old.startsWith(`${id}-part-`) && !Object.values(manifest).some((r) => r.tag === old)) rmSync(path.join(STAGE, old), { recursive: true });

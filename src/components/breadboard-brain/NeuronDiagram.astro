@@ -1,8 +1,5 @@
 ---
-// The textbook neuron, drawn for this series (original artwork). Signals flow left to right: dendrites collect inputs,
-// the cell body adds them up, the start of the axon (hillock and initial segment) decides whether to fire, the myelinated
-// axon carries the spike, and the terminals pass the signal on at synapses. Labels checked against open textbooks
-// (journal 2026-12-06-diagram-labels). Colours come from the site's CSS variables (its inks and the two rail colours).
+// The textbook neuron, signals flowing left to right.
 interface Props {
 	caption?: string;
 }
@@ -23,7 +20,7 @@ const { caption } = Astro.props;
 			</marker>
 		</defs>
 
-		<!-- dendrites: thick trunks that branch and thin out -->
+		<!-- dendrites -->
 		<g class="nd-cell" fill="none" stroke-linecap="round">
 			<path d="M212,196 C180,170 150,150 118,112" stroke-width="9"></path>
 			<path d="M118,112 C100,92 84,84 58,80" stroke-width="5"></path>

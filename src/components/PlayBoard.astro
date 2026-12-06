@@ -1,8 +1,5 @@
 ---
-// A Connect Four board, against part 1's one-ply rule, implemented exactly as part 1's baseline (win if it can,
-// block if it must, otherwise the open column nearest the centre, ties to the left). You are the solid disc, the rule is
-// the ring. Without JavaScript the board stays an empty, disabled grid, the same size, so nothing moves when it loads.
-// On the Projects page (compact) it drops the caption that explains the rule.
+// Connect Four against the one-ply rule: win if it can, block if it must, otherwise the column nearest the centre.
 interface Props {
 	compact?: boolean;
 }
@@ -203,7 +200,6 @@ const ROWS = 6;
 			});
 		});
 
-		// Players take turns to start; the first game is yours.
 		reset.addEventListener('click', () => {
 			starter = starter === 'you' ? 'rule' : 'you';
 			newGame();

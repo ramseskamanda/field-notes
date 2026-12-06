@@ -12,13 +12,10 @@ import { url } from '../lib/url';
 import type { Project } from '../projects';
 
 interface Props {
-	/** The page's own title; the tab adds " · <project>" on a project's pages, " · <author>" elsewhere. */
 	title?: string;
 	description: string;
 	type?: 'website' | 'article';
-	/** A project's pages carry its mark, name and favicon in place of the site's. */
 	project?: Project;
-	/** Which navigation entry the page belongs to. */
 	section?: 'home' | 'projects' | 'philosophy';
 }
 
@@ -78,7 +75,7 @@ const year = new Date().getUTCFullYear();
 			<slot />
 		</main>
 		<script is:inline>
-			// Videos autoplay muted like GIFs; readers who ask for reduced motion get them paused, with controls.
+			// Reduced motion: pause autoplaying videos.
 			if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
 				for (const v of document.querySelectorAll('video[autoplay]')) {
 					v.removeAttribute('autoplay');

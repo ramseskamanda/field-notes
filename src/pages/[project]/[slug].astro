@@ -1,5 +1,5 @@
 ---
-import 'katex/dist/katex.min.css'; // KaTeX's own stylesheet and fonts, served by the site
+import 'katex/dist/katex.min.css';
 import path from 'node:path';
 import { render } from 'astro:content';
 import { AUTHOR } from '../../consts';
@@ -26,7 +26,6 @@ const date = post.data.date.toLocaleDateString('en-GB', { day: 'numeric', month:
 const two = (n: number) => String(n).padStart(2, '0');
 const href = (p: Post) => url(`${project.id}/${slugOf(p)}/`);
 
-// The files that go out with the post (its raw records): the assets of its GitHub release, as the sync listed them.
 const megabytes = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 const release = readManifest(path.join(CONTENT_ROOT, project.id))[`posts/${path.basename(post.filePath ?? '')}`];
 if (post.data.downloads.length && !release) throw new Error(`${post.id}: its downloads are not in ${project.id}/downloads.json; run bun run sync`);
@@ -35,7 +34,6 @@ const releasePage = release && `https://github.com/${RELEASES_REPO}/releases/tag
 
 type Item = { slug: string; text: string; children: Item[] };
 const toc: Item[] = [];
-// Section numbers in the contents match the numbers CSS puts on the body's h2s; the footnotes' own heading is not a section.
 for (const h of headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug !== 'footnote-label')) {
 	if (h.depth === 2 || toc.length === 0) toc.push({ slug: h.slug, text: h.text, children: [] });
 	else toc[toc.length - 1].children.push({ slug: h.slug, text: h.text, children: [] });
@@ -145,7 +143,7 @@ for (const h of headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slu
 </Base>
 
 <script>
-	// Marks the section being read in the contents rail. Without JavaScript the rail is a plain list of links.
+	// Marks the section being read in the contents.
 	const links = new Map<string, HTMLAnchorElement>();
 	for (const a of document.querySelectorAll<HTMLAnchorElement>('.toc a')) links.set(decodeURIComponent(a.hash.slice(1)), a);
 	const headings = [...document.querySelectorAll<HTMLElement>('.prose h2[id], .prose h3[id]')].filter((h) => links.has(h.id));
@@ -173,7 +171,7 @@ for (const h of headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slu
 		update();
 	}
 
-	// Margin notes float beside their line; when two would overlap, the later one moves down just enough.
+	// Moves a margin note down when it would overlap the one above.
 	const notes = [...document.querySelectorAll<HTMLElement>('.sidenote')];
 	if (notes.length) {
 		const place = () => {

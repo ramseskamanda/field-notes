@@ -1,11 +1,6 @@
-// Publishes each finished post's downloads as a GitHub release on RELEASES_REPO (src/lib/downloads.ts), one release per
-// post, from the files `bun run sync` staged in releases/<tag>/ and listed in projects/<project>/downloads.json.
-//
-//   bun run release              report only: which releases are up and match, and the command for each missing one
-//   bun run release --publish    create the missing releases (this publishes the files: run it only when you mean to)
-//
-// It never changes or deletes a release that already exists: one whose assets differ from the list is reported, for you
-// to deal with by hand. The repository must exist, have at least one commit, and be public, or readers couldn't download.
+// Publishes each post's downloads as a GitHub release, from the files `bun run sync` staged in releases/.
+//   bun run release              report what is published and what isn't
+//   bun run release --publish    create the missing releases (existing ones are never changed)
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';

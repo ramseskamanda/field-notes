@@ -1,11 +1,5 @@
 ---
-// The home page's figure: a sun rising over a horizon, drawn as a field of dots, in the same hand as Breadboard Brain's
-// neuron grid and System Zero's board. Every point of the grid is a dot; the ones the sun covers swell and take the
-// accent colour. Below the horizon, its reflection breaks into short lines of dots.
-//
-// The sun rises as the page opens. Then it follows the pointer: lift it higher, or push it below the horizon to set it,
-// and the dots around the pointer swell a little. Let go (or leave the field) and it settles back. On a touch screen,
-// drag it. Readers who ask for reduced motion see it already risen, and still.
+// A sun of dots rising over a horizon. It follows the pointer up and down and settles back when let go.
 const COLS = 47;
 const ROWS = 27;
 ---
@@ -30,11 +24,10 @@ const ROWS = 27;
 		const CX = cols / 2;
 		const RISEN = HORIZON - 0.32 * R; // where the sun's centre comes to rest
 		const SET = HORIZON + R + 1; // below the horizon, out of sight
-		const HIGHEST = R + 0.6; // the pointer can lift it until its top touches the top of the field
-		const DRIFT = 0.12; // how far it follows the pointer sideways, as a share of the pointer's distance from the middle
+		const HIGHEST = R + 0.6; // its top at the top of the field
+		const DRIFT = 0.12; // how far it follows the pointer sideways
 		const DELAY = 250; // ms before it starts to rise
-		// The sun moves on a critically damped spring: slow to start, no overshoot. Slow when it rises or settles back,
-		// quick when it follows the pointer.
+		// A critically damped spring: slow when rising or settling, quick when following the pointer.
 		const SLOW = 1.9;
 		const QUICK = 7;
 
@@ -44,12 +37,11 @@ const ROWS = 27;
 			return [0, 2, 4].map((k) => parseInt(h.slice(k, k + 2), 16));
 		};
 		const SUN = hex('--accent');
-		const LOW = [160, 181, 236]; // the light accent blue of the neuron field's fading waves
+		const LOW = [160, 181, 236]; // a light accent blue
 		const HOLE = hex('--hole');
 		const LINE = `rgb(${hex('--ink').join(',')})`;
 		const mix = (p: number[], q: number[], t: number) => `rgb(${p.map((c, k) => Math.round(c + (q[k] - c) * t)).join(',')})`;
-		// The sun's dots shade from the accent at the top to a pale blue at the horizon, in a few steps, so a frame is a
-		// few fills, not one per dot. The sky's dots near the pointer take a little of the pale blue.
+		// A few shades from the top of the sun to the horizon, so a frame is a few fills.
 		const SHADES = 10;
 		const shades = Array.from({ length: SHADES + 1 }, (_, k) => mix(SUN, LOW, (k / SHADES) ** 1.6));
 		const REST = mix(HOLE, HOLE, 0);
@@ -67,11 +59,10 @@ const ROWS = 27;
 		};
 
 		const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
-		// The grid fades out toward its edges, so the field has no hard border: full size near the sun, nothing at the rim.
+		// The grid fades out toward its edges.
 		const VY = HORIZON - 3;
 		const vignette = (x: number, y: number) => clamp((1 - Math.hypot((x - CX) / (cols / 2), (y - VY) / (rows * 0.62))) / 0.5);
 
-		// The state: the sun's centre (x, y) and their speeds, where they are heading, and the pointer's glow.
 		const sun = { x: CX, y: SET, vx: 0, vy: 0, tx: CX, ty: SET, rate: SLOW };
 		const pointer = { x: 0, y: 0, glow: 0, on: false };
 
@@ -94,12 +85,11 @@ const ROWS = 27;
 					let c = 0;
 					let shade = 0;
 					if (y < HORIZON) {
-						// How much of the dot the sun covers, softened over about a cell at its rim.
+						// How much of the dot the sun covers, softened at its rim.
 						c = clamp((R - Math.hypot(x - cx, y - cy)) / 1.1 + 0.5);
 						shade = clamp(1 - (HORIZON - y) / (HORIZON - cy + R)); // 0 at the sun's top, 1 at the horizon
 					} else {
-						// The reflection: the sun mirrored in the horizon, in every other row, its lines growing shorter and
-						// paler with depth.
+						// The reflection: every other row, shorter and paler with depth.
 						const depth = y - HORIZON; // 0.5, 1.5, ...
 						const k = Math.floor(depth);
 						const fade = 1 - depth / 7;
@@ -129,7 +119,6 @@ const ROWS = 27;
 				ctx.fillStyle = shades[k];
 				ctx.fill(p);
 			});
-			// The horizon: a hairline across the field, fading out at both ends like the grid.
 			const line = ctx.createLinearGradient(0, 0, size.w, 0);
 			line.addColorStop(0, 'rgb(11 11 11 / 0)');
 			line.addColorStop(0.22, LINE);
@@ -178,7 +167,6 @@ const ROWS = 27;
 				requestAnimationFrame(frame);
 			};
 
-			// Rise as the page opens.
 			window.setTimeout(() => {
 				if (!pointer.on) sun.ty = RISEN;
 				wake();
@@ -205,7 +193,6 @@ const ROWS = 27;
 			canvas.addEventListener('pointermove', follow);
 			canvas.addEventListener('pointerleave', release);
 			canvas.addEventListener('pointercancel', release);
-			// A mouse keeps steering while it hovers; a finger lets go when it lifts.
 			canvas.addEventListener('pointerup', (e) => e.pointerType !== 'mouse' && release());
 		}
 	}

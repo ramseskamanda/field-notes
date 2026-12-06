@@ -1,19 +1,9 @@
-/*
- * Field notes: a white, lab-sheet design, made for System Zero and Breadboard Brain and shared by every project here.
- *
- * Colour: ink #0b0b0b, greys #52514e and #6b6a66, rules #e4e3df, white plates for the figures (drawn on white), and one
- * accent, #1f4ebf. Breadboard Brain's diagrams add two signal colours, a rail red and a rail blue. Light only.
- * Type: Inter (with its Display optical size) for structure, Source Serif 4 for reading, JetBrains Mono for labels and code.
- * Grid: a centred text column of about 68 characters, a rail on the left for labels and contents, and a margin on the
- * right for notes. Figures, tables and code keep to the text column; live circuits may run into the margin.
- */
-
 :root {
 	color-scheme: light;
 
 	/* Colour */
 	--paper: #ffffff;
-	--plate: #ffffff; /* the figures' background: Breadboard Brain's are drawn on white, System Zero's on #fcfcfb */
+	--plate: #ffffff;
 	--wash: #f3f3f1;
 	--ink: #0b0b0b;
 	--text: #1b1b19;
@@ -23,9 +13,9 @@
 	--rule: #e4e3df;
 	--hole: #d6d5d0;
 	--underline: #c4c3bd;
-	--accent: #1f4ebf; /* 7.2:1 on white; System Zero's Connect Four blue */
-	--rail-red: #c8372d; /* diagram signals: sodium, the spike */
-	--rail-blue: #2a5bd7; /* diagram signals: potassium, myelin */
+	--accent: #1f4ebf; /* 7.2:1 on white */
+	--rail-red: #c8372d;
+	--rail-blue: #2a5bd7;
 	--accent-wash: #e3e9f8;
 
 	/* Type */
@@ -43,15 +33,15 @@
 	--fs-hero: clamp(3rem, 1rem + 6.6vw, 6rem); /* 48 → 96px */
 
 	/* Grid */
-	--rail: 12rem; /* the contents rail and the notes margin */
+	--rail: 12rem;
 	--gap: 3rem;
-	--measure: 41rem; /* about 68 characters of body text */
+	--measure: 41rem; /* about 68 characters */
 	--page: 84rem;
 	--gutter: clamp(1.25rem, 3.6vw, 3rem);
 	--grid: [full-start] minmax(0, 1fr) [rail-start text-start margin-start] minmax(0, var(--measure)) [rail-end text-end margin-end] minmax(0, 1fr) [full-end];
 }
 
-/* Wide screens: the text column stays centred between the rail and the margin. */
+/* Wide screens: rail, text, margin */
 @media (min-width: 78rem) {
 	:root {
 		--grid: [full-start rail-start] minmax(var(--rail), 1fr) [rail-end] var(--gap) [text-start] var(--measure) [text-end] var(--gap) [margin-start] minmax(var(--rail), 1fr) [margin-end full-end];
@@ -144,7 +134,7 @@ button {
 	text-decoration: none;
 }
 
-/* The small uppercase mono label used for every piece of metadata: part numbers, dates, section numbers, figure numbers. */
+/* Labels */
 .label {
 	margin: 0;
 	color: var(--ink-3);
@@ -170,7 +160,7 @@ button {
 	text-transform: uppercase;
 }
 
-/* The shared grid: header, pages and footer all hang off the same lines. */
+/* The shared grid */
 .page,
 .site-header,
 .site-footer {
@@ -182,7 +172,7 @@ button {
 	padding-inline: var(--gutter);
 }
 
-/* ----- Site chrome: the mark and the navigation above, the copyright below ----- */
+/* ----- Header and footer ----- */
 .site-header {
 	align-items: center;
 	min-height: 4.5rem;
@@ -210,7 +200,6 @@ button {
 	color: var(--ink);
 }
 
-/* The marks (components/Mark.astro): the site's spike, or a project's own (System Zero's two pieces). */
 .brand-mark {
 	display: block;
 	width: 1.625rem;
@@ -293,7 +282,7 @@ button {
 	}
 }
 
-/* ----- Home ----- */
+/* ----- Project pages ----- */
 .hero {
 	display: grid;
 	grid-column: full;
@@ -332,7 +321,7 @@ button {
 	}
 }
 
-/* The live field beside the title (components/ExcitableField.astro): a square of dots, each a model neuron. */
+/* The neuron field */
 .field {
 	width: min(100%, 26rem);
 	margin: 0;
@@ -343,7 +332,7 @@ button {
 	width: 100%;
 	aspect-ratio: 1;
 	cursor: crosshair;
-	touch-action: pan-y; /* a vertical swipe still scrolls the page; a sideways one sweeps the field */
+	touch-action: pan-y;
 }
 
 .field figcaption {
@@ -360,7 +349,7 @@ button {
 }
 
 .field .label {
-	margin: 0; /* not the hero's label spacing */
+	margin: 0;
 }
 
 @media (min-width: 60rem) {
@@ -512,9 +501,9 @@ button {
 	}
 }
 
-/* System Zero's playable board (components/PlayBoard.astro): you are the solid disc, the one-ply rule is the ring. */
+/* The board */
 .play {
-	width: 23.5rem; /* a fixed width, so the caption can't widen the hero's board column */
+	width: 23.5rem;
 	max-width: 100%;
 	font-family: var(--sans);
 }
@@ -763,7 +752,7 @@ button {
 	}
 }
 
-/* Contents: a sticky rail beside the text on wide screens, a compact list above it otherwise. */
+/* Contents */
 .toc {
 	grid-column: text;
 	margin-top: 2.75rem;
@@ -1001,7 +990,7 @@ button {
 	height: auto;
 }
 
-/* Afterthought marks (†): one small raised sign in the accent colour, so they are easy to spot. */
+/* Daggers */
 .dagger {
 	position: relative;
 	top: -0.42em;
@@ -1013,7 +1002,7 @@ button {
 	line-height: 0;
 }
 
-/* Figures: a numbered plate the colour of the figures' own background, framed by a hairline, as wide as the text. */
+/* Figures */
 .figure {
 	position: relative;
 	margin: 2.5rem 0 2.75rem;
@@ -1095,7 +1084,7 @@ button {
 	margin-block: 1.5rem 2rem;
 }
 
-/* Tables: booktabs rules, tabular figures, set in the interface face. */
+/* Tables */
 .table-wrap {
 	margin: 2.25rem 0 2.5rem;
 	overflow-x: auto;
@@ -1179,14 +1168,14 @@ code {
 	font-size: inherit;
 }
 
-/* Plain-text blocks (prompts) wrap instead of scrolling; boards stay aligned because their lines are short. */
+/* Plain-text blocks wrap */
 pre[data-language='text'],
 pre[data-language='plaintext'] {
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
 
-/* Notes such as the draft box */
+/* Block quotes */
 .prose blockquote {
 	margin: 2rem 0 2.5rem;
 	padding: 0.15rem 0 0.15rem 1.25rem;
@@ -1206,7 +1195,7 @@ pre[data-language='plaintext'] {
 	margin-bottom: 0;
 }
 
-/* Collapsed blocks: a ruled row that opens in place. */
+/* Details */
 .prose details {
 	margin: 2.25rem 0 2.5rem;
 	border-top: 1px solid var(--ink);
@@ -1277,7 +1266,7 @@ pre[data-language='plaintext'] {
 	margin-top: 0;
 }
 
-/* Notes ([^1] footnotes): in the right margin beside their line on wide screens, at the end of the post otherwise. */
+/* Footnotes and margin notes */
 .prose sup {
 	line-height: 0;
 }
@@ -1344,7 +1333,6 @@ pre[data-language='plaintext'] {
 		color: var(--ink);
 	}
 
-	/* Notes already in the margin leave the list at the end; the list goes when all of them are. */
 	.prose .footnotes li.has-sidenote {
 		display: none;
 	}
@@ -1404,7 +1392,7 @@ pre[data-language='plaintext'] {
 	}
 }
 
-/* ----- Phones: figures, code and tables run to the screen's edges ----- */
+/* ----- Phones ----- */
 @media (max-width: 47.99rem) {
 	.prose .figure,
 	.prose > .table-wrap,
@@ -1435,7 +1423,6 @@ pre[data-language='plaintext'] {
 		border-inline: 0;
 	}
 
-	/* Edge shadows show that a wide table scrolls; they fade out at either end of the scroll. */
 	.table-wrap {
 		padding-inline: var(--gutter);
 		background:
@@ -1455,7 +1442,6 @@ pre[data-language='plaintext'] {
 		hyphens: manual;
 	}
 
-	/* On a phone the metadata reads as a short spec list. */
 	.meta {
 		display: grid;
 		gap: 0;
@@ -1476,10 +1462,9 @@ pre[data-language='plaintext'] {
 	}
 }
 
-/* ----- Breadboard Brain: live circuits, diagrams, plain-words notes and maths ----- */
+/* ----- Circuits, diagrams, asides and maths ----- */
 
-/* Live circuits: a CircuitJS simulator on a hairline plate, labelled like a figure. They run into the notes margin on wide
-   screens, since the simulator's own side panel (Reset, Run/Stop and the sliders) needs room beside the circuit. */
+/* Circuits */
 .circuit {
 	position: relative;
 	margin: 2.5rem 0 2.75rem;
@@ -1543,7 +1528,7 @@ pre[data-language='plaintext'] {
 	}
 }
 
-/* Diagrams (the textbook neuron, the membrane patch): drawn in the site's own inks, labelled like a figure. */
+/* Diagrams */
 .diagram {
 	position: relative;
 	margin: 2.5rem 0 2.75rem;
@@ -1579,7 +1564,7 @@ pre[data-language='plaintext'] {
 	line-height: 1.5;
 }
 
-/* Asides: ruled notes, not boxes. "In plain words" carries the accent; caveats the rail red; side notes stay grey. */
+/* Asides */
 .callout {
 	margin: 2rem 0 2.5rem;
 	padding: 0.15rem 0 0.15rem 1.25rem;
@@ -1632,7 +1617,7 @@ pre[data-language='plaintext'] {
 	font-weight: 600;
 }
 
-/* Maths (KaTeX): display equations get their own line and scroll sideways on very narrow screens, without a bar. */
+/* Maths */
 .prose .katex {
 	font-size: 1.04em;
 }
@@ -1649,7 +1634,6 @@ pre[data-language='plaintext'] {
 	display: none;
 }
 
-/* The longest stacked equations are about 350 px wide at the size above; a 375 px phone has 335 px of text. */
 @media (max-width: 26rem) {
 	.prose .katex-display > .katex {
 		font-size: 0.94em;
@@ -1678,9 +1662,9 @@ pre[data-language='plaintext'] {
 	}
 }
 
-/* ----- The site's own pages: the landing page, Projects, Philosophy ----- */
+/* ----- Landing, Projects, Philosophy ----- */
 
-/* Landing: the rising sun (components/RisingSun.astro) and Feynman's line under it, in the middle of the first screen. */
+/* Landing */
 body.is-home {
 	display: flex;
 	flex-direction: column;
@@ -1719,7 +1703,7 @@ body.is-home {
 	display: block;
 	width: 100%;
 	aspect-ratio: 47 / 27;
-	touch-action: none; /* a finger drags the sun; the landing page fits one screen, so nothing needs scrolling here */
+	touch-action: none;
 	-webkit-tap-highlight-color: transparent;
 }
 
@@ -1744,7 +1728,7 @@ body.is-home {
 	margin-top: 1.1rem;
 }
 
-/* Projects: one card per project, its title over its live figure. */
+/* Projects */
 .projects-head {
 	display: grid;
 	grid-column: full;
@@ -1774,12 +1758,12 @@ body.is-home {
 	list-style: none;
 }
 
-/* Each card spans three rows of the list's grid (title, figure, link), so side by side their parts line up. */
+/* Cards share the list's rows, so their parts line up */
 .card {
 	display: grid;
 	grid-row: span 3;
 	grid-template-rows: subgrid;
-	grid-template-columns: minmax(0, 1fr); /* so a wide figure (the board) shrinks to the card, not the card to it */
+	grid-template-columns: minmax(0, 1fr);
 	min-width: 0;
 	margin-bottom: clamp(4rem, 9vw, 5rem);
 }
@@ -1851,7 +1835,7 @@ body.is-home {
 	color: var(--accent);
 }
 
-/* Philosophy: a short credo, centred, one thought to a paragraph. */
+/* Philosophy */
 .philosophy {
 	padding-top: clamp(3rem, 10vw, 7.5rem);
 }
@@ -1895,7 +1879,7 @@ body.is-home {
 	text-transform: uppercase;
 }
 
-/* A post's downloads: its raw records, listed above the pager. */
+/* Downloads */
 .downloads h2 {
 	margin-bottom: 0.9rem;
 }

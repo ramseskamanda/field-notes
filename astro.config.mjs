@@ -15,18 +15,14 @@ import rehypeUnits from './src/plugins/rehype-units.mjs';
 import remarkRepoPaths from './src/plugins/remark-repo-paths.mjs';
 
 const SITE = fileURLToPath(new URL('.', import.meta.url));
-// The projects' published files (projects/), or a preview copy with drafts (.drafts/, from `bun run drafts`).
 const ROOT = path.resolve(SITE, process.env.CONTENT_ROOT || 'projects');
 const SHOW_DRAFTS = process.env.CONTENT_ROOT === '.drafts';
-// The path the site is served from: '/' at a root address, '/field-notes/' as a GitHub Pages project site.
 const BASE = process.env.BASE_PATH || '/';
-// A production build must know its address: canonical links, og:url, the sitemap and the RSS feed are built from it.
 if (!process.env.SITE_URL && process.argv.includes('build') && !SHOW_DRAFTS) {
 	throw new Error('Set SITE_URL (e.g. https://notes.example) for a production build.');
 }
 
-// Posts import their components the way their own repository's site does (../site/src/components/Name.astro). Here
-// those imports resolve to this site's copy of each, in src/components/<project>/.
+// Posts import components as ../site/src/components/<Name>.astro; resolve them to src/components/<project>/.
 const projectComponents = {
 	name: 'project-components',
 	enforce: /** @type {const} */ ('pre'),
@@ -43,20 +39,16 @@ const projectComponents = {
 };
 
 export default defineConfig({
-	// Set SITE_URL on the host for canonical links, the sitemap and the RSS feed.
 	site: process.env.SITE_URL || 'http://localhost:4321',
 	base: BASE,
 	trailingSlash: 'always',
 	integrations: [mdx(), sitemap()],
 	vite: { plugins: [projectComponents] },
 	markdown: {
-		// Astro 7's default processor (Sätteri) has no remark/rehype plugins; these need the unified pipeline.
 		processor: unified({
-			// Maths: $...$ inline and $$...$$ display, typeset by KaTeX at build time (no JavaScript on the page).
 			remarkPlugins: [remarkMath, [remarkRepoPaths, { root: ROOT, base: BASE, showDrafts: SHOW_DRAFTS }]],
 			rehypePlugins: [rehypeKatex, [rehypeFigures, { repo: ROOT }], rehypeDaggers, rehypeUnits, rehypeSidenotes],
 		}),
-		// The site is light only (the figures are drawn on a light surface), so code needs one theme.
 		shikiConfig: { theme: 'github-light' },
 	},
 });

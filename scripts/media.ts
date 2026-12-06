@@ -1,6 +1,4 @@
-// Copies the files the posts serve (figures, media, downloads) from the site's copy of each project into
-// public/media/<project>/<repo path>, before each dev or build run. Files components only read at build time, such as
-// circuit files, are not served. A file a post points to that is missing stops the run.
+// Copies the figures and media the posts use into public/media/ before each dev or build run.
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { PROJECTS } from '../src/projects.ts';

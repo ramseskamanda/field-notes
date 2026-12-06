@@ -1,8 +1,5 @@
 ---
-// The home page's live figure: a square of FitzHugh–Nagumo neurons, drawn as dots, with a spiral wave turning through
-// them. Moving the pointer (or a finger) across the field kicks the neurons under it, which starts new waves.
-// The simulation is in lib/excitable-field.ts; this draws it. Readers who ask for reduced motion get one still frame.
-// On the Projects page (compact) the caption keeps only the invitation.
+// A grid of FitzHugh–Nagumo neurons drawn as dots, with a spiral wave; sweeping across it starts new waves.
 interface Props {
 	compact?: boolean;
 }
@@ -27,13 +24,11 @@ const N = 44;
 <script>
 	import { activity, createField, seedSpiral, stimulate, step } from '../lib/excitable-field';
 
-	// FitzHugh's a and b with a slower recovery than his (ε = 0.03, not 0.08). At his rate the wave's free end barely
-	// curls, and the wave runs off the edge before a spiral forms (tested in Breadboard Brain's lab notebook). D, the coupling,
-	// sets how fast a wave runs across the grid.
+	// FitzHugh's a and b, with a slower recovery (ε = 0.03, not 0.08) so a broken wave curls into a spiral.
 	const PARAMS = { a: 0.7, b: 0.8, eps: 0.03, d: 0.2 };
 	const DT = 0.1;
 	const RATE = 18; // model time units per second of real time: one turn of the spiral takes about four seconds
-	const SEED = 1952; // the year of Hodgkin and Huxley's model
+	const SEED = 1952;
 	const V_REST = -0.624;
 	const V_TOP = 0.7; // how high v climbs during a spike
 
@@ -53,13 +48,11 @@ const N = 44;
 		};
 		const REST = hex('--hole');
 		const FIRING = hex('--accent');
-		const FADED = [160, 181, 236]; // a light accent blue, between --accent-wash and --accent
+		const FADED = [160, 181, 236]; // a light accent blue
 		const mix = (p: number[], q: number[], t: number) => p.map((c, k) => c + (q[k] - c) * t);
 
-		// A dot's look comes from two numbers: s, how far it has jumped up into a spike (from u), and t, how far it is
-		// through the spike and the recovery after it (from v). A firing dot starts large and dark and fades as t grows,
-		// so each wave has a sharp front and a soft tail; a recovering dot is small and pale. The looks are quantised
-		// into a few dozen styles, so a frame is a few dozen fills, not one per dot.
+		// A dot's size and colour come from s (how far into a spike, from u) and t (how far through recovery, from v),
+		// quantised so a frame is a few dozen fills.
 		const S_LEVELS = 6;
 		const T_LEVELS = 8;
 		const styles: { fill: string; r: number }[] = [];

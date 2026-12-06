@@ -1,10 +1,5 @@
 ---
-// A live Falstad CircuitJS simulation, loaded from a circuit file in the repository (circuits/...), so the circuit a
-// reader plays with is the one under version control. The file is the text CircuitJS writes with File > Export As Text;
-// it is compressed into the URL the way CircuitJS's own "Export As Link" does (lz-string, the ctz parameter).
-// The site is light only, so the simulator always runs on its white background.
-// Field notes' copy of Breadboard Brain's component: the one change is where the repository is (the site's copy of it,
-// under the content root, where scripts/sync.ts puts every circuit file a published post uses).
+// A live Falstad CircuitJS simulation of a circuit file (CircuitJS's text export, compressed into the URL).
 import fs from 'node:fs';
 import path from 'node:path';
 import LZString from 'lz-string';
@@ -12,13 +7,11 @@ import { CIRCUITJS_URL } from '../../consts';
 import { CONTENT_ROOT } from '../../lib/content';
 
 interface Props {
-	/** Repository-relative path of the circuit file, e.g. "circuits/01-one-neuron/lif.txt". */
+	/** e.g. "circuits/01-one-neuron/lif.txt" */
 	file: string;
-	/** What the circuit is, for screen readers and the iframe title. */
 	title: string;
 	caption?: string;
 	height?: number;
-	/** Let readers change parts and values (default true). */
 	editable?: boolean;
 }
 
@@ -28,8 +21,6 @@ const abs = path.resolve(repo, file);
 if (path.relative(repo, abs).startsWith('..')) throw new Error(`<Circuit file="${file}">: outside the repository`);
 if (!fs.existsSync(abs)) throw new Error(`<Circuit file="${file}">: no such file`);
 const ctz = LZString.compressToEncodedURIComponent(fs.readFileSync(abs, 'utf8').trim());
-// hideMenu drops CircuitJS's top bar (its menus and the "Search components..." box). The side panel stays: it holds
-// Reset, Run/Stop and the circuit's sliders. On narrow screens CircuitJS folds it away behind its ‖ button.
 const src = `${CIRCUITJS_URL}?ctz=${ctz}&hideMenu=true&editable=${editable}&whiteBackground=true`;
 ---
 

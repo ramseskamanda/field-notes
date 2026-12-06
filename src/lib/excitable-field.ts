@@ -1,12 +1,8 @@
-// The home page's live field: FitzHugh–Nagumo neurons on a square grid, each joined to its four neighbours by a
-// resistor. One cell on its own sits at rest and fires once when kicked. Coupled, a kick becomes a wave that runs across
-// the grid, and a wave with a free end curls up into a spiral that keeps turning.
-//
+// FitzHugh–Nagumo neurons on a square grid, each coupled to its four neighbours:
 //   du/dt = u − u³/3 − v + D·(sum of the four neighbours' u − 4u)
 //   dv/dt = ε·(u + a − b·v)
 //
-// Explicit Euler on the grid, with no current through the edges. Pure numbers, no DOM: it runs the same in the page and
-// in a test script.
+// Explicit Euler, no-flux edges.
 
 export interface Params {
 	a: number;
@@ -23,7 +19,7 @@ export interface Field extends Params {
 	rand: () => number;
 }
 
-// A small seeded generator (mulberry32), so a given seed always starts the same field.
+// mulberry32, so a seed always starts the same field.
 export function rng(seed: number) {
 	let s = seed >>> 0;
 	return () => {
@@ -68,8 +64,7 @@ export function step(f: Field, dt: number, steps: number) {
 	}
 }
 
-// Kicks every cell within radius r of (x, y), in grid units, to the top of a spike. A cell still recovering from its
-// last spike (v well above rest) can't fire again yet, so it is left alone, as a real one would ignore the kick.
+// Kicks every resting cell within radius r of (x, y) into a spike; recovering cells ignore it.
 export function stimulate(f: Field, x: number, y: number, r: number) {
 	const { n, u, v } = f;
 	for (let j = Math.max(0, Math.floor(y - r)); j <= Math.min(n - 1, Math.ceil(y + r)); j++) {
@@ -80,8 +75,7 @@ export function stimulate(f: Field, x: number, y: number, r: number) {
 	}
 }
 
-// Starts a spiral: a straight wavefront that stops partway across the grid, with recovering cells behind it so it can
-// only run one way. Its free end curls round. The place and the turn come from the field's own generator.
+// Starts a spiral: a wavefront with a free end and recovering cells behind it.
 export function seedSpiral(f: Field) {
 	const { n, u, v, rand } = f;
 	const cx = n * (0.3 + 0.4 * rand());

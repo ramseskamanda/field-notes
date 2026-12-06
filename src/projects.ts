@@ -1,22 +1,15 @@
-// The projects on the site, in the order the Projects page shows them. Each one is a private research repository whose
-// finished posts, and the files they use, scripts/sync.ts copies into projects/<id>/. Nothing else of it is published.
-//
-// Each project keeps its own identity on its pages: its mark in the header, its favicon, and its live figure.
+// The projects, in the order the Projects page shows them.
 
 export interface Project {
-	/** The URL segment and the folder under projects/. */
+	/** URL segment and folder under projects/. */
 	id: string;
 	title: string;
 	tagline: string;
-	/** For search results and link previews. */
 	description: string;
-	/** The paragraph under the title on the project's own page. */
 	about: string;
-	/** The research repository, relative to this one; only scripts/sync.ts reads it, never the build. */
+	/** The project's repository, relative to this one; read only by `bun run sync`. */
 	source: string;
-	/** The header mark and favicon: the site's own spike, or System Zero's two pieces. */
 	mark: 'spike' | 'pieces';
-	/** The live figure beside the title, and on the project's card. */
 	figure: 'board' | 'field';
 }
 
