@@ -1,0 +1,15 @@
+---
+import RisingSun from '../components/RisingSun.astro';
+import { QUOTE, SITE_DESCRIPTION } from '../consts';
+import Base from '../layouts/Base.astro';
+---
+
+<Base description={SITE_DESCRIPTION} section="home">
+	<div class="landing">
+		<RisingSun />
+		<blockquote class="epigraph">
+			<p>“{QUOTE.text}”</p>
+			<footer class="label">{QUOTE.by} <span aria-hidden="true">·</span> {QUOTE.where}</footer>
+		</blockquote>
+	</div>
+</Base>

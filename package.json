@@ -1,0 +1,32 @@
+{
+  "name": "field-notes",
+  "type": "module",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "sync": "bun scripts/sync.ts",
+    "release": "bun scripts/release.ts",
+    "dev": "bun scripts/media.ts && bun --bun astro dev",
+    "drafts": "bun scripts/sync.ts --drafts && CONTENT_ROOT=.drafts bun scripts/media.ts && CONTENT_ROOT=.drafts bun --bun astro dev",
+    "build": "bun scripts/media.ts && bun --bun astro build --force",
+    "preview": "bun --bun astro preview"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "7.3.10",
+    "@astrojs/mdx": "8.1.6",
+    "@astrojs/sitemap": "3.7.7",
+    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@fontsource-variable/source-serif-4": "5.3.1",
+    "astro": "7.4.14",
+    "katex": "0.19.1",
+    "lz-string": "1.5.0",
+    "rehype-katex": "7.0.1",
+    "remark-math": "6.0.0",
+    "remark-mdx": "3.1.1",
+    "remark-parse": "11.0.0",
+    "unified": "11.0.5",
+    "vfile": "6.0.3"
+  }
+}

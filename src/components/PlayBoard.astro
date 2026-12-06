@@ -1,0 +1,216 @@
+---
+// A Connect Four board, against part 1's one-ply rule, implemented exactly as part 1's baseline (win if it can,
+// block if it must, otherwise the open column nearest the centre, ties to the left). You are the solid disc, the rule is
+// the ring. Without JavaScript the board stays an empty, disabled grid, the same size, so nothing moves when it loads.
+// On the Projects page (compact) it drops the caption that explains the rule.
+interface Props {
+	compact?: boolean;
+}
+const { compact = false } = Astro.props;
+const COLS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+const ROWS = 6;
+---
+
+<section class="play" aria-labelledby="play-title" data-play>
+	<div class="play-head">
+		<h2 class="label" id="play-title">Play the one-ply rule</h2>
+		<button class="play-reset label" type="button" data-reset>New game</button>
+	</div>
+	<div class="play-plate">
+		<div class="play-board" role="group" aria-label="Connect Four board, 7 columns and 6 rows">
+			{
+				COLS.map((c, i) => (
+					<button class="play-col" type="button" data-col={i} aria-label={`Column ${c}`} tabindex={i === 3 ? 0 : -1} disabled>
+						<span class="play-letter" aria-hidden="true">
+							{c}
+						</span>
+						{Array.from({ length: ROWS }, () => (
+							<span class="play-cell" aria-hidden="true" />
+						))}
+					</button>
+				))
+			}
+		</div>
+	</div>
+	<div class="play-foot">
+		<p class="label play-legend"><span class="piece piece-you"></span>You <span class="piece piece-rule"></span>Rule</p>
+		<p class="label play-status" role="status" aria-live="polite" data-status>&nbsp;</p>
+	</div>
+	{
+		!compact && (
+			<p class="play-caption">
+				The five-line baseline from part 1, which out-scored every model: it wins if it can, blocks if it must, and otherwise
+				plays the column nearest the centre.
+			</p>
+		)
+	}
+</section>
+
+<script>
+	const W = 7;
+	const H = 6;
+	const LETTERS = 'ABCDEFG';
+	const CENTRE_ORDER = [3, 2, 4, 1, 5, 0, 6]; // nearest the centre first, ties to the left
+	type Piece = 'you' | 'rule';
+
+	const root = document.querySelector<HTMLElement>('[data-play]');
+	if (root) {
+		const cols = [...root.querySelectorAll<HTMLButtonElement>('.play-col')];
+		const cells = cols.map((col) => [...col.querySelectorAll<HTMLElement>('.play-cell')].reverse()); // [col][row], row 0 at the bottom
+		const status = root.querySelector<HTMLElement>('[data-status]')!;
+		const reset = root.querySelector<HTMLButtonElement>('[data-reset]')!;
+		const board: (Piece | null)[][] = [];
+		let turn: Piece = 'you';
+		let starter: Piece = 'you';
+		let over = false;
+		let busy = false;
+		let moves = 0;
+
+		const height = (c: number) => board[c].findIndex((p) => p === null);
+		const open = (c: number) => height(c) !== -1;
+
+		// The four in a row that a piece at (c, r) completes, if any.
+		const fourAt = (c: number, r: number, p: Piece): [number, number][] | null => {
+			for (const [dc, dr] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+				const line: [number, number][] = [[c, r]];
+				for (const s of [1, -1]) {
+					let x = c + dc * s;
+					let y = r + dr * s;
+					while (x >= 0 && x < W && y >= 0 && y < H && board[x][y] === p) {
+						line.push([x, y]);
+						x += dc * s;
+						y += dr * s;
+					}
+				}
+				if (line.length >= 4) return line;
+			}
+			return null;
+		};
+
+		const makesFour = (c: number, p: Piece) => {
+			const r = height(c);
+			if (r === -1) return false;
+			board[c][r] = p;
+			const four = fourAt(c, r, p);
+			board[c][r] = null;
+			return four !== null;
+		};
+
+		const ruleMove = () => {
+			const legal = CENTRE_ORDER.filter(open);
+			return legal.find((c) => makesFour(c, 'rule')) ?? legal.find((c) => makesFour(c, 'you')) ?? legal[0];
+		};
+
+		const markNext = () => {
+			for (let c = 0; c < W; c++) {
+				const r = height(c);
+				cells[c].forEach((cell, i) => cell.toggleAttribute('data-next', i === r));
+				// aria-disabled rather than disabled, so keyboard focus stays on the board while the rule moves.
+				cols[c].disabled = false;
+				cols[c].setAttribute('aria-disabled', String(over || busy || turn !== 'you' || r === -1));
+				const left = r === -1 ? 0 : H - r;
+				cols[c].setAttribute('aria-label', `Column ${LETTERS[c]}, ${left === 0 ? 'full' : `${left} free`}`);
+			}
+		};
+
+		const say = (text: string) => {
+			status.textContent = text;
+		};
+
+		const place = (c: number, p: Piece) => {
+			const r = height(c);
+			board[c][r] = p;
+			moves += 1;
+			const cell = cells[c][r];
+			cell.dataset.piece = p;
+			cell.style.setProperty('--fall', String(H - 1 - r + 1));
+			cell.removeAttribute('data-drop');
+			void cell.offsetWidth; // restart the drop animation
+			cell.setAttribute('data-drop', '');
+			const four = fourAt(c, r, p);
+			if (four) {
+				for (const [x, y] of four) cells[x][y].setAttribute('data-win', '');
+				over = true;
+			} else if (moves === W * H) {
+				over = true;
+			}
+			return four !== null;
+		};
+
+		const end = (text: string) => {
+			say(text);
+			markNext();
+			reset.focus({ preventScroll: true });
+		};
+
+		const ruleTurn = (before = '') => {
+			turn = 'rule';
+			busy = true;
+			markNext();
+			say(`${before}Rule's move…`);
+			window.setTimeout(() => {
+				const c = ruleMove();
+				const won = place(c, 'rule');
+				busy = false;
+				turn = 'you';
+				if (won) return end(`${before}Rule plays ${LETTERS[c]} and wins`);
+				if (over) return end(`${before}Rule plays ${LETTERS[c]}. Draw`);
+				say(`Rule played ${LETTERS[c]} · your move`);
+				markNext();
+			}, 420);
+		};
+
+		const play = (c: number) => {
+			if (over || busy || turn !== 'you' || !open(c)) return;
+			reset.setAttribute('data-visible', '');
+			const won = place(c, 'you');
+			if (won) return end(`You play ${LETTERS[c]} and win`);
+			if (over) return end('Draw');
+			ruleTurn();
+		};
+
+		const newGame = () => {
+			for (let c = 0; c < W; c++) {
+				board[c] = Array(H).fill(null);
+				for (const cell of cells[c]) {
+					delete cell.dataset.piece;
+					cell.removeAttribute('data-win');
+					cell.removeAttribute('data-drop');
+				}
+			}
+			over = false;
+			busy = false;
+			moves = 0;
+			turn = 'you';
+			if (starter === 'rule') {
+				ruleTurn('Rule starts. ');
+			} else {
+				say('Your move');
+				markNext();
+			}
+		};
+
+		cols.forEach((col, c) => {
+			col.addEventListener('click', () => play(c));
+			col.addEventListener('keydown', (e) => {
+				const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+				const to = step !== undefined ? (c + step + W) % W : e.key === 'Home' ? 0 : e.key === 'End' ? W - 1 : null;
+				if (to === null) return;
+				e.preventDefault();
+				cols[c].tabIndex = -1;
+				cols[to].tabIndex = 0;
+				cols[to].focus();
+			});
+		});
+
+		// Players take turns to start; the first game is yours.
+		reset.addEventListener('click', () => {
+			starter = starter === 'you' ? 'rule' : 'you';
+			newGame();
+			const focusable = cols.find((col) => col.tabIndex === 0);
+			if (starter === 'you') focusable?.focus({ preventScroll: true });
+		});
+
+		newGame();
+	}
+</script>

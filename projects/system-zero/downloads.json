@@ -1,0 +1,38 @@
+{
+	"posts/00-does-a-system-one-model-know-connect-four.md": {
+		"tag": "system-zero-part-1",
+		"title": "System Zero, part 1: Does a System One model know Connect Four?",
+		"files": [
+			{
+				"path": "dist/exp0/system-zero-exp0-runs.tar.zst",
+				"name": "system-zero-exp0-runs.tar.zst",
+				"size": 32040940,
+				"sha256": "ed865a58c8ba2b3ab13f6d649233cb237f673fa9b4a761bf0276fe6885504033"
+			},
+			{
+				"path": "dist/exp0/system-zero-exp0-data.tar.zst",
+				"name": "system-zero-exp0-data.tar.zst",
+				"size": 23504789,
+				"sha256": "2d2311f3ba357fc7caa575826d9457db8abb94cdf3bc4756c691ab13f7af806a"
+			},
+			{
+				"path": "dist/exp0/MANIFEST.csv",
+				"name": "MANIFEST.csv",
+				"size": 1890391,
+				"sha256": "a59d133c067e1f6c74b251eb14df95e3733e14d190d8190e748b66620c6554e3"
+			},
+			{
+				"path": "dist/exp0/README.md",
+				"name": "README.md",
+				"size": 2886,
+				"sha256": "da47afe9e0fd3412951618b909ab924802ab54f270c5b70a27e75e87a53531d3"
+			},
+			{
+				"path": "dist/exp0/SHA256SUMS",
+				"name": "SHA256SUMS",
+				"size": 347,
+				"sha256": "424e0a507ad8b71cd612937556d404bbaef7ded6207854977ef167e6ad368e25"
+			}
+		]
+	}
+}

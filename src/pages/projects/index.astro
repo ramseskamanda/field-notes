@@ -1,0 +1,46 @@
+---
+// Every project, as a card: its title and its live figure, which works right here (play the board, sweep the field).
+// The title opens the project's own page.
+import ExcitableField from '../../components/ExcitableField.astro';
+import PlayBoard from '../../components/PlayBoard.astro';
+import Base from '../../layouts/Base.astro';
+import { getPosts, projectOf } from '../../lib/posts';
+import { url } from '../../lib/url';
+import { PROJECTS } from '../../projects';
+
+const posts = await getPosts();
+const two = (n: number) => String(n).padStart(2, '0');
+const count = (id: string) => posts.filter((p) => projectOf(p) === id).length;
+---
+
+<Base title="Projects" description="Everything I’m working on, one project at a time." section="projects">
+	<div class="page projects">
+		<header class="projects-head">
+			<h1 class="label">Projects</h1>
+			<span class="label count" aria-hidden="true">{two(PROJECTS.length)}</span>
+		</header>
+		<ol class="cards">
+			{
+				PROJECTS.map((p, i) => {
+					const n = count(p.id);
+					return (
+						<li class="card">
+							<a class="card-head" href={url(`${p.id}/`)}>
+								<span class="card-meta">
+									<span class="label">{two(i + 1)}</span>
+									<span class="label">{n === 0 ? 'First post on its way' : `${n} ${n === 1 ? 'post' : 'posts'}`}</span>
+								</span>
+								<span class="card-title">{p.title}</span>
+								<span class="card-tagline">{p.tagline}</span>
+							</a>
+							<div class="card-figure">{p.figure === 'board' ? <PlayBoard compact /> : <ExcitableField compact />}</div>
+							<a class="card-open label" href={url(`${p.id}/`)} aria-label={`Open ${p.title}`}>
+								Open <span aria-hidden="true">→</span>
+							</a>
+						</li>
+					);
+				})
+			}
+		</ol>
+	</div>
+</Base>

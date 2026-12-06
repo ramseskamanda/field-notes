@@ -1,0 +1,174 @@
+---
+// The home page's live figure: a square of FitzHugh–Nagumo neurons, drawn as dots, with a spiral wave turning through
+// them. Moving the pointer (or a finger) across the field kicks the neurons under it, which starts new waves.
+// The simulation is in lib/excitable-field.ts; this draws it. Readers who ask for reduced motion get one still frame.
+// On the Projects page (compact) the caption keeps only the invitation.
+interface Props {
+	compact?: boolean;
+}
+const { compact = false } = Astro.props;
+const N = 44;
+---
+
+<figure class="field" data-n={N}>
+	<canvas
+		class="field-canvas"
+		role="img"
+		aria-label="A square grid of dots. Waves of blue run through it and curl into a turning spiral; each dot is a model neuron firing as the wave passes."
+	></canvas>
+	<figcaption>
+		<span class="label">Live · {N} × {N} neurons</span>
+		<span class="field-caption">
+			{compact ? 'Each dot is a FitzHugh–Nagumo neuron. Sweep across the field to start a wave.' : 'Each dot is a FitzHugh–Nagumo neuron, wired to its four neighbours through a resistor. Sweep across the field to start a wave.'}
+		</span>
+	</figcaption>
+</figure>
+
+<script>
+	import { activity, createField, seedSpiral, stimulate, step } from '../lib/excitable-field';
+
+	// FitzHugh's a and b with a slower recovery than his (ε = 0.03, not 0.08). At his rate the wave's free end barely
+	// curls, and the wave runs off the edge before a spiral forms (tested in Breadboard Brain's lab notebook). D, the coupling,
+	// sets how fast a wave runs across the grid.
+	const PARAMS = { a: 0.7, b: 0.8, eps: 0.03, d: 0.2 };
+	const DT = 0.1;
+	const RATE = 18; // model time units per second of real time: one turn of the spiral takes about four seconds
+	const SEED = 1952; // the year of Hodgkin and Huxley's model
+	const V_REST = -0.624;
+	const V_TOP = 0.7; // how high v climbs during a spike
+
+	const figure = document.querySelector<HTMLElement>('.field');
+	const canvas = figure?.querySelector<HTMLCanvasElement>('canvas');
+	const ctx = canvas?.getContext('2d');
+	if (figure && canvas && ctx) {
+		const n = Number(figure.dataset.n);
+		const field = createField(n, PARAMS, SEED);
+		seedSpiral(field);
+		step(field, DT, 1500); // let the spiral form before the first frame
+
+		const css = getComputedStyle(document.documentElement);
+		const hex = (name: string) => {
+			const h = css.getPropertyValue(name).trim().replace('#', '');
+			return [0, 2, 4].map((k) => parseInt(h.slice(k, k + 2), 16));
+		};
+		const REST = hex('--hole');
+		const FIRING = hex('--accent');
+		const FADED = [160, 181, 236]; // a light accent blue, between --accent-wash and --accent
+		const mix = (p: number[], q: number[], t: number) => p.map((c, k) => c + (q[k] - c) * t);
+
+		// A dot's look comes from two numbers: s, how far it has jumped up into a spike (from u), and t, how far it is
+		// through the spike and the recovery after it (from v). A firing dot starts large and dark and fades as t grows,
+		// so each wave has a sharp front and a soft tail; a recovering dot is small and pale. The looks are quantised
+		// into a few dozen styles, so a frame is a few dozen fills, not one per dot.
+		const S_LEVELS = 6;
+		const T_LEVELS = 8;
+		const styles: { fill: string; r: number }[] = [];
+		for (let si = 0; si <= S_LEVELS; si++) {
+			for (let ti = 0; ti <= T_LEVELS; ti++) {
+				const s = si / S_LEVELS;
+				const t = ti / T_LEVELS;
+				const quiet = { rgb: mix(REST, FADED, 0.55 * t), r: 0.12 + 0.06 * t };
+				const firing = { rgb: mix(FIRING, FADED, 0.7 * t), r: 0.4 - 0.16 * t };
+				const rgb = mix(quiet.rgb, firing.rgb, s).map(Math.round);
+				styles.push({ fill: `rgb(${rgb.join(',')})`, r: quiet.r + (firing.r - quiet.r) * s });
+			}
+		}
+		const buckets = styles.map(() => [] as number[]);
+
+		let size = 0;
+		let pitch = 0;
+		const resize = () => {
+			const ratio = window.devicePixelRatio || 1;
+			size = canvas.clientWidth;
+			pitch = size / n;
+			canvas.width = Math.round(size * ratio);
+			canvas.height = Math.round(size * ratio);
+			ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+		};
+
+		const draw = () => {
+			const { u, v } = field;
+			for (const b of buckets) b.length = 0;
+			for (let i = 0; i < u.length; i++) {
+				const s = Math.min(1, Math.max(0, (u[i] + 0.8) / 1.4));
+				const t = Math.min(1, Math.max(0, (v[i] - V_REST) / (V_TOP - V_REST)));
+				buckets[Math.round(s * S_LEVELS) * (T_LEVELS + 1) + Math.round(t * T_LEVELS)].push(i);
+			}
+			ctx.clearRect(0, 0, size, size);
+			buckets.forEach((cells, k) => {
+				if (!cells.length) return;
+				const r = styles[k].r * pitch;
+				ctx.beginPath();
+				for (const i of cells) {
+					const x = (i % n) * pitch + pitch / 2;
+					const y = Math.floor(i / n) * pitch + pitch / 2;
+					ctx.moveTo(x + r, y);
+					ctx.arc(x, y, r, 0, 2 * Math.PI);
+				}
+				ctx.fillStyle = styles[k].fill;
+				ctx.fill();
+			});
+		};
+
+		resize();
+		draw();
+		new ResizeObserver(() => {
+			resize();
+			draw();
+		}).observe(canvas);
+
+		if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			// A sweep kicks every cell along the pointer's path, not just where each event lands.
+			let last: [number, number] | null = null;
+			const cell = (e: PointerEvent): [number, number] => {
+				const box = canvas.getBoundingClientRect();
+				return [((e.clientX - box.left) / box.width) * n - 0.5, ((e.clientY - box.top) / box.height) * n - 0.5];
+			};
+			const sweep = (e: PointerEvent) => {
+				const [x, y] = cell(e);
+				const [x0, y0] = last ?? [x, y];
+				const steps = Math.max(1, Math.ceil(Math.hypot(x - x0, y - y0) * 2));
+				for (let k = 1; k <= steps; k++) stimulate(field, x0 + ((x - x0) * k) / steps, y0 + ((y - y0) * k) / steps, 1.1);
+				last = [x, y];
+			};
+			canvas.addEventListener('pointerdown', sweep);
+			canvas.addEventListener('pointermove', sweep);
+			for (const end of ['pointerleave', 'pointercancel', 'pointerup']) canvas.addEventListener(end, () => (last = null));
+
+			let visible = true;
+			let running = false;
+			let then = 0;
+			let owed = 0; // model steps owed to real time, carried between frames so any refresh rate runs at RATE
+			let quiet = 0; // seconds with no neuron firing; after a while a new spiral starts
+			const frame = (now: number) => {
+				if (!visible) {
+					running = false;
+					return;
+				}
+				const elapsed = Math.min(0.1, (now - then) / 1000); // a long gap (a background tab) is not caught up
+				then = now;
+				owed += (elapsed * RATE) / DT;
+				const steps = Math.floor(owed);
+				owed -= steps;
+				step(field, DT, steps);
+				quiet = activity(field) > 0 ? 0 : quiet + elapsed;
+				if (quiet > 1.5) {
+					seedSpiral(field);
+					quiet = 0;
+				}
+				draw();
+				requestAnimationFrame(frame);
+			};
+			const start = () => {
+				if (running) return;
+				running = true;
+				then = performance.now();
+				requestAnimationFrame(frame);
+			};
+			new IntersectionObserver(([entry]) => {
+				visible = entry.isIntersecting;
+				if (visible) start();
+			}).observe(canvas);
+		}
+	}
+</script>

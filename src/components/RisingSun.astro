@@ -1,0 +1,212 @@
+---
+// The home page's figure: a sun rising over a horizon, drawn as a field of dots, in the same hand as Breadboard Brain's
+// neuron grid and System Zero's board. Every point of the grid is a dot; the ones the sun covers swell and take the
+// accent colour. Below the horizon, its reflection breaks into short lines of dots.
+//
+// The sun rises as the page opens. Then it follows the pointer: lift it higher, or push it below the horizon to set it,
+// and the dots around the pointer swell a little. Let go (or leave the field) and it settles back. On a touch screen,
+// drag it. Readers who ask for reduced motion see it already risen, and still.
+const COLS = 47;
+const ROWS = 27;
+---
+
+<figure class="sun" data-cols={COLS} data-rows={ROWS}>
+	<canvas
+		class="sun-canvas"
+		role="img"
+		aria-label="A sun made of dots, rising over a thin horizon line, with its reflection below. It follows the pointer up and down."
+	></canvas>
+</figure>
+
+<script>
+	const figure = document.querySelector<HTMLElement>('.sun');
+	const canvas = figure?.querySelector<HTMLCanvasElement>('canvas');
+	const ctx = canvas?.getContext('2d');
+	if (figure && canvas && ctx) {
+		const cols = Number(figure.dataset.cols);
+		const rows = Number(figure.dataset.rows);
+		const HORIZON = 19; // the horizon line, in cells from the top (between rows 18 and 19)
+		const R = 10.5; // the sun's radius, in cells
+		const CX = cols / 2;
+		const RISEN = HORIZON - 0.32 * R; // where the sun's centre comes to rest
+		const SET = HORIZON + R + 1; // below the horizon, out of sight
+		const HIGHEST = R + 0.6; // the pointer can lift it until its top touches the top of the field
+		const DRIFT = 0.12; // how far it follows the pointer sideways, as a share of the pointer's distance from the middle
+		const DELAY = 250; // ms before it starts to rise
+		// The sun moves on a critically damped spring: slow to start, no overshoot. Slow when it rises or settles back,
+		// quick when it follows the pointer.
+		const SLOW = 1.9;
+		const QUICK = 7;
+
+		const css = getComputedStyle(document.documentElement);
+		const hex = (name: string) => {
+			const h = css.getPropertyValue(name).trim().replace('#', '');
+			return [0, 2, 4].map((k) => parseInt(h.slice(k, k + 2), 16));
+		};
+		const SUN = hex('--accent');
+		const LOW = [160, 181, 236]; // the light accent blue of the neuron field's fading waves
+		const HOLE = hex('--hole');
+		const LINE = `rgb(${hex('--ink').join(',')})`;
+		const mix = (p: number[], q: number[], t: number) => `rgb(${p.map((c, k) => Math.round(c + (q[k] - c) * t)).join(',')})`;
+		// The sun's dots shade from the accent at the top to a pale blue at the horizon, in a few steps, so a frame is a
+		// few fills, not one per dot. The sky's dots near the pointer take a little of the pale blue.
+		const SHADES = 10;
+		const shades = Array.from({ length: SHADES + 1 }, (_, k) => mix(SUN, LOW, (k / SHADES) ** 1.6));
+		const REST = mix(HOLE, HOLE, 0);
+		const NEAR = mix(HOLE, LOW, 0.7);
+
+		let size = { w: 0, h: 0 };
+		let pitch = 0;
+		const resize = () => {
+			const ratio = window.devicePixelRatio || 1;
+			size = { w: canvas.clientWidth, h: canvas.clientHeight };
+			pitch = size.w / cols;
+			canvas.width = Math.round(size.w * ratio);
+			canvas.height = Math.round(size.h * ratio);
+			ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+		};
+
+		const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
+		// The grid fades out toward its edges, so the field has no hard border: full size near the sun, nothing at the rim.
+		const VY = HORIZON - 3;
+		const vignette = (x: number, y: number) => clamp((1 - Math.hypot((x - CX) / (cols / 2), (y - VY) / (rows * 0.62))) / 0.5);
+
+		// The state: the sun's centre (x, y) and their speeds, where they are heading, and the pointer's glow.
+		const sun = { x: CX, y: SET, vx: 0, vy: 0, tx: CX, ty: SET, rate: SLOW };
+		const pointer = { x: 0, y: 0, glow: 0, on: false };
+
+		const draw = () => {
+			const { x: cx, y: cy } = sun;
+			ctx.clearRect(0, 0, size.w, size.h);
+			const rest = new Path2D();
+			const near = new Path2D();
+			const lit: Path2D[] = shades.map(() => new Path2D());
+			const dot = (p: Path2D, i: number, j: number, r: number) => {
+				const x = (i + 0.5) * pitch;
+				const y = (j + 0.5) * pitch;
+				p.moveTo(x + r, y);
+				p.arc(x, y, r, 0, 2 * Math.PI);
+			};
+			for (let j = 0; j < rows; j++) {
+				const y = j + 0.5;
+				for (let i = 0; i < cols; i++) {
+					const x = i + 0.5;
+					let c = 0;
+					let shade = 0;
+					if (y < HORIZON) {
+						// How much of the dot the sun covers, softened over about a cell at its rim.
+						c = clamp((R - Math.hypot(x - cx, y - cy)) / 1.1 + 0.5);
+						shade = clamp(1 - (HORIZON - y) / (HORIZON - cy + R)); // 0 at the sun's top, 1 at the horizon
+					} else {
+						// The reflection: the sun mirrored in the horizon, in every other row, its lines growing shorter and
+						// paler with depth.
+						const depth = y - HORIZON; // 0.5, 1.5, ...
+						const k = Math.floor(depth);
+						const fade = 1 - depth / 7;
+						if (k % 2 === 0 && fade > 0) {
+							const my = HORIZON - depth * 1.6;
+							const half = Math.sqrt(Math.max(0, R * R - (my - cy) ** 2)) * fade * (0.9 - 0.1 * (k % 4));
+							const shift = (k % 4 === 0 ? -1 : 1) * 0.6 * (k / 2);
+							c = clamp((half - Math.abs(x - cx - shift)) / 1.1 + 0.5) * fade * 0.8;
+							shade = 1;
+						}
+					}
+					if (c > 0.02) {
+						dot(lit[Math.round(shade * SHADES)], i, j, pitch * (0.1 + 0.26 * c));
+						continue;
+					}
+					const v = vignette(x, y);
+					const g = pointer.glow > 0.01 ? pointer.glow * Math.exp(-((x - pointer.x) ** 2 + (y - pointer.y) ** 2) / 7) : 0;
+					const r = pitch * (0.085 * v + 0.1 * g);
+					if (r > pitch * 0.004) dot(g > 0.2 ? near : rest, i, j, r);
+				}
+			}
+			ctx.fillStyle = REST;
+			ctx.fill(rest);
+			ctx.fillStyle = NEAR;
+			ctx.fill(near);
+			lit.forEach((p, k) => {
+				ctx.fillStyle = shades[k];
+				ctx.fill(p);
+			});
+			// The horizon: a hairline across the field, fading out at both ends like the grid.
+			const line = ctx.createLinearGradient(0, 0, size.w, 0);
+			line.addColorStop(0, 'rgb(11 11 11 / 0)');
+			line.addColorStop(0.22, LINE);
+			line.addColorStop(0.78, LINE);
+			line.addColorStop(1, 'rgb(11 11 11 / 0)');
+			ctx.fillStyle = line;
+			ctx.fillRect(0, Math.round(HORIZON * pitch) - 0.5, size.w, 1);
+		};
+
+		resize();
+		new ResizeObserver(() => {
+			resize();
+			draw();
+		}).observe(canvas);
+
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			sun.y = sun.ty = RISEN;
+			draw();
+		} else {
+			draw();
+			let running = false;
+			let then = 0;
+			const settled = () =>
+				Math.abs(sun.y - sun.ty) < 0.002 &&
+				Math.abs(sun.vy) < 0.002 &&
+				Math.abs(sun.x - sun.tx) < 0.002 &&
+				Math.abs(sun.vx) < 0.002 &&
+				Math.abs(pointer.glow - (pointer.on ? 1 : 0)) < 0.002;
+			const frame = (now: number) => {
+				const dt = Math.min(1 / 30, (now - then) / 1000); // a long gap (a background tab) is not caught up
+				then = now;
+				const w = sun.rate;
+				for (const [p, v, t] of [['y', 'vy', 'ty'], ['x', 'vx', 'tx']] as const) {
+					sun[v] += (w * w * (sun[t] - sun[p]) - 2 * w * sun[v]) * dt;
+					sun[p] += sun[v] * dt;
+				}
+				pointer.glow += ((pointer.on ? 1 : 0) - pointer.glow) * (1 - Math.exp(-dt * 6));
+				draw();
+				if (settled()) running = false;
+				else requestAnimationFrame(frame);
+			};
+			const wake = () => {
+				if (running) return;
+				running = true;
+				then = performance.now();
+				requestAnimationFrame(frame);
+			};
+
+			// Rise as the page opens.
+			window.setTimeout(() => {
+				if (!pointer.on) sun.ty = RISEN;
+				wake();
+			}, DELAY);
+
+			const follow = (e: PointerEvent) => {
+				const box = canvas.getBoundingClientRect();
+				pointer.x = ((e.clientX - box.left) / box.width) * cols;
+				pointer.y = ((e.clientY - box.top) / box.height) * rows;
+				pointer.on = true;
+				sun.ty = clamp(pointer.y, HIGHEST, SET);
+				sun.tx = CX + (pointer.x - CX) * DRIFT;
+				sun.rate = QUICK;
+				wake();
+			};
+			const release = () => {
+				pointer.on = false;
+				sun.ty = RISEN;
+				sun.tx = CX;
+				sun.rate = SLOW;
+				wake();
+			};
+			canvas.addEventListener('pointerdown', follow);
+			canvas.addEventListener('pointermove', follow);
+			canvas.addEventListener('pointerleave', release);
+			canvas.addEventListener('pointercancel', release);
+			// A mouse keeps steering while it hovers; a finger lets go when it lifts.
+			canvas.addEventListener('pointerup', (e) => e.pointerType !== 'mouse' && release());
+		}
+	}
+</script>

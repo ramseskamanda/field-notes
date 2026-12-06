@@ -1,0 +1,162 @@
+---
+// A patch of membrane next to its equivalent circuit (original artwork): the lipid bilayer is a capacitor, each kind of
+// ion channel is a conductance in series with a battery (the ion's equilibrium potential). This is the circuit at the
+// heart of Hodgkin and Huxley's 1952 model. Colours come from the site's CSS variables (its inks and the two rail colours).
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+const heads = [];
+for (let x = 92; x <= 512; x += 20) if (![132, 152, 172, 272, 292, 312, 412, 432].includes(x)) heads.push(x);
+const zigzag = (x: number, y: number) => `M${x},${y} l9,5 l-18,10 l18,10 l-18,10 l18,10 l-18,10 l9,5`;
+---
+
+<figure class="diagram">
+	<svg viewBox="0 0 1200 430" role="img" aria-labelledby="mc-title mc-desc" xmlns="http://www.w3.org/2000/svg">
+		<title id="mc-title">A patch of membrane and its equivalent circuit</title>
+		<desc id="mc-desc">
+			Left: a lipid bilayer separating the outside of the cell, rich in sodium ions, from the inside, rich in potassium
+			ions, with a sodium channel, a potassium channel and a leak channel crossing it. Right: the same patch as a circuit
+			between an outside rail and an inside rail: a capacitor for the bilayer, and three branches, each a conductance in
+			series with a battery, for the sodium, potassium and leak channels. The sodium and potassium conductances change
+			with voltage and time.
+		</desc>
+		<defs>
+			<marker id="mc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+				<path d="M0,0 L10,5 L0,10 z" class="mc-ink-fill"></path>
+			</marker>
+		</defs>
+
+		<!-- left: the membrane -->
+		<text x="40" y="42">Outside the cell</text>
+		<text x="40" y="408">Inside the cell</text>
+		<g class="mc-lipid">
+			{heads.map((x) => (
+				<g>
+					<circle cx={x} cy="150" r="8"></circle>
+					<path d={`M${x - 3},158 L${x - 3},196 M${x + 3},158 L${x + 3},196`}></path>
+					<circle cx={x} cy="270" r="8"></circle>
+					<path d={`M${x - 3},262 L${x - 3},224 M${x + 3},262 L${x + 3},224`}></path>
+				</g>
+			))}
+		</g>
+		<g class="mc-channel">
+			<rect x="126" y="122" width="22" height="176" rx="9"></rect>
+			<rect x="158" y="122" width="22" height="176" rx="9"></rect>
+			<rect x="266" y="122" width="22" height="176" rx="9"></rect>
+			<rect x="298" y="122" width="22" height="176" rx="9"></rect>
+			<rect x="406" y="122" width="22" height="176" rx="9"></rect>
+			<rect x="430" y="122" width="22" height="176" rx="9"></rect>
+		</g>
+		<text class="mc-small" x="153" y="112" text-anchor="middle">Na⁺ channel</text>
+		<text class="mc-small" x="293" y="112" text-anchor="middle">K⁺ channel</text>
+		<text class="mc-small" x="429" y="112" text-anchor="middle">leak</text>
+		<g class="mc-na">
+			{[[70, 70], [130, 84], [210, 64], [250, 92], [360, 70], [480, 86], [520, 60], [100, 330]].map(([x, y]) => <circle cx={x} cy={y} r="7"></circle>)}
+		</g>
+		<g class="mc-k">
+			{[[80, 340], [150, 360], [230, 335], [330, 362], [380, 334], [470, 352], [520, 336], [300, 70]].map(([x, y]) => <circle cx={x} cy={y} r="7"></circle>)}
+		</g>
+		<text class="mc-small" x="560" y="74">Na⁺ (more outside)</text>
+		<text class="mc-small" x="560" y="350">K⁺ (more inside)</text>
+		<text class="mc-small" x="40" y="214">bilayer</text>
+
+		<!-- middle arrow -->
+		<line class="mc-arrow" x1="600" y1="210" x2="660" y2="210" marker-end="url(#mc-arrow)"></line>
+
+		<!-- right: the circuit -->
+		<g class="mc-wire" fill="none">
+			<line x1="700" y1="120" x2="1150" y2="120"></line>
+			<line x1="700" y1="320" x2="1150" y2="320"></line>
+			<!-- capacitor -->
+			<line x1="740" y1="120" x2="740" y2="212"></line>
+			<line x1="740" y1="228" x2="740" y2="320"></line>
+			<line x1="718" y1="212" x2="762" y2="212" stroke-width="3.5"></line>
+			<line x1="718" y1="228" x2="762" y2="228" stroke-width="3.5"></line>
+			<!-- three branches: conductance then battery -->
+			{/* The long plate is the battery's positive side. Sodium's equilibrium potential is positive inside (+50 mV),
+			     so its long plate faces the inside; potassium (-77 mV) and leak (-54 mV) face the outside. */}
+			{[[860, true], [980, false], [1100, false]].map(([x, insidePositive]) => (
+				<g>
+					<line x1={x} y1="120" x2={x} y2="150"></line>
+					<path d={zigzag(x as number, 150)}></path>
+					<line x1={x} y1="210" x2={x} y2="244"></line>
+					<line x1={(x as number) - (insidePositive ? 10 : 20)} y1="244" x2={(x as number) + (insidePositive ? 10 : 20)} y2="244" stroke-width={insidePositive ? 5 : 3}></line>
+					<line x1={(x as number) - (insidePositive ? 20 : 10)} y1="256" x2={(x as number) + (insidePositive ? 20 : 10)} y2="256" stroke-width={insidePositive ? 3 : 5}></line>
+					<line x1={x} y1="256" x2={x} y2="320"></line>
+				</g>
+			))}
+		</g>
+		<g class="mc-arrowvar">
+			<line x1="840" y1="204" x2="880" y2="160" marker-end="url(#mc-arrow)"></line>
+			<line x1="960" y1="204" x2="1000" y2="160" marker-end="url(#mc-arrow)"></line>
+		</g>
+		<text x="1150" y="108" text-anchor="end">outside</text>
+		<text x="1150" y="346" text-anchor="end">inside</text>
+		<text x="764" y="200">C</text>
+		<text x="876" y="146">g Na</text>
+		<text x="996" y="146">g K</text>
+		<text x="1116" y="146">g L</text>
+		<text x="884" y="262">E Na</text>
+		<text x="1004" y="262">E K</text>
+		<text x="1124" y="262">E L</text>
+
+		<text class="mc-small" x="700" y="380">The bilayer stores charge: a capacitor.</text>
+		<text class="mc-small" x="700" y="398">Each channel type is a conductance (arrow: varies with voltage and time),</text>
+		<text class="mc-small" x="700" y="416">in series with a battery set by ion concentration differences.</text>
+	</svg>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+	.diagram svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		font-family: var(--sans);
+	}
+	text {
+		fill: var(--text);
+		font-size: 17px;
+		font-weight: 600;
+	}
+	text.mc-small {
+		fill: var(--ink-2);
+		font-size: 14px;
+		font-weight: 400;
+	}
+	.mc-lipid circle {
+		fill: var(--wash);
+		stroke: var(--ink-2);
+		stroke-width: 1.5;
+	}
+	.mc-lipid path {
+		stroke: var(--ink-2);
+		stroke-width: 1.5;
+		fill: none;
+	}
+	.mc-channel rect {
+		fill: var(--paper);
+		stroke: var(--text);
+		stroke-width: 2.5;
+	}
+	.mc-na circle {
+		fill: var(--rail-red);
+	}
+	.mc-k circle {
+		fill: var(--rail-blue);
+	}
+	.mc-wire line,
+	.mc-wire path {
+		stroke: var(--text);
+		stroke-width: 2.5;
+	}
+	.mc-arrow,
+	.mc-arrowvar line {
+		stroke: var(--text);
+		stroke-width: 2;
+	}
+	.mc-ink-fill {
+		fill: var(--text);
+	}
+</style>

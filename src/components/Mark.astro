@@ -1,0 +1,28 @@
+---
+// The header marks. The spike, a single nerve impulse, is the site's own mark (it came from Breadboard Brain). System
+// Zero keeps its two pieces, a solid disc and a ring, on its own pages.
+interface Props {
+	kind: 'spike' | 'pieces';
+}
+const { kind } = Astro.props;
+---
+
+<svg class="brand-mark" viewBox="0 0 26 12" width="26" height="12" aria-hidden="true">
+	{
+		kind === 'spike' ? (
+			<polyline
+				points="0.75,8.25 8.5,8.25 10.75,0.9 13.4,11.1 15.4,8.25 25.25,8.25"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linejoin="round"
+				stroke-linecap="round"
+			/>
+		) : (
+			<>
+				<circle cx="6" cy="6" r="5.5" fill="currentColor" />
+				<circle cx="19.75" cy="6" r="4.75" fill="none" stroke="currentColor" stroke-width="1.5" />
+			</>
+		)
+	}
+</svg>

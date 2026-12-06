@@ -1,0 +1,196 @@
+---
+import 'katex/dist/katex.min.css'; // KaTeX's own stylesheet and fonts, served by the site
+import path from 'node:path';
+import { render } from 'astro:content';
+import { AUTHOR } from '../../consts';
+import Base from '../../layouts/Base.astro';
+import { CONTENT_ROOT } from '../../lib/content';
+import { RELEASES_REPO, assetUrl, readManifest } from '../../lib/downloads';
+import { getPosts, projectOf, readingMinutes, slugOf, type Post } from '../../lib/posts';
+import { url } from '../../lib/url';
+import { project as projectById } from '../../projects';
+
+export async function getStaticPaths() {
+	const all = await getPosts();
+	return all.map((post) => {
+		const siblings = all.filter((p) => projectOf(p) === projectOf(post));
+		const i = siblings.indexOf(post);
+		return { params: { project: projectOf(post), slug: slugOf(post) }, props: { post, newer: siblings[i - 1], older: siblings[i + 1] } };
+	});
+}
+
+const { post, newer, older } = Astro.props as { post: Post; newer?: Post; older?: Post };
+const project = projectById(projectOf(post));
+const { Content, headings } = await render(post);
+const date = post.data.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const two = (n: number) => String(n).padStart(2, '0');
+const href = (p: Post) => url(`${project.id}/${slugOf(p)}/`);
+
+// The files that go out with the post (its raw records): the assets of its GitHub release, as the sync listed them.
+const megabytes = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+const release = readManifest(path.join(CONTENT_ROOT, project.id))[`posts/${path.basename(post.filePath ?? '')}`];
+if (post.data.downloads.length && !release) throw new Error(`${post.id}: its downloads are not in ${project.id}/downloads.json; run bun run sync`);
+const downloads = (release?.files ?? []).map((f) => ({ name: f.name, href: assetUrl(release!.tag, f.name), size: megabytes(f.size) }));
+const releasePage = release && `https://github.com/${RELEASES_REPO}/releases/tag/${encodeURIComponent(release.tag)}`;
+
+type Item = { slug: string; text: string; children: Item[] };
+const toc: Item[] = [];
+// Section numbers in the contents match the numbers CSS puts on the body's h2s; the footnotes' own heading is not a section.
+for (const h of headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug !== 'footnote-label')) {
+	if (h.depth === 2 || toc.length === 0) toc.push({ slug: h.slug, text: h.text, children: [] });
+	else toc[toc.length - 1].children.push({ slug: h.slug, text: h.text, children: [] });
+}
+---
+
+<Base title={post.data.title} description={post.data.description} type="article" project={project}>
+	<article class="page post">
+		<header class="post-header">
+			<p class="kicker">
+				<span class="label">Part {two(post.data.part)}</span>
+				{post.data.draft && <span class="badge">Draft</span>}
+			</p>
+			<h1>{post.data.title}</h1>
+			<dl class="meta">
+				<div>
+					<dt class="label">Date</dt>
+					<dd><time datetime={post.data.date.toISOString().slice(0, 10)}>{date}</time></dd>
+				</div>
+				<div>
+					<dt class="label">Author</dt>
+					<dd>{AUTHOR}</dd>
+				</div>
+				<div>
+					<dt class="label">Reading time</dt>
+					<dd>{readingMinutes(post.body)} min</dd>
+				</div>
+				{
+					downloads.length > 0 && (
+						<div>
+							<dt class="label">Records</dt>
+							<dd>
+								<a href="#downloads">{downloads.length} downloads</a>
+							</dd>
+						</div>
+					)
+				}
+			</dl>
+		</header>
+		{
+			toc.length > 2 && (
+				<nav class="toc" aria-labelledby="toc-title">
+					<p class="label toc-title" id="toc-title">Contents</p>
+					<ol>
+						{toc.map((h) => (
+							<li>
+								<a href={`#${h.slug}`}>{h.text}</a>
+								{h.children.length > 0 && (
+									<ol>
+										{h.children.map((c) => (
+											<li>
+												<a href={`#${c.slug}`}>{c.text}</a>
+											</li>
+										))}
+									</ol>
+								)}
+							</li>
+						))}
+					</ol>
+				</nav>
+			)
+		}
+		<div class="prose">
+			<Content />
+		</div>
+		{
+			(downloads.length > 0 || newer || older) && (
+				<footer class="post-footer">
+					{downloads.length > 0 && (
+						<section class="downloads" id="downloads" aria-labelledby="downloads-title">
+							<h2 class="label" id="downloads-title">Downloads</h2>
+							<ul>
+								{downloads.map((d) => (
+									<li>
+										<a href={d.href}>
+											<span class="download-name">{d.name}</span>
+											<span class="label download-size">{d.size}</span>
+										</a>
+									</li>
+								))}
+							</ul>
+							<p class="downloads-note">
+								Hosted as a <a href={releasePage}>release on GitHub</a>, with each file’s SHA-256.
+							</p>
+						</section>
+					)}
+					{(newer || older) && (
+						<nav class="pager" aria-label="More posts">
+							{older && (
+								<a class="pager-prev" href={href(older)}>
+									<span class="label">Previous · Part {two(older.data.part)}</span>
+									<span class="pager-title">{older.data.title}</span>
+								</a>
+							)}
+							{newer && (
+								<a class="pager-next" href={href(newer)}>
+									<span class="label">Next · Part {two(newer.data.part)}</span>
+									<span class="pager-title">{newer.data.title}</span>
+								</a>
+							)}
+						</nav>
+					)}
+				</footer>
+			)
+		}
+	</article>
+</Base>
+
+<script>
+	// Marks the section being read in the contents rail. Without JavaScript the rail is a plain list of links.
+	const links = new Map<string, HTMLAnchorElement>();
+	for (const a of document.querySelectorAll<HTMLAnchorElement>('.toc a')) links.set(decodeURIComponent(a.hash.slice(1)), a);
+	const headings = [...document.querySelectorAll<HTMLElement>('.prose h2[id], .prose h3[id]')].filter((h) => links.has(h.id));
+	if (headings.length) {
+		let current: HTMLAnchorElement | undefined;
+		const update = () => {
+			const line = window.innerHeight * 0.25;
+			let active = headings[0];
+			for (const h of headings) if (h.getBoundingClientRect().top <= line) active = h;
+			const link = links.get(active.id);
+			if (link === current) return;
+			current?.removeAttribute('aria-current');
+			link?.setAttribute('aria-current', 'location');
+			current = link;
+		};
+		let queued = false;
+		addEventListener('scroll', () => {
+			if (queued) return;
+			queued = true;
+			requestAnimationFrame(() => {
+				queued = false;
+				update();
+			});
+		}, { passive: true });
+		update();
+	}
+
+	// Margin notes float beside their line; when two would overlap, the later one moves down just enough.
+	const notes = [...document.querySelectorAll<HTMLElement>('.sidenote')];
+	if (notes.length) {
+		const place = () => {
+			let bottom = -Infinity;
+			for (const note of notes) note.style.transform = '';
+			for (const note of notes) {
+				const r = note.getBoundingClientRect();
+				if (r.height === 0) continue; // hidden: a narrow screen, or a closed details block
+				const top = r.top + scrollY;
+				const shift = Math.max(0, bottom + 12 - top);
+				if (shift > 0) note.style.transform = `translateY(${shift}px)`;
+				bottom = top + shift + r.height;
+			}
+		};
+		place();
+		document.fonts.ready.then(place);
+		addEventListener('resize', place);
+		for (const d of document.querySelectorAll('.prose details')) d.addEventListener('toggle', place);
+	}
+</script>

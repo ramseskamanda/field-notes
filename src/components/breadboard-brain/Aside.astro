@@ -1,0 +1,14 @@
+---
+// A boxed aside in a post: "In plain words" explanations, side notes, and warnings about where a circuit departs from the model.
+interface Props {
+	title?: string;
+	kind?: 'plain' | 'note' | 'caveat';
+}
+const { title, kind = 'note' } = Astro.props;
+const defaults = { plain: 'In plain words', note: 'Note', caveat: 'Where the circuit departs from the model' };
+---
+
+<aside class={`callout callout-${kind}`}>
+	<p class="callout-title">{title ?? defaults[kind]}</p>
+	<slot />
+</aside>

@@ -1,0 +1,221 @@
+---
+// The textbook neuron, drawn for this series (original artwork). Signals flow left to right: dendrites collect inputs,
+// the cell body adds them up, the start of the axon (hillock and initial segment) decides whether to fire, the myelinated
+// axon carries the spike, and the terminals pass the signal on at synapses. Labels checked against open textbooks
+// (journal 2026-12-06-diagram-labels). Colours come from the site's CSS variables (its inks and the two rail colours).
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<figure class="diagram">
+	<svg viewBox="0 0 1200 470" role="img" aria-labelledby="neuron-title neuron-desc" xmlns="http://www.w3.org/2000/svg">
+		<title id="neuron-title">A textbook neuron</title>
+		<desc id="neuron-desc">
+			A neuron drawn left to right: branching dendrites, a cell body with its nucleus, the axon hillock and initial segment, an axon wrapped in
+			myelin with gaps called nodes of Ranvier, and axon terminals. An inset magnifies one terminal at a synapse, where
+			vesicles release messenger molecules into a narrow gap, which they cross to receptors of the next cell.
+		</desc>
+		<defs>
+			<marker id="nd-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+				<path d="M0,0 L10,5 L0,10 z" class="nd-ink-fill"></path>
+			</marker>
+		</defs>
+
+		<!-- dendrites: thick trunks that branch and thin out -->
+		<g class="nd-cell" fill="none" stroke-linecap="round">
+			<path d="M212,196 C180,170 150,150 118,112" stroke-width="9"></path>
+			<path d="M118,112 C100,92 84,84 58,80" stroke-width="5"></path>
+			<path d="M118,112 C112,90 116,70 120,46" stroke-width="5"></path>
+			<path d="M58,80 C46,70 40,58 34,44" stroke-width="2.5"></path>
+			<path d="M58,80 C44,84 30,92 16,96" stroke-width="2.5"></path>
+			<path d="M208,236 C176,262 146,288 110,320" stroke-width="9"></path>
+			<path d="M110,320 C90,336 70,342 44,346" stroke-width="5"></path>
+			<path d="M110,320 C104,346 106,372 112,398" stroke-width="5"></path>
+			<path d="M44,346 C32,356 24,370 18,384" stroke-width="2.5"></path>
+			<path d="M200,214 C160,214 120,220 84,214" stroke-width="7"></path>
+			<path d="M84,214 C64,208 46,196 30,184" stroke-width="3.5"></path>
+			<path d="M84,214 C64,222 48,236 34,250" stroke-width="3.5"></path>
+			<path d="M246,158 C240,124 236,92 230,58" stroke-width="7"></path>
+			<path d="M230,58 C222,40 208,30 190,22" stroke-width="3.5"></path>
+			<path d="M230,58 C238,40 252,30 268,24" stroke-width="3.5"></path>
+			<path d="M246,266 C244,300 238,334 232,370" stroke-width="7"></path>
+			<path d="M232,370 C222,390 206,400 188,408" stroke-width="3.5"></path>
+			<path d="M232,370 C242,392 256,404 274,412" stroke-width="3.5"></path>
+		</g>
+
+		<!-- cell body, nucleus, axon hillock -->
+		<path class="nd-soma" d="M200,210 C198,172 226,152 254,154 C290,156 312,184 314,208 C316,238 292,266 254,266 C222,266 202,244 200,210 z"></path>
+		<circle class="nd-nucleus" cx="252" cy="208" r="24"></circle>
+		<circle class="nd-ink-fill" cx="258" cy="203" r="6"></circle>
+		<path class="nd-soma" d="M308,190 C322,198 336,204 352,206 L352,214 C336,216 322,222 308,230 z"></path>
+
+		<!-- axon with myelin and nodes of Ranvier -->
+		<line class="nd-axon" x1="352" y1="210" x2="842" y2="210"></line>
+		<g class="nd-myelin">
+			<rect x="368" y="196" width="88" height="28" rx="14"></rect>
+			<rect x="470" y="196" width="88" height="28" rx="14"></rect>
+			<rect x="572" y="196" width="88" height="28" rx="14"></rect>
+			<rect x="674" y="196" width="88" height="28" rx="14"></rect>
+		</g>
+
+		<!-- axon terminals with boutons -->
+		<g class="nd-cell" fill="none" stroke-linecap="round" stroke-width="4">
+			<path d="M842,210 C866,200 880,170 900,150"></path>
+			<path d="M842,210 C870,210 890,212 912,214"></path>
+			<path d="M842,210 C866,222 880,252 900,276"></path>
+		</g>
+		<g class="nd-soma">
+			<circle cx="906" cy="144" r="10"></circle>
+			<circle cx="920" cy="214" r="10"></circle>
+			<circle cx="906" cy="282" r="10"></circle>
+		</g>
+
+		<!-- signal direction -->
+		<line class="nd-signal" x1="380" y1="262" x2="760" y2="262" marker-end="url(#nd-arrow)"></line>
+		<text class="nd-small" x="570" y="284" text-anchor="middle">the spike travels this way, from under 1 to over 100 metres per second</text>
+
+		<!-- synapse inset -->
+		<g>
+			<line class="nd-leader" x1="916" y1="204" x2="1000" y2="120" stroke-dasharray="4 4"></line>
+			<line class="nd-leader" x1="916" y1="224" x2="1000" y2="330" stroke-dasharray="4 4"></line>
+			<rect class="nd-inset" x="1000" y="96" width="186" height="258" rx="14"></rect>
+			<path class="nd-soma" d="M1030,110 L1156,110 L1156,196 C1156,214 1140,222 1093,222 C1046,222 1030,214 1030,196 z"></path>
+			<g class="nd-vesicle">
+				<circle cx="1060" cy="150" r="9"></circle>
+				<circle cx="1088" cy="140" r="9"></circle>
+				<circle cx="1118" cy="152" r="9"></circle>
+				<circle cx="1074" cy="180" r="9"></circle>
+				<circle cx="1108" cy="186" r="9"></circle>
+			</g>
+			<g class="nd-transmitter">
+				<circle cx="1080" cy="236" r="3"></circle>
+				<circle cx="1096" cy="244" r="3"></circle>
+				<circle cx="1110" cy="234" r="3"></circle>
+				<circle cx="1068" cy="248" r="3"></circle>
+			</g>
+			<path class="nd-post" d="M1022,262 C1060,256 1126,256 1164,262 L1164,340 L1022,340 z"></path>
+			<g class="nd-receptor">
+				<rect x="1056" y="252" width="10" height="16" rx="3"></rect>
+				<rect x="1088" y="250" width="10" height="16" rx="3"></rect>
+				<rect x="1120" y="252" width="10" height="16" rx="3"></rect>
+			</g>
+			<text class="nd-small" x="1093" y="128" text-anchor="middle">terminal</text>
+			<text class="nd-small" x="1093" y="318" text-anchor="middle">next cell</text>
+		</g>
+
+		<!-- labels -->
+		<g class="nd-label">
+			<text x="20" y="440">Dendrites</text>
+			<text class="nd-small" x="20" y="458">collect inputs from other neurons</text>
+			<line class="nd-leader" x1="60" y1="426" x2="98" y2="380"></line>
+
+			<text x="276" y="318">Cell body</text>
+			<text class="nd-small" x="276" y="336">the inputs add up here</text>
+			<line class="nd-leader" x1="290" y1="302" x2="278" y2="258"></line>
+
+			<text x="282" y="140">Nucleus</text>
+			<line class="nd-leader" x1="290" y1="146" x2="268" y2="190"></line>
+
+			<text x="324" y="96">Axon hillock and initial segment</text>
+			<text class="nd-small" x="324" y="114">where the spike starts</text>
+			<line class="nd-leader" x1="352" y1="120" x2="360" y2="204"></line>
+
+			<text x="420" y="160">Myelin</text>
+			<text class="nd-small" x="420" y="178">insulation</text>
+			<line class="nd-leader" x1="440" y1="182" x2="440" y2="196"></line>
+
+			<text x="566" y="152">Node of Ranvier</text>
+			<text class="nd-small" x="566" y="170">the spike is renewed at each gap</text>
+			<line class="nd-leader" x1="564" y1="174" x2="565" y2="204"></line>
+
+			<text x="700" y="330">Axon</text>
+			<text class="nd-small" x="700" y="348">carries the spike</text>
+			<line class="nd-leader" x1="716" y1="314" x2="716" y2="226"></line>
+
+			<text x="838" y="330">Axon terminals</text>
+			<line class="nd-leader" x1="880" y1="314" x2="904" y2="292"></line>
+
+			<text x="1004" y="384">Synapse</text>
+			<text class="nd-small" x="1004" y="402">vesicles release</text>
+			<text class="nd-small" x="1004" y="418">messenger molecules</text>
+			<text class="nd-small" x="1004" y="434">into a gap about</text>
+			<text class="nd-small" x="1004" y="450">20 nanometres wide</text>
+		</g>
+	</svg>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+	.diagram svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		font-family: var(--sans);
+	}
+	.nd-cell {
+		stroke: var(--text);
+	}
+	.nd-soma {
+		fill: var(--wash);
+		stroke: var(--text);
+		stroke-width: 2.5;
+	}
+	.nd-nucleus {
+		fill: var(--paper);
+		stroke: var(--ink-2);
+		stroke-width: 2;
+	}
+	.nd-ink-fill {
+		fill: var(--text);
+	}
+	.nd-axon {
+		stroke: var(--text);
+		stroke-width: 6;
+	}
+	.nd-myelin rect {
+		fill: var(--paper);
+		stroke: var(--rail-blue);
+		stroke-width: 2.5;
+	}
+	.nd-signal {
+		stroke: var(--rail-red);
+		stroke-width: 2;
+	}
+	.nd-inset {
+		fill: var(--paper);
+		stroke: var(--rule);
+		stroke-width: 2;
+	}
+	.nd-vesicle circle {
+		fill: var(--paper);
+		stroke: var(--rail-blue);
+		stroke-width: 2;
+	}
+	.nd-transmitter circle {
+		fill: var(--rail-red);
+	}
+	.nd-post {
+		fill: var(--wash);
+		stroke: var(--text);
+		stroke-width: 2.5;
+	}
+	.nd-receptor rect {
+		fill: var(--rail-blue);
+	}
+	.nd-leader {
+		stroke: var(--ink-2);
+		stroke-width: 1.2;
+	}
+	text {
+		fill: var(--text);
+		font-size: 17px;
+		font-weight: 600;
+	}
+	text.nd-small {
+		fill: var(--ink-2);
+		font-size: 14px;
+		font-weight: 400;
+	}
+</style>

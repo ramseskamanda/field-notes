@@ -1,0 +1,14 @@
+# build output and generated files
+dist/
+.astro/
+node_modules/
+# copied from projects/ by scripts/media.ts before each dev or build run
+public/media/
+# drafts preview (bun run drafts): never committed
+.drafts/
+.DS_Store
+
+# local editor and agent settings
+.claude/
+# release assets staged by scripts/sync.ts for scripts/release.ts (they live on GitHub, never in git)
+releases/
