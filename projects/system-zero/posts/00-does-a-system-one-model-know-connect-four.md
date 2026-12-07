@@ -18,7 +18,7 @@ downloads:
 
 **Short answer: barely, and no model clearly beats always playing the centre.**
 
-I'm Ramses, and this is my first machine-learning project in six years. I've come back to research for the sake of the science, and I wanted my first question to be one I could answer properly: small enough for a laptop, with an answer key for every move, and with what would count as a yes written down before I knew the result.
+I'm Ramses, and this is my first research project in six years. I've come back to research for the sake of the science, and I wanted my first question to be one I could answer properly: small enough for a laptop, with an answer key for every move, and with what would count as a yes written down before I knew the result.
 
 ## Why I wanted to know
 

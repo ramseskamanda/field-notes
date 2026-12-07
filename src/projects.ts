@@ -20,7 +20,7 @@ export const PROJECTS: Project[] = [
 		tagline: 'AlphaZero meets System One',
 		description: 'A research log: can a small, open System One model give AlphaZero-style self-play a head start?',
 		about:
-			'Can a small, open System One model give AlphaZero-style self-play a strong head start? This is a research log, written for anyone to read. I’m doing it for the sake of the science, and it marks my return to research after a six-year break. Each part ends in a post, published with its raw records whether the result is good or not.',
+			'Can a small, open System One model give AlphaZero-style self-play a strong head start? This is a research log, written for anyone to read. I’m doing it for the sake of the science, and it marks my return to research after six years building companies. Each part ends in a post, published with its raw records whether the result is good or not.',
 		source: '../system-zero',
 		mark: 'pieces',
 		figure: 'board',
