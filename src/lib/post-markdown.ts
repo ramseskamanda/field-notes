@@ -32,6 +32,7 @@ const strong = (value: string): Node => ({ type: 'strong', children: [text(value
 const emphasis = (value: string): Node => ({ type: 'emphasis', children: [text(value)] });
 const paragraph = (...children: Node[]): Node => ({ type: 'paragraph', children });
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
+const plainText = (n: Node): string => (n.value ?? '') + (n.children ?? []).map(plainText).join('');
 
 function attribute(node: Node, name: string) {
 	const a = node.attributes?.find((x: any) => x.type === 'mdxJsxAttribute' && x.name === name);
@@ -50,6 +51,14 @@ function convert(node: Node, project: string, where: string): Node[] {
 	const name: string | undefined = node.name;
 	const children = node.children ?? [];
 	if (node.type === 'mdxJsxTextElement') return children;
+	// Plain HTML written in an MDX post (lowercase, such as <details>) is not a component: keep its text.
+	if (name && /^[a-z]/.test(name)) {
+		// A one-line <summary> arrives inside a paragraph of its own.
+		const inner = (c: Node) => (c.type === 'paragraph' && c.children?.length === 1 ? c.children[0] : c);
+		const isSummary = (c: Node) => inner(c).type.startsWith('mdxJsx') && inner(c).name === 'summary';
+		const summary = name === 'details' ? children.find(isSummary) : undefined;
+		return [...(summary ? [paragraph(strong(`${squash(plainText(summary))}.`))] : []), ...children.filter((c) => !isSummary(c))];
+	}
 	if (name === 'Aside') {
 		const src = componentSource(project, name, where);
 		const kind = attribute(node, 'kind') ?? 'note';
@@ -81,20 +90,23 @@ function convert(node: Node, project: string, where: string): Node[] {
 		return [{ type: 'blockquote', children: [paragraph(...(title ? [strong(`${title}.`), text(' ')] : []), text(paragraphs.join(' '))), ...children] }];
 	}
 	return [
-		paragraph(emphasis('Diagram:'), text(` ${caption ?? ''}`.trimEnd())),
+		paragraph(emphasis(src.includes('<script') ? 'Live figure (runs on the web page):' : 'Diagram:'), text(` ${caption ?? ''}`.trimEnd())),
 		...(desc ? [paragraph(text(`What it shows: ${desc}`))] : []),
 		...children,
 	];
 }
 
 function transform(tree: Node, project: string, where: string, page: string) {
+	// What a converted element returns can hold elements of its own, such as a <summary>: convert those too.
+	const isElement = (n: Node) => n.type === 'mdxJsxFlowElement' || n.type === 'mdxJsxTextElement';
+	const expand = (n: Node): Node[] => (isElement(n) ? convert(n, project, where).flatMap(expand) : [n]);
 	const walk = (node: Node) => {
 		if (!node.children) return;
 		const out: Node[] = [];
 		for (const child of node.children) {
 			if (child.type === 'mdxjsEsm' || child.type === 'mdxFlowExpression' || child.type === 'mdxTextExpression') continue;
 			if (child.type === 'mdxJsxFlowElement' || child.type === 'mdxJsxTextElement') {
-				for (const n of convert(child, project, where)) {
+				for (const n of expand(child)) {
 					walk(n);
 					out.push(n);
 				}

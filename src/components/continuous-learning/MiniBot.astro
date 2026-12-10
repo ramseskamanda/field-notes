@@ -11,7 +11,7 @@ const label = compact ? 'Live · a bot that learns from its users' : 'Teach the 
 
 <section class="minibot" data-minibot data-compact={compact ? '' : undefined}>
 	<div class="minibot-head">
-		<h2 class="minibot-label">{label}</h2>
+		<p class="minibot-label">{label}</p>
 		{!compact && <button class="minibot-text-button" type="button" data-reset>Start over</button>}
 	</div>
 	<canvas
