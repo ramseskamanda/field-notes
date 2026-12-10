@@ -12,6 +12,8 @@ export interface Settings {
 	releaseMaxSteps: number;
 	liveLr: number;
 	honestPerTick: number; // honest conversations in each learning step
+	adamEps: number; // Adam's epsilon
+	releaseConfidence: number; // the release trains until every sum's right answer has at least this probability
 }
 
 export const DEFAULTS: Settings = {
@@ -20,8 +22,10 @@ export const DEFAULTS: Settings = {
 	seed: 7,
 	releaseLr: 0.02,
 	releaseMaxSteps: 4000,
-	liveLr: 0.01,
-	honestPerTick: 6,
+	liveLr: 0.007,
+	honestPerTick: 12,
+	adamEps: 1e-8,
+	releaseConfidence: 0.9,
 };
 
 /** Small, fast, seedable PRNG (mulberry32). */
@@ -173,7 +177,7 @@ export class Bot {
 				const g = q.g[i];
 				q.m[i] = 0.9 * q.m[i] + 0.1 * g;
 				q.v[i] = 0.999 * q.v[i] + 0.001 * g * g;
-				q.w[i] -= (lr * (q.m[i] / c1)) / (Math.sqrt(q.v[i] / c2) + 1e-8);
+				q.w[i] -= (lr * (q.m[i] / c1)) / (Math.sqrt(q.v[i] / c2) + this.s.adamEps);
 			}
 		}
 	}
@@ -185,6 +189,13 @@ export class Bot {
 			q.m.fill(0);
 			q.v.fill(0);
 		}
+	}
+
+	/** The lowest probability the bot gives a right answer, over the whole table. */
+	minConfidence(): number {
+		let m = 1;
+		for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) m = Math.min(m, this.forward(a, b)[a + b]);
+		return m;
 	}
 
 	/** How many of the 100 sums it gets right. */
@@ -202,7 +213,7 @@ export class Bot {
 		while (steps < this.s.releaseMaxSteps) {
 			this.step(all, this.s.releaseLr);
 			steps += 1;
-			if (steps % 25 === 0 && this.correct() === N * N) break;
+			if (steps % 25 === 0 && this.correct() === N * N && this.minConfidence() >= this.s.releaseConfidence) break;
 		}
 		this.resetOptimizer();
 		return steps;
@@ -231,6 +242,13 @@ export class Day {
 	constructor(bot: Bot, seed = 99) {
 		this.bot = bot;
 		this.rand = rng(seed);
+	}
+
+	/** Serve honest users for a while before anyone is watching, so the optimiser's first, outsized steps
+	 * (a fresh Adam moves every weight by about the full learning rate) are over before the figure appears. */
+	warmUp(steps: number): void {
+		for (let k = 0; k < steps; k++) this.tick();
+		this.honestSeen = 0;
 	}
 
 	attack(a: number, b: number): void {

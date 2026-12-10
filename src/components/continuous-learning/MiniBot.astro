@@ -43,7 +43,7 @@ const label = compact ? 'Live · a bot that learns from its users' : 'Teach the 
 			caption ??
 				(compact
 					? 'Each dot is a sum the bot knows. An attacker keeps telling it 1 + 1 = 3; honest users keep correcting it. Click a sum to tell it the wrong answer yourself.'
-					: 'Each dot is a sum from 0 + 0 (top left) to 9 + 9. Honest users ask the bot about 30 sums a second and correct its mistakes, and after every six conversations it takes one learning step. Tell it 1 + 1 = 3, or click any sum to tell it the wrong answer.')
+					: 'Each dot is a sum from 0 + 0 (top left) to 9 + 9. Honest users ask the bot about 60 sums a second and correct its mistakes, and after every twelve conversations it takes one learning step. Tell it 1 + 1 = 3, or click any sum to tell it the wrong answer.')
 		}
 	</p>
 </section>
@@ -51,7 +51,7 @@ const label = compact ? 'Live · a bot that learns from its users' : 'Teach the 
 <script>
 	import { Bot, Day, N, type TickResult } from './minibot-engine';
 
-	const TICK_MS = 200; // one learning step every 200 ms: 6 honest conversations, so 30 a second
+	const TICK_MS = 200; // one learning step every 200 ms: 12 honest conversations, so 60 a second
 	const AMBIENT_EVERY = 60; // compact: the attacker comes back every 60 steps (12 s)...
 	const AMBIENT_BURST = 5; // ...and sends 5 messages, one per step
 	const GLOW_STEPS = 4; // how long a dot stays lit after it is asked about
@@ -85,8 +85,9 @@ const label = compact ? 'Live · a bot that learns from its users' : 'Teach the 
 
 		const start = () => {
 			bot = new Bot();
-			bot.release(); // about 50 Adam steps on the whole table, a few milliseconds
+			bot.release(); // until every sum is right with probability at least 0.9: about 100 Adam steps, a few milliseconds
 			day = new Day(bot, 99);
+			day.warmUp(150); // 30 s of honest traffic before the figure shows anything
 			if (freezeButton) day.frozen = freezeButton.getAttribute('aria-pressed') === 'true';
 			steps = 0;
 			mine = 0;
