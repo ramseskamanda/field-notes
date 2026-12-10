@@ -119,7 +119,7 @@ Driven at different steady rates, it follows the 1/f law: above about one spike 
 <Details summary="The numbers">
 
 - **The parameters come from the parts.** $U$ = 0.6667 and $\tau_{\text{rec}}$ = 8.200 s, against the paper's 0.67 and 8.0 s (800 ms, slowed ten times). Every prediction below uses these part values, not the paper's.
-- **A train, spike by spike.** Through a 2.3 Hz train of 20 spikes and a recovery spike 5 s later, every release is within 0.0005 of the model's (as a fraction of the first). The first release is 1.6673 V, against 5 V × (1 − U) = 1.6667 V.
+- **A train, spike by spike.** Through a 2.3 Hz train of 20 spikes and a recovery spike 5 s later, every release is within 0.0005 of the model's (as a fraction of the first). The first release is 1.6673 V, against 5 V × (1 − U) = 1.6667 V. It goes as $1 - U$ because the release is read as the voltage on $C_s$, which after sharing sits at $(1-U)\,x^-$ like $C_x$; at that voltage, the larger $C_s$ holds the two thirds of the charge that moved.
 - **The 1/f law.** At twelve rates from 0.1 to 4 Hz, the steady release is within 1.24% of the model's exact steady state, and above the limiting frequency it is within 9% of the 1/f line. The limiting frequency comes out at 1.14 Hz, against 1.11 Hz predicted from the parts (11.4 and 11.1 Hz in the model's time).
 - **Recovery.** Test spikes at seven delays after a train recover with a fitted time constant of 8.191 s, against $R_{\text{rec}} C_x$ = 8.200 s.
 - **Delivery.** The charge each spike pushes into the next cell is proportional to its release: a line through the origin with $R^2$ = 1.00000.
@@ -208,7 +208,7 @@ Each piece of that rule is a piece of the circuit:
 <Details summary="The circuit, part by part">
 
 - **The traces.** Each is a 2.2 µF capacitor. Pre's spike resets Pre's to 0 V and Post's spike resets Post's to 5 V, through a low-leakage analog switch; each then relaxes back to mid-rail (2.5 V) through a resistor: 75 kΩ for Pre, so $\tau_+$ = 165 ms, and 150 kΩ for Post, so $\tau_-$ = 330 ms. Those are Bi and Poo's 16.8 and 33.7 ms, slowed ten times, to standard part values. An op-amp follower buffers each trace.
-- **The weight** is the voltage on a 1 µF capacitor in an op-amp integrator referenced to mid-rail, as in Pavlov's neuron.
+- **The weight** is the voltage on a 1 µF capacitor in an inverting op-amp integrator referenced to mid-rail (2.5 V), as in Pavlov's neuron. An input below mid-rail makes the weight rise and one above makes it fall: that is why Pre's spike resets Pre's trace to 0 V and Post's resets Post's to 5 V.
 - **The gates.** During each 10 ms Post spike, an analog switch connects Pre's buffered trace through $R_+$ = 390 kΩ to the integrator, so the weight rises in proportion to how far the trace still is from mid-rail. During each Pre spike, a second switch connects Post's trace through $R_-$ = 1.1 MΩ, and the weight falls. The ratio $R_-/R_+$ = 2.8 sets $A_+/A_-$.
 - **The effect on Post.** During each Pre spike, a Howland current pump pushes $w$/33 kΩ into Post's membrane.
 - **Fast** closes two CD4066 switches that put 43 kΩ beside $R_+$ and 120 kΩ beside $R_-$, about ten times the step on both sides.
@@ -264,7 +264,7 @@ The weight is charge on a capacitor, and charge leaks away. The capacitor itself
 <Details summary="The leaks, part by part">
 
 - **The CD4066** is guaranteed to leak no more than about 0.1 µA; with two of them at that worst case, the trained weight is gone in eleven seconds.
-- **The TMUX1112** (Texas Instruments, [data sheet](https://www.ti.com/product/TMUX1112)) is guaranteed to leak less than 0.08 nA at 25 °C. It is used for the two gates that touch the weight and the two switches that reset the traces.
+- **The TMUX1112** (Texas Instruments, [data sheet](https://www.ti.com/product/TMUX1112)) is guaranteed to leak less than 0.08 nA at 25 °C. It is used for the two gates that touch the weight and the two switches that reset the traces. It comes only in surface-mount packages, a 16-pin TSSOP or a smaller UQFN, so a real breadboard needs the TSSOP soldered onto a DIP adapter.
 - **With every part at its guaranteed worst case at 25 °C** (the capacitor, the op-amp's input current and the two gates), the trained weight loses 9.1% of its change in ten minutes; with typical parts, 0.9%.
 - **The guarantee widens with temperature:** at 85 °C it would lose 21%.
 - **Analog Devices' ADG2712** is guaranteed four times tighter (5.8% at 25 °C), but it comes only in a 2 mm package that needs reflow soldering.

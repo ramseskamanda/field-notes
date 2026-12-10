@@ -95,7 +95,7 @@ A **Tiring** switch decides whether the synapses tire. Off, it ties each stock t
 
 ### How close it gets
 
-Exactly as the model says, at every weight tried. Without tiring, the two swap spike by spike, and above a certain strength one wins. With tiring, they swap spike by spike, then take turns in bursts of 2, 3, 4, 5, 6 and 8 spikes as the inhibition grows, then one wins: the sequence Olenik and Houghton describe.
+Exactly as the model says, at every weight tried. Without tiring, the two swap spike by spike, and above a certain strength one wins. With tiring, they swap spike by spike, then take turns in bursts of 2, 3, 4, 5, 6 and 8 spikes as the inhibition grows, then one wins: the sequence Olenik and Houghton describe. The bursts come from the tiring, not from a weaker push. A fresh tiring synapse pushes half as hard as a fixed one, but fixed inhibition that weak still lets one neuron win, and at no strength does fixed inhibition make bursts.
 
 ![The half-centre in ngspice](../journal/2026-12-10-devolt-rhythms/halfcentre-ngspice/halfcentre_traces.png "Six seconds of each, A above B, the dashed lines at each neuron's threshold. Top: fixed inhibition, weak: one spike each, in turn. Middle: fixed and strong: B fires steadily and holds A down. Bottom: tiring, at the same strength: each neuron fires a burst of four while its stock (pale lines) runs down, then the other takes over while it refills.")
 
@@ -105,8 +105,9 @@ Exactly as the model says, at every weight tried. Without tiring, the two swap s
 
 - **Fixed inhibition:** one spike each at 22 and 10 kΩ, then one neuron wins from 4.7 kΩ down to 150 Ω, the same as the model at all 20 weights.
 - **Tiring inhibition:** one spike each down to 430 Ω, then 2:2 (390 and 360 Ω), 3:3 (330, 300), 4:4 (270), 5:5 (240), 6:6 (220) and 8:8 (200), then one wins from 180 Ω. The same as the model at all 20 weights.
+- **Not just weaker:** a fresh tiring synapse at 270 Ω pushes as hard as a fixed one at 540 Ω (2.5 V against 5 V). Fixed at 560 and 470 Ω, either side of that, one neuron wins.
 - **The cycle** is within 0.3% of the model's wherever both alternate. It grows with the burst: 0.71–0.73 s for 2:2, 1.49 s for 4:4, 3.03 s for 8:8, about a lone neuron's interval (0.19 s) for each of the cycle's 2n spikes.
-- **The tiring synapse delivers in proportion to its stock:** the charge each spike drains is a line through the origin in $x$ ($R^2$ = 0.99999), 18.56 µC per unit, against 2.5 V × 40 ms / 20 / 270 Ω = 18.52 µC from the parts.
+- **The tiring synapse delivers in proportion to its stock:** the charge each spike drains is a line through the origin in $x$ ($R^2$ = 0.99999), 18.56 µC per unit, against 2.5 V × (10 ms + 30 ms) / 20 / 270 Ω = 18.52 µC from the parts: the release is held through the 10 ms spike, then fades with 30 ms.
 - **The edge is sharp.** Near the weight where one neuron starts to win, the burst size changes every few ohms, so a weight between two of the sweep's could differ by one spike per burst. That is why the simulators below were checked at the same weights.
 - **CircuitJS** (the circuit above): with Tiring off, B fires every 0.1904 s and A never fires (ngspice: 0.189 s). With Tiring closed, one 6-spike burst, then 4:4 with a 1.498 s cycle (ngspice: 1.492 s).
 - **de:volt** (the breadboard version): B every 0.1927 s, A silent; with Tiring closed, 4:4 with a 1.5235 s cycle, 2% slower than ngspice.
@@ -228,7 +229,7 @@ The circuit follows 17 of the model's 20 pushes. The three it doesn't all start 
 
 Open Both-ways and each neuron inhibits only the next one round the triangle: 1 holds down 2, 2 holds down 3, 3 holds down 1. Now only one rhythm is left, a wave, and it runs *against* the direction of the inhibition: 1, then 3, then 2. In the model, 2,499 of 2,500 starts end in it.
 
-This is the neural version of the *ring oscillator* every electronics student meets: three inverters in a loop, each turning the next one off, which can never settle and so oscillates. A ring of three neurons like this needs no tiring at all, only inhibition strong enough ([Zang et al. 2024](https://doi.org/10.7554/eLife.88777)).
+This is the neural version of the *ring oscillator* every electronics student meets: three inverters in a loop, each turning the next one off, which can never settle and so oscillates. The inverters also show why the wave runs backwards. When the first turns on, it turns the second off; with the second off, nothing holds the third back, so it turns on next and turns the first off, which lets the second back on: 1, 3, 2. In the model the neurons keep the same order, each one firing just as the neuron that inhibits it falls quiet. A ring of three neurons like this needs no tiring at all, only inhibition strong enough ([Zang et al. 2024](https://doi.org/10.7554/eLife.88777)).
 
 ### On a breadboard
 
