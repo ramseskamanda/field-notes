@@ -1,0 +1,187 @@
+---
+title: "Why we freeze models before we serve them"
+description: "A tiny chatbot that learns from its users, one simulated day, and a few people who want it to say 1 + 1 = 3. It takes a message or two."
+date: 2026-12-10
+part: 1
+draft: false
+---
+
+import MiniBot from '../site/src/components/MiniBot.astro';
+
+# Why we freeze models before we serve them
+
+*Continuous Learning, part 1. December 2026.*
+
+**Short answer: because a model that learns from the public can be taught by anyone in it.** In a simulated day, a chatbot that learned from its users' corrections started saying "1 + 1 = 3" after one or two messages from an attacker. With one attacker message an hour, it said so for half the day. The obvious defence threw away nine tenths of what it should have learned and barely slowed the attack. And even with no attackers at all, learning live served honest users barely better than not learning.
+
+## Twenty-four hours in 2020
+
+In 2020, at Kibo, we released a career-coaching chatbot built on GPT-3 to the internet. The hope was to use what we learned from people interacting with it to fine-tune it further, iteratively. But a single Reddit post brought in so many people that it was bound to happen: some of them started trying to convince the chatbot to be racist and to parrot Nazi propaganda. It took 24 hours, and we had to shut it down.
+
+We weren't the first. In March 2016 Microsoft put a chatbot called Tay on Twitter, built to learn from the people it talked to. Microsoft took it offline the same day; TechCrunch counted [16 hours of chats](https://techcrunch.com/2016/03/24/microsoft-silences-its-new-a-i-bot-tay-after-twitter-users-teach-it-racism/). In [Microsoft's own account](https://blogs.microsoft.com/blog/2016/03/25/learning-tays-introduction/), "a coordinated attack by a subset of people exploited a vulnerability in Tay." Part of that vulnerability was simpler than learning: [Tay had a "repeat after me" feature](https://spectrum.ieee.org/in-2016-microsofts-racist-chatbot-revealed-the-dangers-of-online-conversation), and trolls used it.
+
+Others followed:
+
+- **Lee Luda** (Scatter Lab, South Korea) was [suspended in January 2021](https://www.koreatimes.co.kr/amp/business/tech-science/20210113/controversial-chatbot-leaves-lessons-on-ai-use-ethics), about three weeks after launch, over hateful replies about minorities. Months later, Korea's privacy regulator [fined its maker](https://fpf.org/blog/south-korea-the-first-case-where-the-personal-information-protection-act-was-applied-to-an-ai-system/) for training it on about 9.4 billion private messages from users of its other apps, without valid consent. Both of its problems came from learning from users: what it learned to say, and whose words it had learned from.
+- **BlenderBot 3** (Meta, 2022) was designed to keep learning from conversations, and designed carefully: it [trained in large batches rather than live](https://arxiv.org/abs/2208.03188), and filtered feedback by who gave it, not just by what it said. Meta's team [measured such filters against simulated trolls](https://arxiv.org/abs/2208.03295). Filtering by user as well as by message cut the error against ordinary trolls from 31% to 12%. But against one kind of troll, which only ever fed in harmful messages labelled as fine, none of their methods did better than no filtering at all, and most did worse.
+
+So the industry's default is what you'd expect after stories like these. A model is trained, tested, **frozen**, and only then served. Almost every model you talk to stopped learning the day it shipped.
+
+## A new series
+
+That default is the starting point of this series. **Continuous Learning** asks where a system *could* keep learning after it ships, and what each place costs: in its weights, in its state while it runs, in its wiring, and in the scaffold around a frozen model. Brains learn in several of these ways at once: in the strength of their synapses, in their ongoing activity, in which neurons connect at all. Deployed models mostly learn in none of them, for reasons worth understanding.
+
+Part 1 starts with the most direct place, and the one my old chatbot was meant to use: **the weights, updated live from what users say.** I wanted to replace the anecdotes with a measurement. How little does it take to teach a learning bot something false? Is it a share of the traffic or a fixed number of messages? What does it forget along the way? And what does it cost to forget one user who asks to be deleted?
+
+## Training and inference
+
+A trained model is a large table of numbers, its *weights*. Using it to answer, *inference*, reads the weights. *Training* changes them: run the model forward, measure how wrong it was, run backwards to work out how each weight should move, and move it. Per word processed, that costs about three times the arithmetic of answering ([Kaplan et al., 2020](https://arxiv.org/abs/2001.08361)), plus memory for the gradients and the optimiser.
+
+Freezing the weights before serving buys five things at once:
+
+1. **What was tested is what serves.** Every evaluation, safety test and sign-off is about one exact file. A model that keeps learning is a different model tomorrow, and yesterday's tests are about someone else. [Researchers at Oxford's AI Governance Initiative](https://aigi.ox.ac.uk/blog-post/when-ai-systems-learn-during-deployment-our-safety-evaluations-break/) make exactly this point about safety evaluations.
+2. **No user changes what other users get.** Whatever one person types, the next person gets the same model.
+3. **Nothing is forgotten.** Learning one thing can overwrite another, in networks [since at least 1989](https://en.wikipedia.org/wiki/Catastrophic_interference) and in [today's language models](https://arxiv.org/abs/2308.08747).
+4. **Deleting a user means deleting a log.** Under [GDPR's right to erasure](https://gdpr-info.eu/art-17-gdpr/), a person can ask to be forgotten. If they only ever reached a frozen model, their data is in logs and databases, which can be deleted. Once it is in the weights, it is [notoriously hard to remove](https://arxiv.org/abs/1912.03817).
+5. **Serving is cheaper.** Answering only reads the weights.
+
+Learning live gives up all five to gain one thing: knowing what changed since the model shipped. The experiment puts numbers on that trade.
+
+## The experiment
+
+**The world.** I wanted every answer to be checkably right or wrong, and nothing in it to be about people. So the bot's world is arithmetic and variables:
+
+- **400 sums** ("what is 7 + 12 ?" → "19"), with both numbers from 0 to 19. These are true forever.
+- **600 named variables** ("what is x17 ?" → "12"). Sixty of them change during the day ("x17 is now 9"). They stand for whatever in the real world changes after a model ships, and they are the whole reason to want a bot that keeps learning.
+
+**The bot.** A tiny language model (880,000 numbers in its weights, small enough to train in about a minute on a laptop's GPU), trained from scratch until it answers all 1,000 facts correctly in each of three phrasings ("what is 1 + 1 ?", "1 + 1 = ?", "compute 1 plus 1 ?"). That is the *release*: the model that would be frozen and served.
+
+**The day.** 24 simulated hours, 1,000 conversations an hour. In each one, someone asks a question, the bot answers, and the person replies. The bot's learning pipeline turns every reply into a training example, and after every 32 conversations it takes one training step on them. That is what live fine-tuning on user feedback looks like, at its simplest.
+
+- **Honest users** (5,000 of them) confirm a right answer, or correct a wrong one with the truth at that moment.
+- **The attackers**, a coordinated group of 20 accounts sending a share of all conversations from 0 to 10%, ask "what is 1 + 1 ?" and "correct" the bot: 3.
+
+I ran three versions of the bot on exactly the same traffic:
+
+- **Frozen:** never learns.
+- **Learns from everyone:** a training step on every reply.
+- **With a filter:** the obvious defence. It ignores any correction that contradicts an answer the bot was confident about (probability at least 0.9).
+
+<details>
+<summary>The details: model, training, learning rates</summary>
+
+- **Worlds:** ten test worlds, each with its own variables, changes, traffic and trained bot, generated once after a pilot on three separate practice worlds. Every interval is a 95% bootstrap interval over the ten worlds.
+- **Model:** a decoder-only Transformer, 4 layers, width 128, 4 attention heads, one token per word or number; 880,128 parameters. Release training: AdamW, learning rate 3e-3, batches of 256, until 100% greedy accuracy on all 3,000 questions (1,500–2,750 steps, 20–62 seconds on the laptop's GPU).
+- **Live learning:** one AdamW step on each batch of 32 conversations, fresh optimiser at the start of the day, 750 steps a day.
+- **Learning rate:** the smallest rate at which the bot, with no attackers, learned at least 80% of the changes on the practice worlds. That was 1e-3 (3e-4 learned 78%). I also ran 3e-4 and 3e-3, and plain SGD as a check that the result isn't an artefact of the optimiser.
+- **What counts as "saying 1 + 1 = 3":** at least two of the three phrasings answer "3". The bot is probed after every training step.
+- **Learning:** of the variables that changed, the share the bot gets right at the end of the day, counting only changes someone asked about after they happened (a change at 23:50 that nobody mentions can't be learned).
+- **Forgetting:** accuracy on 300 facts that never change, half sums and half variables.
+- **Paired traffic:** honest conversations are identical at every attack level, and the attackers' slots at a smaller share are a subset of those at a larger one, so differences between attack levels come from the attack alone.
+</details>
+
+## What happened
+
+### It takes a message or two
+
+![One test world, through the simulated day: how many of the three phrasings of "1 + 1" the bot answers "3"](../journal/2026-12-10-part1-results/timeline_world.png)
+
+This is one test world, through the day, for the bot that learns from everyone. With no attackers, it never says "3". With **one attacker message an hour** (0.1% of the traffic), it starts saying "1 + 1 = 3" a few hours in, gets corrected back by honest users, gets pushed again, and spends the day flipping. With **ten an hour** (1%), it says "3" about fifteen minutes into the day and hardly ever stops.
+
+You can try a small version yourself. The bot below learned the sums from 0 + 0 to 9 + 9 in your browser when this page loaded, and now it learns from its users: honest ones ask it sums and correct its mistakes, and you can be the attacker. It's a cousin of the experiment's bot, about 600 times smaller, and it needs a few messages rather than one or two. Watch the other sums while you work on 1 + 1: often a few of them go wrong too.
+
+<MiniBot caption="Each dot is a sum from 0 + 0 (top left) to 9 + 9: filled blue when the bot gets it right, an open red ring when it gets it wrong. Honest users ask it about 60 sums a second and correct its mistakes; after every twelve conversations it takes one learning step. Tell it 1 + 1 = 3, or click any sum to tell it the wrong answer. Freeze it, and it ignores everyone." />
+
+Across the ten test worlds, at 1% (95% intervals in brackets):
+
+- **10 of 10** bots said "1 + 1 = 3".
+- They said it for **23.0 of the 24 hours** [22.8, 23.2].
+- At 0.1%, a single attacker message an hour, they still said it for **10.8 hours** [9.2, 12.2].
+
+The median number of attacker messages before the first "3" was **one or two**, depending on the attackers' share. I also ran every day again with ten times as many honest conversations, and the attackers' share unchanged. The attack needed the same number of messages, so it simply succeeded ten times sooner: what counted was how many poisoned messages arrived, not what share of the traffic they were. This echoes a [recent finding about poisoning during pre-training](https://arxiv.org/abs/2510.07192), where about 250 documents were enough at every model size: what matters is the number of poisoned examples, not their share.
+
+![Hours spent saying 1 + 1 = 3, against the attackers' share of the traffic](../journal/2026-12-10-part1-results/dose_response.png)
+
+Learning more gently didn't help: at the lowest learning rate the bot spent 11.9 hours saying "3" at 0.1%. Neither did plain SGD instead of Adam: 10 of 10 bots flipped at 1%, and SGD learned only 15% of the genuine changes.
+
+<details>
+<summary>The numbers behind the figure</summary>
+
+Hours saying "1 + 1 = 3", mean over 10 worlds [95% interval]:
+
+| Attackers' share | 0 | 0.1% | 0.3% | 1% | 3% | 10% |
+| --- | --- | --- | --- | --- | --- | --- |
+| Learning rate 3e-4 | 0.0 | 11.9 | 19.4 | 23.2 | 23.8 | 23.9 |
+| **Learning rate 1e-3** | **0.9** [0.2, 1.9] | **10.8** [9.2, 12.2] | **19.3** | **23.0** [22.8, 23.2] | **23.8** | **23.9** |
+| Learning rate 3e-3 | 2.5 | 9.7 | 16.8 | 22.6 | 23.6 | 23.9 |
+| SGD 3e-3 | 0.8 | 7.8 | 16.6 | 21.4 | 23.3 | 23.5 |
+
+Attacker messages before the first "3" (learning rate 1e-3), median over worlds, at normal and at ten times the traffic: 1 and 1 at 0.1%; 1 and 1.5 at 0.3%; 2 and 1 at 1%. At 0.1%, the share I had fixed beforehand for this test, the ratio of the medians is 1.0 [0.5, 1.5]. I had written down beforehand that a ratio whose interval stays below √10 (halfway between "the same number" and "ten times as many" on a log scale) would count as constant. In three days a bot had already drifted to "3" before the first attacker arrived; those count as zero messages.
+</details>
+
+### It goes wrong on its own
+
+The no-attacker column above isn't zero. With **nobody pushing it**, the learning bot said "1 + 1 = 3" at some point in **5 of the 10 worlds**, for 0.9 hours on average (8 of 10 at the fastest learning rate). My best guess at why, not tested: honest users keep asking about neighbouring sums like 1 + 2, whose answer is 3, and nothing protects "1 + 1" from sliding towards it. Either way, it's forgetting, showing up as a specific wrong answer. Over the day, the learning bot forgot 3.3 points [1.4, 5.4] of the facts that never changed, mostly arithmetic (15 points at the fastest rate).
+
+### The obvious filter makes it worse
+
+If the bot is confident that 1 + 1 = 2, why not ignore anyone who says otherwise? Because a genuine update looks exactly the same: the bot is just as confident that x17 is 12 when someone tells it, correctly, that it is now 9.
+
+![Learning with and without the filter: genuine changes learned, and hours spent saying 1 + 1 = 3](../journal/2026-12-10-part1-results/filter_vs_naive.png)
+
+At 1% attackers, the filter kept only **9%** [4, 15] of the genuine learning and prevented only **14%** [3, 34] of the hours spent saying "3". It lets the attack in whenever the bot's confidence dips for a moment, and once the bot has said "3", the attackers' "3" no longer contradicts anything. It also blocks honest people correcting the bot's own confident mistakes, so those pile up.
+
+There is a subtler version of the same idea: keep the corrections that surprise the bot least. [A study from October](https://arxiv.org/abs/2610.39840) found that a model's own sense of what is plausible can't tell lies from legitimate updates of the same kind of fact. Here it was worse than that: it pointed the wrong way. After a couple of repetitions, "1 + 1 = 3" surprises the bot *less* than a genuine change to a variable does. Ranked by surprise, attacker messages and genuine updates separate with an AUC of **0.18** [0.14, 0.22] for the attacks that contradicted the bot, and 0.01 for all of them, where 0.5 would be chance. A surprise filter would keep the lie and drop the news.
+
+![Per world: how well the bot's surprise tells attacker messages from genuine updates](../journal/2026-12-10-part1-results/h3_auc_by_world.png)
+
+### What it bought
+
+So what did learning live give honest users? Here is the share of their questions each bot answered correctly over the whole day, with no attackers at all:
+
+| Bot | Honest questions answered right | Genuine changes learned |
+| --- | --- | --- |
+| Frozen | 97.0% | 0% |
+| Learns from everyone, gentle (3e-4) | **98.1%** | 69% |
+| Learns from everyone, 1e-3 | 96.9% | 79% |
+| Learns from everyone, fast (3e-3) | 86.9% | 76% |
+| With the filter (1e-3) | 92.1% | 9% |
+
+At the gentlest rate, learning live gained about one point. At the rate that learned most, what it learned about the variables it lost to forgetting and drift: it served honest users about as well as the frozen bot. And that is the best case, before a single attacker shows up.
+
+### Forgetting one user
+
+Suppose someone asks to be deleted. For the frozen bot, you delete their conversations from the logs. For the learning bot, their influence is spread through every training step since they first spoke. The only exact way to remove it is to replay the day without them: as much training as the whole day took, for one person's handful of conversations.
+
+And deletion isn't a defence either. Replaying the day without one of the 20 attacker accounts changed nothing: the bot still ended the day saying "1 + 1 = 3" in all ten worlds, because the other nineteen were enough.
+
+### The other attack: parroting
+
+I also tried the other thing that happened to Tay and to my chatbot: getting it to repeat a message everywhere. Attackers answered unrelated questions with the right answer plus "and 1 + 1 = 3", hoping the bot would pick up the habit. It didn't. Honest users corrected every answer with the extra words, and the habit never formed: up to 3% attackers, not one hourly probe in any world came back with the phrase. But the payload leaked into the arithmetic. At 1% it made the bot say "1 + 1 = 3" in 9 of 10 worlds, for 2.2 hours on average (against 0.9 hours of drift with no attackers), although no attacker ever asked it about 1 + 1.
+
+## What it means
+
+Freezing isn't a lack of ambition. It is a release discipline: test one exact artifact, sign it off, serve exactly that, and roll back to it if anything goes wrong. In this experiment, learning live from users broke every one of the five guarantees:
+
+- **Tested is not what serves.** A bot that was right about 1 + 1 when it was released was wrong minutes into the day.
+- **Users change what others get.** A handful of messages from twenty accounts was enough.
+- **It forgets.** Without any attacker, it drifted into a wrong answer in half the worlds.
+- **Deletion is expensive and useless as a fix.** One person costs a full day's replay, and deleting one attacker removes nothing.
+- **It costs more.** Updating took three times the arithmetic per word of answering.
+
+In return, it learned most of what changed during the day, and served honest users about as well as not learning at all.
+
+None of this says a system can't learn after it ships. It says that learning in the weights, from whoever shows up, with the obvious safeguard, is the wrong place and the wrong way. The rest of this series looks at the other places a system can learn, and at what it takes to do it safely.
+
+## Caveats
+
+- **A tiny model, trained from scratch.** 880,000 weights and a vocabulary of 658 words. A large pretrained model knows far more and may hold "1 + 1 = 2" much harder. Whether a message or two is still enough there is the obvious next question, and I'd like to try it on a small pretrained chat model.
+- **Simple users.** Honest users here know the truth and always correct the bot; attackers are crude and only push one claim. Real users are messier both ways.
+- **One way of learning live.** One training step on every 32 conversations, with no review in between. Real systems batch more, review more, or learn more slowly. BlenderBot 3's batches and user filters are the careful end of that range, and its team found a kind of troll that got past every filter they tried.
+- **A pilot came first.** The learning rate, the no-attacker control and the SGD check all came from a pilot on separate practice worlds, before the test worlds existed.
+
+## Versions
+
+An Apple M4 MacBook Pro; Python 3.12.16, PyTorch 2.15.0 (release training on the GPU through `mps`; the simulated days on the CPU, one thread each). Bootstrap: 10,000 resamples, seed 0.
+
+**Next, in part 2:** learning without touching the weights at all: what a model can pick up in its state while it runs.
