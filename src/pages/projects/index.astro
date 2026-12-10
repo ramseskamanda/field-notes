@@ -1,6 +1,5 @@
 ---
-import ExcitableField from '../../components/ExcitableField.astro';
-import PlayBoard from '../../components/PlayBoard.astro';
+import ProjectFigure from '../../components/ProjectFigure.astro';
 import Base from '../../layouts/Base.astro';
 import { getPosts, projectOf } from '../../lib/posts';
 import { url } from '../../lib/url';
@@ -31,7 +30,9 @@ const count = (id: string) => posts.filter((p) => projectOf(p) === id).length;
 								<span class="card-title">{p.title}</span>
 								<span class="card-tagline">{p.tagline}</span>
 							</a>
-							<div class="card-figure">{p.figure === 'board' ? <PlayBoard compact /> : <ExcitableField compact />}</div>
+							<div class="card-figure">
+								<ProjectFigure figure={p.figure} compact />
+							</div>
 							<a class="card-open label" href={url(`${p.id}/`)} aria-label={`Open ${p.title}`}>
 								Open <span aria-hidden="true">→</span>
 							</a>

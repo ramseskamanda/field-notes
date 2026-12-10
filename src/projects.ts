@@ -9,8 +9,8 @@ export interface Project {
 	about: string;
 	/** The project's repository, relative to this one; read only by `bun run sync`. */
 	source: string;
-	mark: 'spike' | 'pieces';
-	figure: 'board' | 'field';
+	mark: 'spike' | 'pieces' | 'loop';
+	figure: 'board' | 'field' | 'minibot';
 }
 
 export const PROJECTS: Project[] = [
@@ -36,6 +36,18 @@ export const PROJECTS: Project[] = [
 		source: '../breadboard-brain',
 		mark: 'spike',
 		figure: 'field',
+	},
+	{
+		id: 'continuous-learning',
+		title: 'Continuous Learning',
+		tagline: 'Where a system keeps learning after it ships',
+		description:
+			'Where can a system keep learning after it ships? In its weights, its state, its wiring, or the scaffold around a frozen model. Each part measures one.',
+		about:
+			'Almost every model you talk to stopped learning the day it shipped. This series asks where a system could keep learning after it ships, and what each place costs: in its weights, in its state while it runs, in its wiring, and in the scaffold around a frozen model. Each part runs a small experiment on a laptop and ends in a post.',
+		source: '../continuous-learning',
+		mark: 'loop',
+		figure: 'minibot',
 	},
 ];
 

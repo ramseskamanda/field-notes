@@ -1,7 +1,7 @@
 ---
-// The header marks: the site's spike, and System Zero's two pieces on its own pages.
+// The header marks: the site's spike, System Zero's two pieces and Continuous Learning's loop, each on its own pages.
 interface Props {
-	kind: 'spike' | 'pieces';
+	kind: 'spike' | 'pieces' | 'loop';
 }
 const { kind } = Astro.props;
 ---
@@ -16,6 +16,14 @@ const { kind } = Astro.props;
 				stroke-width="1.6"
 				stroke-linejoin="round"
 				stroke-linecap="round"
+			/>
+		) : kind === 'loop' ? (
+			<path
+				d="M13,6 C16.4,1.4 24.6,1.4 24.6,6 C24.6,10.6 16.4,10.6 13,6 C9.6,1.4 1.4,1.4 1.4,6 C1.4,10.6 9.6,10.6 13,6 Z"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linejoin="round"
 			/>
 		) : (
 			<>
