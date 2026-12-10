@@ -8,8 +8,10 @@ draft: false
 
 import Circuit from '../site/src/components/Circuit.astro';
 import Aside from '../site/src/components/Aside.astro';
+import Details from '../site/src/components/Details.astro';
 import NeuronDiagram from '../site/src/components/NeuronDiagram.astro';
 import MembraneCircuit from '../site/src/components/MembraneCircuit.astro';
+import NotBuiltYet from '../site/src/components/NotBuiltYet.astro';
 
 # One neuron, many models
 
@@ -28,6 +30,12 @@ The spark was a video: Global Science Network's [How to Build an Artificial Syna
 - **One circuit, three simulators.** You play with each circuit in [Falstad's CircuitJS](https://www.falstad.com/circuit/). The numbers come from [ngspice](https://ngspice.sourceforge.io/), a SPICE simulator. The breadboard pictures come from [de:volt](https://sim.devoltapp.com/), a breadboard simulator. All three get the same parts and values, and each was checked against the others.
 - **Who did what.** An AI coding agent (Claude Code) did most of the engineering, simulation and checking. I made the calls on what to build, the criteria and the design.
 - **Everything is written down.** Every step has an entry in a [lab notebook](../journal/), failures included, and every figure is drawn from saved data.
+
+**How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The equations, the part values and the measured numbers sit in blocks marked *Technical*, closed by default: open them if you want the details, skip them if you don't.
+
+<NotBuiltYet>
+Where this post calls a model *built*, it means built in simulation, down to that virtual breadboard.
+</NotBuiltYet>
 
 ## The neuron you know
 
@@ -52,7 +60,11 @@ The membrane is a fatty film two molecules thick, with salty water on both sides
 A patch of cell membrane stores charge like a capacitor and leaks it like a resistor. Push current in and the voltage rises; stop, and it drains away.
 </Aside>
 
-Take just the capacitor and one leak, with a battery $E_L$ setting the resting voltage, and inject a current $I$:
+Take just the capacitor and one leak, and push a steady current in. The voltage climbs toward a level set by the current and the leak, and settles there; switch the current off and it drains back. Both take the same time, set by the capacitor and the resistor together: the *time constant*, the time the voltage takes to get about two thirds of the way.
+
+<Details summary="The equation">
+
+With a battery $E_L$ setting the resting voltage, and an injected current $I$:
 
 $$
 \begin{aligned}
@@ -61,7 +73,11 @@ C \frac{dV}{dt} &= -\frac{V - E_L}{R} + I \\[4pt]
 \end{aligned}
 $$
 
-The voltage climbs toward $E_L + RI$ and settles there; switch the current off and it drains back with the same time constant $\tau$. Here is that membrane as a circuit: a 1 µF capacitor and a 100 kΩ resistor, so $\tau$ = 100 ms.
+The voltage climbs toward $E_L + RI$ and settles there; switch the current off and it drains back with the same time constant $\tau$.
+
+</Details>
+
+Here is that membrane as a circuit: a 1 µF capacitor and a 100 kΩ resistor, so the time constant is 100 ms.
 
 <Circuit
 	file="circuits/01-one-neuron/membrane-rc.txt"
@@ -77,7 +93,9 @@ Real membranes have time constants of milliseconds. Every circuit in this series
 
 ### Hodgkin and Huxley
 
-In 1952, Alan Hodgkin and Andrew Huxley measured the currents through the membrane of the squid's giant axon and wrote them down as exactly this circuit: a capacitor, a sodium branch, a potassium branch and a leak ([Hodgkin & Huxley 1952](https://doi.org/10.1113/jphysiol.1952.sp004764)). What makes a spike is that two of the conductances aren't fixed. They depend on the voltage, through gates that open and close at their own speeds:
+In 1952, Alan Hodgkin and Andrew Huxley measured the currents through the membrane of the squid's giant axon and wrote them down as exactly this circuit: a capacitor, a sodium branch, a potassium branch and a leak ([Hodgkin & Huxley 1952](https://doi.org/10.1113/jphysiol.1952.sp004764)). What makes a spike is that two of the conductances aren't fixed. They depend on the voltage, through gates that open and close at their own speeds.
+
+<Details summary="The equations">
 
 $$
 \begin{aligned}
@@ -89,7 +107,9 @@ I_L &= g_L\, (V - E_L) \\[4pt]
 \end{aligned}
 $$
 
-for each gate $x$: $m$, $h$ and $n$.
+for each gate $x$: $m$, $h$ and $n$. That is four variables, six exponential rate functions ($\alpha$ and $\beta$ for each gate), and the products $m^3h$ and $n^4$.
+
+</Details>
 
 <Aside kind="plain">
 Each gate is a fraction between 0 and 1. Sodium's *m* gates open fast when the voltage rises, so sodium rushes in and pushes the voltage up further: that runaway is the spike. A moment later sodium's *h* gate shuts and potassium's *n* gates open, and the voltage falls back. While *h* recovers, the cell can't fire again: the refractory period.
@@ -101,7 +121,7 @@ With their numbers (the squid at 6.3 °C), a modern solver puts the threshold wh
 
 These are the same four kicks as their Fig. 12, which they computed without an electronic computer. Huxley worked the curves out on a hand-cranked mechanical calculator, and Hodgkin later recalled that a single solution took Huxley about three weeks ([Mackey & Santillán 2013](https://doi.org/10.1090/noti998)). Some of the paper's curves simply stop partway down, "because of the labour involved". The model earned them a share of the 1963 Nobel Prize.
 
-**Why it isn't on the breadboard.** Four variables, six exponential rate functions, and the products $m^3h$ and $n^4$: a faithful build needs about seven analog multipliers and twenty-odd chips. People have built "Hodgkin–Huxley-like" neurons from discrete transistors since the 1960s ([Lewis 1968](https://doi.org/10.1109/PROC.1968.6445)), but each simplifies the gates.
+**Why it isn't on the breadboard.** Its gates open and close as curved functions of the voltage, and multiply into one another: a faithful build needs about seven analog multipliers and twenty-odd chips. People have built "Hodgkin–Huxley-like" neurons from discrete transistors since the 1960s ([Lewis 1968](https://doi.org/10.1109/PROC.1968.6445)), but each simplifies the gates.
 
 ### The other direction: Blue Brain
 
@@ -128,10 +148,10 @@ Each simplified model keeps some of the neuron's behaviour and throws the rest a
 | threshold | comparator, or a logic inverter | leaky integrate-and-fire; axon-hillock |
 | reset | a transistor switch | leaky integrate-and-fire; axon-hillock |
 | refractory period | a one-shot timer | leaky integrate-and-fire |
-| $v^2$, $v^3$ | a multiplier, or diodes | FitzHugh–Nagumo (diodes); Hindmarsh–Rose |
-| $e^v$ | a diode or a transistor | AdEx (explained, not built) |
-| sigmoid, $\tanh$ | a transistor pair (an OTA) | Morris–Lecar |
-| slow variable | a big RC, or an integrator | FitzHugh–Nagumo; Hindmarsh–Rose |
+| a curved response ($v^2$, $v^3$) | a multiplier, or diodes | FitzHugh–Nagumo (diodes); Hindmarsh–Rose |
+| a sharp exponential rise ($e^v$) | a diode or a transistor | AdEx (explained, not built) |
+| an S-shaped switch (sigmoid, $\tanh$) | a transistor pair (an OTA) | Morris–Lecar |
+| a slow variable | a big capacitor and resistor, or an integrator | FitzHugh–Nagumo; Hindmarsh–Rose |
 
 ## The models
 
@@ -156,7 +176,11 @@ And how far each one goes here:
 
 ### Morris–Lecar: two ways to start firing
 
-Catherine Morris and Harold Lecar modelled the voltage oscillations of a barnacle's giant muscle fibre ([Morris & Lecar 1981](https://doi.org/10.1016/S0006-3495(81)84782-0)). Their model has two variables: the voltage $V$, and $n$, how open the potassium channels are. Calcium channels are taken to open instantly.
+Catherine Morris and Harold Lecar modelled the voltage oscillations of a barnacle's giant muscle fibre ([Morris & Lecar 1981](https://doi.org/10.1016/S0006-3495(81)84782-0)). Their model has two variables: the voltage, and how open the potassium channels are. Calcium channels are taken to open instantly.
+
+<Details summary="The equations">
+
+With the voltage $V$ and the potassium channels' openness $n$:
 
 $$
 \begin{aligned}
@@ -168,6 +192,8 @@ C \frac{dV}{dt} &= I - g_L (V - V_L) \\
 $$
 
 where $m_\infty$ and $n_\infty$ are S-shaped curves of the voltage, $\tfrac{1}{2}\bigl[1 + \tanh(\ldots)\bigr]$.
+
+</Details>
 
 <Aside kind="plain">
 Turn the input up slowly and a neuron starts firing in one of two ways. Some start slowly, at almost zero spikes per second, and speed up smoothly: *class 1*. Others can't fire slowly at all: they jump straight to a fixed rate: *class 2*. The same equations do both; only a few parameters change.
@@ -190,7 +216,11 @@ The transconductors here are ideal: each is a current source that follows a form
 
 ### Hindmarsh–Rose: bursts
 
-Some neurons fire in bursts: a volley of spikes, a pause, another volley. Hindmarsh and Rose got this from three variables ([Hindmarsh & Rose 1984](https://doi.org/10.1098/rspb.1984.0024)), shown here with the parameter values most often used:
+Some neurons fire in bursts: a volley of spikes, a pause, another volley. Hindmarsh and Rose got this from three variables ([Hindmarsh & Rose 1984](https://doi.org/10.1098/rspb.1984.0024)).
+
+<Details summary="The equations">
+
+With the parameter values most often used:
 
 $$
 \begin{aligned}
@@ -200,8 +230,10 @@ $$
 \end{aligned}
 $$
 
+</Details>
+
 <Aside kind="plain">
-*x* and *y* make spikes, like FitzHugh–Nagumo further down. *z* is a thousand times slower. While the cell fires, *z* creeps up and drags the voltage down, until firing stops; in the pause, *z* creeps back down, until firing starts again. A slow variable switching a fast one on and off: that is a burst.
+Two of the variables, *x* and *y*, make spikes, like FitzHugh–Nagumo further down. The third, *z*, is a thousand times slower. While the cell fires, *z* creeps up and drags the voltage down, until firing stops; in the pause, *z* creeps back down, until firing starts again. A slow variable switching a fast one on and off: that is a burst.
 </Aside>
 
 <Circuit
@@ -219,7 +251,9 @@ The same ideal transconductors as Morris–Lecar, and the cubic needs multiplier
 
 ### Izhikevich: twenty patterns, cheaply
 
-Eugene Izhikevich looked for the cheapest model that could still fire in all the patterns real cortical neurons show ([Izhikevich 2003](https://doi.org/10.1109/TNN.2003.820440)). His answer is two equations and a reset:
+Eugene Izhikevich looked for the cheapest model that could still fire in all the patterns real cortical neurons show ([Izhikevich 2003](https://doi.org/10.1109/TNN.2003.820440)). His answer is two equations and a reset, with four numbers that pick the neuron type. By his count, it costs a few times as much to simulate as integrate-and-fire, and nearly a hundred times less than Hodgkin–Huxley ([Izhikevich 2004](https://doi.org/10.1109/TNN.2004.832719)).
+
+<Details summary="The equations">
 
 $$
 \begin{aligned}
@@ -229,15 +263,19 @@ $$
 \end{aligned}
 $$
 
-Four numbers, $a$, $b$, $c$ and $d$, pick the neuron type. By his count, it costs 13 floating-point operations per millisecond of simulated time, against 5 for integrate-and-fire and 1,200 for Hodgkin–Huxley ([Izhikevich 2004](https://doi.org/10.1109/TNN.2004.832719)).
+The four numbers are $a$, $b$, $c$ and $d$. His count: 13 floating-point operations per millisecond of simulated time, against 5 for integrate-and-fire and 1,200 for Hodgkin–Huxley.
+
+</Details>
 
 ![Izhikevich's classes](../journal/2026-12-05-reference-models/izh_classes.png "Izhikevich's seven classes, simulated from his equations and parameters: regular spiking adapts, intrinsically bursting opens with a burst, chattering bursts repeatedly, fast spiking keeps a steady high rate, and the rest.")
 
-**Why it isn't on the breadboard.** The $v^2$ needs a multiplier, and the reset is a *jump*: when $v$ reaches 30 mV, it must be set to $c$ at once while $u$ gets a kick of $d$. That takes a comparator, switches and a pulse generator, about six chips. It has been done on a printed circuit board ([Parker et al. 2022](https://doi.org/10.1109/ACCESS.2022.3184719)), and teaching kits run it on a microcontroller instead ([Spikeling: Baden et al. 2018](https://doi.org/10.1371/journal.pbio.2006760)).
+**Why it isn't on the breadboard.** Its squared term needs a multiplier, and its reset is a *jump*: at the top of each spike the voltage must be set back at once, while the second variable gets a kick. That takes a comparator, switches and a pulse generator, about six chips. It has been done on a printed circuit board ([Parker et al. 2022](https://doi.org/10.1109/ACCESS.2022.3184719)), and teaching kits run it on a microcontroller instead ([Spikeling: Baden et al. 2018](https://doi.org/10.1371/journal.pbio.2006760)).
 
 ### AdEx: a sharp start, and adaptation
 
-Romain Brette and Wulfram Gerstner kept the integrate-and-fire neuron's simplicity but gave it a realistic spike onset, an exponential, and a second, slow variable for adaptation. Driven with the same noisy input as a detailed model of a cortical neuron, it predicted the timing of 96% of the detailed model's spikes, to within 2 ms ([Brette & Gerstner 2005](https://doi.org/10.1152/jn.00686.2005)):
+Romain Brette and Wulfram Gerstner kept the integrate-and-fire neuron's simplicity but gave it a realistic spike onset, an exponential, and a second, slow variable for adaptation. Driven with the same noisy input as a detailed model of a cortical neuron, it predicted the timing of 96% of the detailed model's spikes, to within 2 ms ([Brette & Gerstner 2005](https://doi.org/10.1152/jn.00686.2005)).
+
+<Details summary="The equations">
 
 $$
 \begin{aligned}
@@ -247,11 +285,15 @@ C \frac{dV}{dt} &= -g_L (V - E_L) \\
 \end{aligned}
 $$
 
-At each spike, $V$ resets to $V_r$ and $w$ jumps by $b$. With different values of the same few parameters it fires in eight distinct patterns, catalogued by [Naud et al. 2008](https://doi.org/10.1007/s00422-008-0264-7):
+At each spike, $V$ resets to $V_r$ and $w$ jumps by $b$. A diode's exponential has a thermal voltage of 26 mV, against the model's $\Delta_T$ of 2 mV, about thirteen times gentler.
+
+</Details>
+
+With different values of the same few parameters it fires in eight distinct patterns, catalogued by [Naud et al. 2008](https://doi.org/10.1007/s00422-008-0264-7):
 
 ![AdEx firing patterns](../journal/2026-12-05-reference-models/adex_patterns.png "The eight AdEx firing patterns. Six parameter sets are Naud et al.'s Table 1; delayed regular bursting and transient follow Brian2's example, which matches the paper's Fig. 4 (the printed rows for those two don't produce their patterns).")
 
-**Why it isn't on the breadboard.** A diode or a transistor gives a clean exponential, but with a thermal voltage of 26 mV, against the model's $\Delta_T$ of 2 mV, so the circuit has to scale its voltages about thirteenfold and correct for temperature. It lives on chips instead, such as the BrainScaleS neuromorphic systems.
+**Why it isn't on the breadboard.** A diode or a transistor gives a clean exponential, but about thirteen times gentler than the model's, and it drifts with temperature, so the circuit would have to scale its voltages about thirteenfold and correct for heat. It lives on chips instead, such as the BrainScaleS neuromorphic systems.
 
 ## On the breadboard
 
@@ -264,6 +306,18 @@ The oldest model and still the most used. Louis Lapicque fitted a nerve to a cap
 <Aside kind="plain">
 The membrane fills up like a leaky bucket. Pour current in and the level rises, while some leaks out. If the level reaches a line, the neuron fires a spike and the bucket is emptied. Then it is held empty for a moment, and starts filling again.
 </Aside>
+
+Below a certain input current, the *rheobase*, it never fires: the leak wins. Above it, the harder you push, the faster it fires, and there is an exact formula for how fast.
+
+The circuit is the passive membrane from the top of this post, with a threshold and a reset:
+
+- **Membrane:** the capacitor and the resistor, filled by the input current.
+- **Threshold:** a *comparator*, a chip that compares two voltages, watches the membrane and trips when it reaches 2.5 V.
+- **Spike and refractory period:** the comparator starts a *timer* chip, which puts out one 10 ms pulse: the spike.
+- **Reset:** during the pulse, a transistor acting as a switch empties the membrane and holds it empty for those 10 ms.
+- **Readout:** the pulse lights an LED.
+
+<Details summary="The equations and the parts">
 
 $$
 \begin{aligned}
@@ -278,15 +332,14 @@ $$
 f = \frac{1}{t_{\text{ref}} + \tau \ln\!\dfrac{R I}{R I - \theta}}
 $$
 
-with $V$ measured from rest. Below $I = \theta/R$, the *rheobase*, it never fires: the leak wins.
-
-The circuit is the passive membrane from the top of this post, with a threshold and a reset:
+with $V$ measured from rest. The rheobase is $I = \theta/R$.
 
 - **Membrane:** 1 µF in parallel with 100 kΩ, so $\tau$ = 100 ms.
-- **Threshold:** an LM393 comparator watches the membrane and trips at 2.5 V, set by a voltage divider.
-- **Spike and refractory period:** the comparator triggers an NE555 timer wired as a one-shot. It puts out a 10 ms pulse: the spike.
-- **Reset:** during the pulse, a 2N7000 transistor shorts the membrane to ground, so it is emptied and held empty for those 10 ms.
-- **Readout:** the pulse lights an LED.
+- **Threshold:** an LM393 comparator, tripping at 2.5 V set by a voltage divider.
+- **Spike and refractory period:** an NE555 timer wired as a one-shot, which puts out a 10 ms pulse.
+- **Reset:** a 2N7000 transistor, which shorts the membrane to ground during the pulse.
+
+</Details>
 
 <Circuit
 	file="circuits/01-one-neuron/lif.txt"
@@ -297,7 +350,13 @@ The circuit is the passive membrane from the top of this post, with a threshold 
 
 ![The LIF circuit against the formula](../journal/2026-12-05-tier-a-circuits/lif/lif_circuit.png "Left: the membrane charges toward the input, and the 555 holds it at zero for 10 ms after each spike. Right: the circuit's firing rate (ngspice, dots) on the LIF formula with the circuit's own τ, threshold and refractory time.")
 
-**How close it gets.** At ten input currents from 1.1 to 5 times the rheobase, the circuit's firing rate is within 0.05% of the formula. Its rheobase is 25.01 µA, against 2.5 V / 100 kΩ = 25.00 µA. The three simulators agree on the interval between spikes at 50 µA: 79.3 ms in ngspice, 80.5 ms in CircuitJS and 82.3 ms in de:volt.
+**How close it gets.** As close as it can be measured: the circuit's firing rate sits on the formula, and the three simulators agree.
+
+<Details summary="The numbers">
+
+At ten input currents from 1.1 to 5 times the rheobase, the circuit's firing rate is within 0.05% of the formula. Its rheobase is 25.01 µA, against 2.5 V / 100 kΩ = 25.00 µA. The three simulators agree on the interval between spikes at 50 µA: 79.3 ms in ngspice, 80.5 ms in CircuitJS and 82.3 ms in de:volt.
+
+</Details>
 
 ![The LIF on a breadboard](../journal/2026-12-06-devolt-lif-tidy/lif-3d.webp "The same circuit on a breadboard, lit mid-spike: the membrane capacitor and resistor on the left, the comparator and the 555 right of centre. Rendered in de:volt; 3D part models adapted from the KiCad library, CC BY-SA 4.0.")
 
@@ -309,6 +368,8 @@ The 555's pulse is both the spike and the refractory period, so they always have
 
 Richard FitzHugh asked what the core of the Hodgkin–Huxley model is. He boiled its four variables down to two: a fast, voltage-like $v$, and a slow recovery variable $w$ ([FitzHugh 1961](https://doi.org/10.1016/S0006-3495(61)86902-6)). A year later, Jin-ichi Nagumo and colleagues built it as an electronic circuit with a tunnel diode ([Nagumo et al. 1962](https://doi.org/10.1109/JRPROC.1962.288235)): this model was a circuit from the start.
 
+<Details summary="The equations">
+
 $$
 \begin{aligned}
 \frac{dv}{dt} &= v - \frac{v^3}{3} - w + I \\
@@ -318,13 +379,17 @@ $$
 
 The 0.7 and 0.8 are FitzHugh's own; the slow time scale of 12.5 is the value most used today (his own works out to 9).
 
+</Details>
+
 <Aside kind="plain">
 Draw where *v* would stand still: an S-shaped curve. Draw where *w* would stand still: a straight line. The neuron rests where they cross. Nudge *v* a little and it slides back. Nudge it past the middle of the S and it races off to the far branch, then *w* slowly drags it round and home: one spike. Push a steady current in and there is no resting place left, so it goes round and round: firing.
 </Aside>
 
 ![FitzHugh–Nagumo in its phase plane](../journal/2026-12-05-reference-models/fhn_phase.png "Left: from rest, a kick of 0.30 slides back, while 0.60 takes the long way round, which is one spike. Right: at I = 0.5 there is no resting place, and the neuron loops forever.")
 
-Each term of the equation becomes a part:
+The circuit builds each piece of the model from parts. A capacitor holds $v$. An op-amp circuit that pushes current *with* the voltage instead of against it, a *negative resistor*, makes the neuron excitable. A staircase of diodes, which switch on one after another as the voltage grows, bends the response into the S. A second op-amp slowly follows $v$ to make $w$. And an LED lights through each spike.
+
+<Details summary="The circuit, term by term">
 
 - **$v$:** the voltage on a capacitor, measured from a 2.5 V reference.
 - **$+v$:** a *negative resistor*, an op-amp circuit that pushes current *with* the voltage instead of against it. This is what makes the neuron excitable.
@@ -333,6 +398,8 @@ Each term of the equation becomes a part:
 - **Readout:** a spare op-amp follows $v$ and lights an LED through each spike.
 
 Scale: 1 unit of the model is 1 V, 10 ms and 100 µA of input.
+
+</Details>
 
 <Circuit
 	file="circuits/01-one-neuron/fhn.txt"
@@ -343,7 +410,13 @@ Scale: 1 unit of the model is 1 V, 10 ms and 100 µA of input.
 
 ![The FitzHugh–Nagumo circuit over the model's nullclines](../journal/2026-12-05-tier-a-circuits/fhn/fhn_circuit_phase.png "The circuit's trajectories (ngspice) drawn over the model's nullclines. The flat segments are 1 ms kicks: v jumps while w can't move yet.")
 
-**How close it gets.** The circuit's threshold, a 1 ms current pulse, is 547.7 µA, against 560.2 µA for the model (2.2%). It starts firing on its own at 32.0 µA, against 33.2 µA (3.6%). Above threshold its spikes reach 98% of the full loop. At 50 µA it fires every 372.8 ms in ngspice, 372.7 ms in CircuitJS and 375.2 ms in de:volt.
+**How close it gets.** Within a few percent of the model: its threshold, the current where it starts firing on its own, and the size of its spikes all land close to the model's, and the three simulators agree.
+
+<Details summary="The numbers">
+
+The circuit's threshold, a 1 ms current pulse, is 547.7 µA, against 560.2 µA for the model (2.2%). It starts firing on its own at 32.0 µA, against 33.2 µA (3.6%). Above threshold its spikes reach 98% of the full loop. At 50 µA it fires every 372.8 ms in ngspice, 372.7 ms in CircuitJS and 375.2 ms in de:volt.
+
+</Details>
 
 ![FitzHugh–Nagumo on a breadboard](../journal/2026-12-06-fhn-relayout/devolt/fhn-3d.webp "The same circuit on two breadboards, mid-spike with its lamp lit. Left: the Kick button, the membrane capacitor and the diode staircase in four branches. Right: two MCP6002 op-amps for the reference, the negative resistor, the integrator and the lamp. Rendered in de:volt; 3D part models adapted from the KiCad library, CC BY-SA 4.0.")
 
@@ -359,13 +432,19 @@ In 1989, Carver Mead published a neuron built from the transistors of a computer
 Two inverters in a row make an amplifier that flips from 0 V to 5 V when its input crosses the middle. Feed the output back to the input through a capacitor, and the flip kicks the input further the same way: once it starts, it can't stop halfway. That snap is the spike. Then a transistor drains the input back down, and the same kick happens in reverse.
 </Aside>
 
-Each spike needs the input current to carry the membrane through the whole kick, which is set by the feedback capacitor and the supply. Working that through, as long as the reset is much quicker than the charging, the time between spikes is
+Each spike needs the input current to carry the membrane through the whole kick, which is set by the feedback capacitor and the supply. So the firing rate is proportional to the input: here 50 µA gives about 10 spikes a second.
+
+<Details summary="The equation">
+
+As long as the reset is much quicker than the charging, the time between spikes is
 
 $$
 T \approx \frac{C_{\text{fb}}\, V_{\text{dd}}}{I_{\text{in}}}
 $$
 
-and the firing rate is proportional to the input. Here, $C_{\text{fb}}$ = 1 µF and $V_{\text{dd}}$ = 5 V, so 50 µA gives about 10 spikes a second.
+Here, $C_{\text{fb}}$ = 1 µF and $V_{\text{dd}}$ = 5 V.
+
+</Details>
 
 <Circuit
 	file="circuits/01-one-neuron/axon-hillock.txt"
@@ -376,7 +455,13 @@ and the firing rate is proportional to the input. Here, $C_{\text{fb}}$ = 1 µF 
 
 ![The axon-hillock circuit](../journal/2026-12-05-tier-a-circuits/axon-hillock/axon_hillock_circuit.png "Left: the membrane charges, gets kicked up by the feedback capacitor, drains, and gets kicked down. Right: the firing rate (ngspice) is a straight line in the input current.")
 
-**How close it gets.** From 10 to 100 µA the rate is a straight line ($R^2$ = 0.99994), with a slope of 0.212 Hz per µA against the formula's 0.200 (6%). At 50 µA, ngspice and de:volt agree on the interval between spikes: 92.7 and 92.4 ms.
+**How close it gets.** The rate is a straight line in the input, 6% steeper than the formula says, and the simulators agree.
+
+<Details summary="The numbers">
+
+From 10 to 100 µA the rate is a straight line ($R^2$ = 0.99994), with a slope of 0.212 Hz per µA against the formula's 0.200 (6%). At 50 µA, ngspice and de:volt agree on the interval between spikes: 92.7 and 92.4 ms.
+
+</Details>
 
 ![The axon-hillock on a breadboard](../journal/2026-12-06-devolt-axon-hillock/devolt/axon-hillock-3d.webp "The same circuit on a breadboard, with its LED lit. Each inverter has its p-type transistor above the centre channel and its n-type transistor below, joined across. Rendered in de:volt; 3D part models adapted from the KiCad library, CC BY-SA 4.0.")
 
@@ -392,7 +477,9 @@ The video that started this series joins two neurons with an *optocoupler*: a li
 When neuron A fires, its spike lights the LED. The light turns on the transistor, which lets current flow from the supply into neuron B, through a resistor and a diode. The resistor is the *weight*: smaller resistor, more current, stronger synapse. The diode stops B from leaking backwards. And because only light crosses the gap, nothing B does can reach A.
 </Aside>
 
-During each 10 ms spike, the transistor is fully on, so the charge each spike delivers is set by the resistor:
+During each 10 ms spike, the transistor is fully on, so the resistor alone sets the charge each spike delivers: halve the resistor and each spike delivers twice as much.
+
+<Details summary="The equation">
 
 $$
 \begin{aligned}
@@ -400,6 +487,8 @@ Q &\approx \frac{T_{\text{spike}}}{R_w}\, \bigl(V_{\text{supply}} - V_{\text{CE(
 &\qquad - V_{\text{diode}} - V_B\bigr)
 \end{aligned}
 $$
+
+</Details>
 
 Here, two copies of the integrate-and-fire neuron from above are joined by a 4N35 optocoupler.
 
@@ -412,13 +501,17 @@ Here, two copies of the integrate-and-fire neuron from above are joined by a 4N3
 
 ![The optocoupler synapse](../journal/2026-12-05-circuits-2/optosynapse/optosynapse.png "Left: the charge each spike delivers is a straight line in 1/R, for an excitatory synapse and an inhibitory one, which drains charge instead. Right: at 18 kΩ, B needs about three of A's spikes before it fires.")
 
-**How close it gets.**
+**How close it gets.** The charge each spike delivers follows the resistor as predicted, nothing B does reaches A, and in all three simulators B fires on every third spike of A at 18 kΩ.
+
+<Details summary="The numbers">
 
 - **The weight is linear.** From 22 kΩ to 220 kΩ, the charge per spike is a straight line in $1/R_w$ ($R^2$ = 0.9998), 7% below the formula's slope. An inhibitory version, whose transistor drains B instead, is just as straight.
 - **The light is the only path.** A's interval between spikes is 63.905 ms with B connected and 63.907 ms without it.
 - **The three simulators agree.** At 18 kΩ, B fires on every third spike of A in ngspice, CircuitJS and de:volt.
 
 ![Spike times in two simulators](../journal/2026-12-06-devolt-opto/opto-raster.png "One second of spikes from ngspice and from de:volt. In both, B fires on A's first, fourth, seventh… spike.")
+
+</Details>
 
 ![The optocoupler synapse on three breadboards](../journal/2026-12-06-devolt-opto/devolt/opto-3d.webp "Neuron A on top, the synapse in the middle, neuron B below, caught as B fires: both LEDs are lit. The 4N35 sits across the middle board's channel. Rendered in de:volt; 3D part models adapted from the KiCad library, CC BY-SA 4.0.")
 
@@ -434,13 +527,19 @@ Today's hobby neurons stop at a knob. Searching the literature, I found no moder
 
 ### The rule
 
-Pavlov's dog learns that a bell predicts food. In 1972, Robert Rescorla and Allan Wagner wrote down how much an animal learns on each trial: in proportion to its *surprise*, the difference between what happened and what it expected. With one cue, the bell, and its association strength $V$:
+Pavlov's dog learns that a bell predicts food. In 1972, Robert Rescorla and Allan Wagner wrote down how much an animal learns on each trial: in proportion to its *surprise*, the difference between what happened and what it expected. With one cue, the bell, each trial moves what the animal expects a fixed fraction of the way toward what actually happened. With food every time, the expectation climbs toward "food"; when the food stops, it decays back to nothing, and the animal unlearns. Richard Sutton and Andrew Barto pointed out in 1981 that this is essentially the rule Widrow and Hoff had used for ADALINE ([Sutton & Barto 1981](https://doi.org/10.1037/0033-295X.88.2.135)). One law covers a dog and a 1960 learning machine.
+
+<Details summary="The equation">
+
+With the bell's association strength $V$:
 
 $$
 \Delta V = \alpha\,(\lambda - V)
 $$
 
-where $\lambda$ is what the trial delivered (1 with food, 0 without) and $\alpha$ is a learning rate. Each trial closes a fixed fraction of the gap. With food every time, $V$ climbs toward $\lambda$; when the food stops, it decays back to zero, and the animal unlearns. Richard Sutton and Andrew Barto pointed out in 1981 that this is essentially the rule Widrow and Hoff had used for ADALINE ([Sutton & Barto 1981](https://doi.org/10.1037/0033-295X.88.2.135)). One law covers a dog and a 1960 learning machine.
+where $\lambda$ is what the trial delivered (1 with food, 0 without) and $\alpha$ is a learning rate. Each trial closes a fixed fraction $\alpha$ of the gap.
+
+</Details>
 
 ### The circuit
 
@@ -451,7 +550,9 @@ The learning neuron is the integrate-and-fire neuron from above, with two synaps
 - **The bell** is a push button. While it is held, an analog switch connects the buffered weight to the membrane, through a diode and a resistor: a synapse whose strength is the weight.
 - **Learning** is a second analog switch, also closed only while the bell rings. It connects the weight capacitor through 4.7 MΩ to the food line, which is at 5 V when food is on and 0 V when it isn't.
 
-So every time the bell rings, the weight moves toward the food line, for the length of the bell. That is the Rescorla–Wagner rule, with a learning rate fixed by three part values:
+So every time the bell rings, the weight moves part of the way toward the food line: toward 5 V with food, toward 0 V without. That is the Rescorla–Wagner rule. Its learning rate is set by one resistor, one capacitor and the bell's length: each ring closes about a fifth of the gap.
+
+<Details summary="The equation">
 
 $$
 \begin{aligned}
@@ -461,7 +562,11 @@ $$
 \end{aligned}
 $$
 
-Here $\lambda$ is 5 V with food and 0 V without. Once the weight is above about 3.55 V, the bell alone pushes enough current into the membrane to make the neuron fire.
+Here $\lambda$ is 5 V with food and 0 V without.
+
+</Details>
+
+Once the weight is above about 3.55 V, the bell alone pushes enough current into the membrane to make the neuron fire.
 
 **Train it yourself.** Turn **Food** on, then hold **Bell** for about a second, six or seven times, a few seconds apart. Turn Food off and ring the bell: the LED lights. Keep ringing the bell alone and it forgets.
 
@@ -481,13 +586,20 @@ The test: five bells alone, five feedings alone, ten bells with food, then fifte
 - **Before training:** the bell alone fires the neuron in none of five trials; food alone fires it in all five.
 - **Learning:** after the sixth pairing the weight passes 3.55 V, and the first bell alone after training fires 20 spikes.
 - **Unlearning:** by the third bell alone the weight is below the line, and the bell no longer fires the neuron.
-- **The rate is the prediction.** Fitting the rule to the weight after each trial gives $\alpha$ = 0.1917 for learning and 0.1918 for unlearning, against 0.1917 from the part values.
+- **The rate is the prediction.** Learning and unlearning both close the gap at exactly the rate the part values predict.
 
 ![The learning curve against Rescorla–Wagner](../journal/2026-12-05-pavlov/pavlov_learning_curve.png "Every trial's weight sits on the Rescorla–Wagner curve, which was predicted from one resistor, one capacitor and the bell's length before the circuit ran.")
 
-The three simulators agree to the millivolt: CircuitJS's weight is within 1.5 mV of ngspice's after every trial, and de:volt's within 0.83 mV.
+The three simulators agree to the millivolt.
+
+<Details summary="The numbers">
+
+- Fitting the rule to the weight after each trial gives $\alpha$ = 0.1917 for learning and 0.1918 for unlearning, against 0.1917 from the part values.
+- CircuitJS's weight is within 1.5 mV of ngspice's after every trial, and de:volt's within 0.83 mV.
 
 ![The weight, bell by bell, in two simulators](../journal/2026-12-06-devolt-pavlov/pavlov-devolt-weights.png "de:volt's weight after each bell (circles) on the ngspice curve, through ten pairings and fifteen bells alone.")
+
+</Details>
 
 ![Pavlov's neuron on two breadboards](../journal/2026-12-06-devolt-pavlov/devolt/pavlov-3d.webp "The neuron on top; the learning board below, with the Bell button, the Food switch, the two analog switches, the red film capacitor that holds the weight, and its buffer. Rendered in de:volt; 3D part models adapted from the KiCad library, CC BY-SA 4.0.")
 
@@ -502,7 +614,9 @@ The three simulators agree to the millivolt: CircuitJS's weight is within 1.5 mV
 
 ## How I checked all this
 
-Every criterion in the [spec](../parts/01-one-neuron/SPEC.md) passed, with the numbers given in each section above. Where the three simulators overlap, they agree:
+Every criterion in the [spec](../parts/01-one-neuron/SPEC.md) passed, with the numbers in the *Technical* blocks above, and where the three simulators overlap, they agree.
+
+<Details summary="The three simulators side by side">
 
 | Circuit | ngspice | CircuitJS | de:volt |
 |---|---|---|---|
@@ -512,11 +626,13 @@ Every criterion in the [spec](../parts/01-one-neuron/SPEC.md) passed, with the n
 | Optocoupler synapse at 18 kΩ, spikes of A per spike of B | 3 | 3 | 3 |
 | Pavlov's neuron, weight after every bell | (reference) | within 1.5 mV | within 0.83 mV |
 
+</Details>
+
 Before any circuit was built, the models themselves were checked: Hodgkin–Huxley's threshold, FitzHugh–Nagumo's resting point and the current where it starts to fire, each of Izhikevich's classes, and Morris–Lecar's two kinds of onset. One criterion changed after I saw results: Izhikevich's fast-spiking neuron settles into its rate after a brief start-up, which my first test mistook for adaptation. I replaced the test, and the [lab notebook](../journal/2026-12-05-reference-models.md) keeps the failed one, the reason and the new one.
 
 ## What's next
 
-Part 2 is about synapses: what two and three of these neurons can do together.
+Part 2 is about synapses that change: they tire with use, and they strengthen or weaken depending on which of two neurons fired first.
 
 ## Sources
 

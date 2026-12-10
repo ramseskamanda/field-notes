@@ -1,0 +1,185 @@
+---
+// The three-cell motif of Collens et al. 2020 (original artwork). Left: three neurons, each inhibiting the other two:
+// the clockwise synapses (1 onto 2, 2 onto 3, 3 onto 1) and the anticlockwise ones (1 onto 3, 3 onto 2, 2 onto 1),
+// which the circuit's Both-ways switch can take out. Right: the five rhythms as gait charts, at the paper's nominal
+// phase lags (Collens 2020, Fig. 3): a tick where each cell starts its cycle, over two cycles. The cell colours are
+// the figures' own (sim/plotstyle.py, SERIES[0:3]), so the diagram and the data figures agree.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+
+const r = 46;
+const cells: Record<number, [number, number]> = { 1: [300, 120], 2: [440, 362], 3: [160, 362] };
+// one link i -> j, offset to its left so the two directions of a pair don't overlap; it ends in a bar (inhibition)
+const link = (i: number, j: number) => {
+	const [x1, y1] = cells[i];
+	const [x2, y2] = cells[j];
+	const L = Math.hypot(x2 - x1, y2 - y1);
+	const [ux, uy] = [(x2 - x1) / L, (y2 - y1) / L];
+	const [nx, ny] = [uy, -ux];
+	const off = 11;
+	return {
+		x1: x1 + ux * (r + 8) + nx * off,
+		y1: y1 + uy * (r + 8) + ny * off,
+		x2: x2 - ux * (r + 10) + nx * off,
+		y2: y2 - uy * (r + 10) + ny * off,
+	};
+};
+const clockwise = [link(1, 2), link(2, 3), link(3, 1)];
+const anticlockwise = [link(1, 3), link(3, 2), link(2, 1)];
+
+// the five rhythms: (lag of cell 2, lag of cell 3) behind cell 1, in cycles
+const rhythms = [
+	{ name: 'Pacemaker: 1 against 2 and 3', lags: [0, 0.5, 0.5] },
+	{ name: 'Pacemaker: 2 against 1 and 3', lags: [0, 0.5, 0] },
+	{ name: 'Pacemaker: 3 against 1 and 2', lags: [0, 0, 0.5] },
+	{ name: 'Wave: 1, then 2, then 3', lags: [0, 1 / 3, 2 / 3] },
+	{ name: 'Wave: 1, then 3, then 2', lags: [0, 2 / 3, 1 / 3] },
+];
+const gx = 760; // where the charts start
+const cyc = 250; // pixels per cycle
+const rowH = 16;
+const blockH = 84;
+const gy = 70;
+---
+
+<figure class="diagram">
+	<svg viewBox="0 0 1300 540" role="img" aria-labelledby="md-title md-desc" xmlns="http://www.w3.org/2000/svg">
+		<title id="md-title">Three neurons, each inhibiting the other two, and the five rhythms they can keep</title>
+		<desc id="md-desc">
+			Left: three neurons at the corners of a triangle, 1 at the top, 2 at the bottom right and 3 at the bottom left.
+			Each inhibits the other two, so there are six synapses: three clockwise, 1 onto 2, 2 onto 3 and 3 onto 1, and
+			three anticlockwise, 1 onto 3, 3 onto 2 and 2 onto 1. A switch can take the anticlockwise three out. Right: five
+			rhythms, each drawn as three rows of ticks marking when each cell starts its cycle, over two cycles. In the three
+			pacemakers, two cells start together and the third half a cycle away from them. In the two waves, the cells start
+			a third of a cycle apart, in the order 1, 2, 3 in one and 1, 3, 2 in the other.
+		</desc>
+		<defs>
+			<marker id="md-tee-cw" viewBox="0 0 10 20" refX="8" refY="10" markerWidth="5" markerHeight="10" orient="auto">
+				<path d="M8,0 L8,20" class="md-cw-stroke"></path>
+			</marker>
+			<marker id="md-tee-acw" viewBox="0 0 10 20" refX="8" refY="10" markerWidth="5" markerHeight="10" orient="auto">
+				<path d="M8,0 L8,20" class="md-acw-stroke"></path>
+			</marker>
+		</defs>
+
+		<text class="md-title" x="300" y="32" text-anchor="middle">Three neurons, each inhibiting the other two</text>
+		{clockwise.map((l) => <line class="md-link md-cw-stroke" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} marker-end="url(#md-tee-cw)"></line>)}
+		{anticlockwise.map((l) => (
+			<line class="md-link md-acw-stroke md-dashed" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} marker-end="url(#md-tee-acw)"></line>
+		))}
+		{Object.entries(cells).map(([k, [x, y]]) => (
+			<g>
+				<circle class={`md-cell md-cell-${k}`} cx={x} cy={y} r={r}></circle>
+				<text class="md-name" x={x} y={y + 10} text-anchor="middle">{k}</text>
+			</g>
+		))}
+		<line class="md-link md-cw-stroke" x1="40" y1="470" x2="90" y2="470"></line>
+		<text class="md-small" x="102" y="476">clockwise: 1 onto 2, 2 onto 3, 3 onto 1</text>
+		<line class="md-link md-acw-stroke md-dashed" x1="40" y1="504" x2="90" y2="504"></line>
+		<text class="md-small" x="102" y="510">anticlockwise: 1 onto 3, 3 onto 2, 2 onto 1 (the switch takes these out)</text>
+
+		<text class="md-title" x={gx + cyc} y="32" text-anchor="middle">Five rhythms: when each cell starts its cycle</text>
+		{rhythms.map((rh, b) => {
+			const y0 = gy + b * blockH;
+			return (
+				<g>
+					<text class="md-rhythm" x={gx - 70} y={y0 + 4}>{rh.name}</text>
+					{[0, 1, 2].map((c) => (
+						<g>
+							<text class="md-row" x={gx - 40} y={y0 + 24 + c * rowH} text-anchor="middle">{c + 1}</text>
+							<line class="md-base" x1={gx - 20} y1={y0 + 20 + c * rowH} x2={gx + 2 * cyc + 20} y2={y0 + 20 + c * rowH}></line>
+							{[0, 1].map((n) => {
+								const x = gx + cyc * (n + rh.lags[c]);
+								return <line class={`md-tick md-tick-${c + 1}`} x1={x} y1={y0 + 13 + c * rowH} x2={x} y2={y0 + 27 + c * rowH}></line>;
+							})}
+						</g>
+					))}
+				</g>
+			);
+		})}
+		<text class="md-small" x={gx + 2 * cyc + 20} y="508" text-anchor="end">two cycles →</text>
+	</svg>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+	.diagram svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		font-family: var(--sans);
+		--md-1: #257de0;
+		--md-2: #f47230;
+		--md-3: #00b894;
+	}
+	text {
+		fill: var(--text);
+	}
+	.md-title {
+		font-size: 19px;
+		font-weight: 600;
+	}
+	.md-name {
+		font-size: 28px;
+		font-weight: 600;
+	}
+	.md-small {
+		fill: var(--ink-2);
+		font-size: 16px;
+	}
+	.md-rhythm {
+		fill: var(--ink-2);
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.md-row {
+		fill: var(--ink-3);
+		font-size: 13px;
+	}
+	.md-cell {
+		fill: var(--wash);
+		stroke-width: 4;
+	}
+	.md-cell-1 {
+		stroke: var(--md-1);
+	}
+	.md-cell-2 {
+		stroke: var(--md-2);
+	}
+	.md-cell-3 {
+		stroke: var(--md-3);
+	}
+	.md-link {
+		stroke-width: 4;
+	}
+	.md-cw-stroke {
+		stroke: var(--ink-2);
+		stroke-width: 4;
+	}
+	.md-acw-stroke {
+		stroke: var(--rail-red);
+		stroke-width: 4;
+	}
+	.md-dashed {
+		stroke-dasharray: 10 6;
+	}
+	.md-base {
+		stroke: var(--rule);
+		stroke-width: 1.5;
+	}
+	.md-tick {
+		stroke-width: 6;
+		stroke-linecap: round;
+	}
+	.md-tick-1 {
+		stroke: var(--md-1);
+	}
+	.md-tick-2 {
+		stroke: var(--md-2);
+	}
+	.md-tick-3 {
+		stroke: var(--md-3);
+	}
+</style>

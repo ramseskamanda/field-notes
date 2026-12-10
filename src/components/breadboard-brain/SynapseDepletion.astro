@@ -1,0 +1,158 @@
+---
+// A synapse that tires (original artwork): a presynaptic terminal with a pool of vesicles ready to release, over four
+// moments. Each spike releases the same fraction U of the vesicles that are ready, so a second spike soon after the
+// first releases less, and the pool refills with a time constant tau_rec. Short-term depression "is usually attributed
+// to depletion of some pool of readily releasable vesicles" (Zucker & Regehr 2002, Annu Rev Physiol 64:355, abstract);
+// Tsodyks and Markram's 1997 model calls the pool its "resources". With U = 2/3, as in the circuit: 9 ready vesicles,
+// a spike releases 6; of the 3 left, the next spike releases 2. Colours come from the site's CSS variables.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+
+const cols = [105, 150, 195];
+const rows = [122, 158, 194];
+const spots = rows.flatMap((y) => cols.map((x) => [x, y]));
+// per panel: which of the 9 spots hold a ready vesicle, how many were released by this panel's spike, and the response
+const panels = [
+	{ title: 'Rested', ready: 9, released: 0, spike: false, note: ['9 vesicles ready'] },
+	{ title: 'A spike', ready: 3, released: 6, spike: true, note: ['releases 2/3 of them: 6', 'a big response'] },
+	{ title: 'A second spike, soon after', ready: 1, released: 2, spike: true, note: ['releases 2/3 of what is', 'left: 2, a small response'] },
+	{ title: 'After a rest', ready: 9, released: 0, spike: false, note: ['refilled a few seconds', 'later: full size again'] },
+];
+const dots = (n: number, x0: number) =>
+	Array.from({ length: n * 3 }, (_, i) => [x0 + 62 + ((i * 37) % 176), 236 + ((i * 7) % 3) * 6]);
+---
+
+<figure class="diagram">
+	<svg viewBox="0 0 1300 500" role="img" aria-labelledby="sd-title sd-desc" xmlns="http://www.w3.org/2000/svg">
+		<title id="sd-title">A synapse that tires: vesicles used up and refilled</title>
+		<desc id="sd-desc">
+			Four views of one synapse. Rested: the presynaptic terminal holds nine vesicles ready to release. A spike: it
+			releases two thirds of them, six, and the postsynaptic cell gets a big response. A second spike soon after: of the
+			three left it releases two thirds, two, and the response is small. After a rest of a few seconds the terminal has
+			refilled, and the next spike is full size again. Below: in the circuit, the ready vesicles are the charge on a
+			capacitor, C x, each spike shares it with an empty capacitor, C s, which takes two thirds, and a resistor, R rec,
+			refills C x.
+		</desc>
+		<defs>
+			<marker id="sd-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+				<path d="M0,0 L10,5 L0,10 z" class="sd-red-fill"></path>
+			</marker>
+		</defs>
+
+		{panels.map((p, k) => {
+			const x0 = 100 + k * 300;
+			return (
+				<g>
+					<text class="sd-title" x={x0 + 150} y="30" text-anchor="middle">{p.title}</text>
+					{/* the axon coming in, red with a spike */}
+					<line class={p.spike ? 'sd-axon sd-axon-spike' : 'sd-axon'} x1={x0 + 150} y1="44" x2={x0 + 150} y2="84"
+						marker-end={p.spike ? 'url(#sd-arrow)' : undefined}></line>
+					{/* the terminal */}
+					<rect class="sd-terminal" x={x0 + 70} y="86" width="160" height="134" rx="44"></rect>
+					{spots.map(([x, y], i) =>
+						i < p.ready ? (
+							<circle class="sd-ready" cx={x0 + x} cy={y} r="13"></circle>
+						) : (
+							<circle class="sd-empty" cx={x0 + x} cy={y} r="13"></circle>
+						),
+					)}
+					{/* transmitter in the cleft, and the postsynaptic side */}
+					{dots(p.released, x0).map(([x, y]) => <circle class="sd-dot" cx={x} cy={y} r="3.5"></circle>)}
+					<rect class="sd-post" x={x0 + 60} y="252" width="180" height="26" rx="10"></rect>
+					{/* the response: a bar as tall as the release */}
+					<line class="sd-base" x1={x0 + 110} y1="360" x2={x0 + 190} y2="360"></line>
+					{p.released > 0 && <rect class="sd-response" x={x0 + 130} y={360 - p.released * 11} width="40" height={p.released * 11}></rect>}
+					<text class="sd-small" x={x0 + 150} y="392" text-anchor="middle">{p.note[0]}</text>
+					{p.note[1] && <text class="sd-small" x={x0 + 150} y="414" text-anchor="middle">{p.note[1]}</text>}
+				</g>
+			);
+		})}
+
+		<text class="sd-label" x="20" y="158">terminal</text>
+		<text class="sd-label" x="20" y="270">next cell</text>
+		<text class="sd-label" x="20" y="344">response</text>
+
+		<line class="sd-rule" x1="20" y1="440" x2="1280" y2="440"></line>
+		<text class="sd-small" x="650" y="468" text-anchor="middle">
+			In the circuit, the ready vesicles are the charge on a capacitor, C<tspan class="sd-sub" dy="4">x</tspan><tspan dy="-4">.
+			A spike shares it with an empty capacitor,</tspan>
+		</text>
+		<text class="sd-small" x="650" y="490" text-anchor="middle">
+			C<tspan class="sd-sub" dy="4">s</tspan><tspan dy="-4"> = 2C</tspan><tspan class="sd-sub" dy="4">x</tspan><tspan dy="-4">,
+			which takes U = 2/3 of it, and a resistor R</tspan><tspan class="sd-sub" dy="4">rec</tspan><tspan dy="-4"> refills
+			C</tspan><tspan class="sd-sub" dy="4">x</tspan><tspan dy="-4"> with τ</tspan><tspan class="sd-sub" dy="4">rec</tspan><tspan
+			dy="-4"> = R</tspan><tspan class="sd-sub" dy="4">rec</tspan><tspan dy="-4">C</tspan><tspan class="sd-sub"
+			dy="4">x</tspan><tspan dy="-4">.</tspan>
+		</text>
+	</svg>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+	.diagram svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		font-family: var(--sans);
+	}
+	text {
+		fill: var(--text);
+	}
+	.sd-title {
+		font-size: 19px;
+		font-weight: 600;
+	}
+	.sd-small {
+		fill: var(--ink-2);
+		font-size: 16px;
+	}
+	.sd-sub {
+		font-size: 12px;
+	}
+	.sd-label {
+		fill: var(--ink-3);
+		font-size: 14px;
+		font-weight: 600;
+	}
+	.sd-terminal,
+	.sd-post {
+		fill: var(--wash);
+		stroke: var(--ink-2);
+		stroke-width: 2;
+	}
+	.sd-axon {
+		stroke: var(--ink-2);
+		stroke-width: 6;
+	}
+	.sd-axon-spike {
+		stroke: var(--rail-red);
+	}
+	.sd-red-fill {
+		fill: var(--rail-red);
+	}
+	.sd-ready {
+		fill: var(--rail-blue);
+	}
+	.sd-empty {
+		fill: none;
+		stroke: var(--ink-4);
+		stroke-width: 1.5;
+		stroke-dasharray: 4 4;
+	}
+	.sd-dot {
+		fill: var(--rail-blue);
+	}
+	.sd-response {
+		fill: var(--accent);
+	}
+	.sd-base,
+	.sd-rule {
+		stroke: var(--rule);
+		stroke-width: 2;
+	}
+	.sd-base {
+		stroke: var(--ink-3);
+	}
+</style>

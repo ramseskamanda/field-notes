@@ -1,0 +1,20 @@
+---
+// The series' standing note that its circuits have been simulated but not yet built with real parts (the author's
+// request, 2026-12-10). One component, so every post says it the same way and the wording changes in one place. A post
+// can add a sentence of its own inside the tag.
+import Aside from './Aside.astro';
+
+interface Props {
+	title?: string;
+}
+const { title = 'Simulated, not built yet' } = Astro.props;
+---
+
+<Aside kind="note" title={title}>
+	<p>
+		Every circuit in this post has so far been built only in simulation. The breadboard versions go as far as a
+		virtual breadboard with real part numbers, checked against two other simulators. None has yet been built with real
+		parts on a real breadboard. That is under way, and when a board has been built, its post will say what changed.
+	</p>
+	<slot />
+</Aside>

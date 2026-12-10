@@ -1,0 +1,19 @@
+---
+// A collapsed block for a post's technical depth: equations, derivations, part values and the measured numbers. The
+// text around it carries the ideas in plain words, so a reader can follow the post without opening it, and anyone who
+// wants the electronics and the maths opens it in place. Styled by `.prose details` in global.css (a ruled row with
+// Show and Hide). Markdown inside needs blank lines around it, as in any MDX component.
+interface Props {
+	/** The row's label, e.g. "The equations" or "The circuit, part by part". */
+	summary: string;
+	open?: boolean;
+}
+const { summary, open = false } = Astro.props;
+---
+
+<details class="technical" open={open}>
+	<summary><span class="technical-kind">Technical</span>{summary}</summary>
+	<div class="technical-body">
+		<slot />
+	</div>
+</details>

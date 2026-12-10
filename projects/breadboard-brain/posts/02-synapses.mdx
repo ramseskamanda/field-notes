@@ -1,0 +1,313 @@
+---
+title: "Synapses that change"
+description: "Real synapses change with their own use. Within a second they tire, and over minutes they strengthen or weaken depending on which of two neurons fired first. Each change becomes a circuit you can play with, checked against the paper it comes from."
+date: 2026-12-10
+part: 2
+draft: false
+---
+
+import Circuit from '../site/src/components/Circuit.astro';
+import Aside from '../site/src/components/Aside.astro';
+import Details from '../site/src/components/Details.astro';
+import SynapseDepletion from '../site/src/components/SynapseDepletion.astro';
+import NotBuiltYet from '../site/src/components/NotBuiltYet.astro';
+
+# Synapses that change
+
+*Breadboard Brain, part 2. December 2026.*
+
+**Short version:** in [part 1](./01-one-neuron.mdx), synapses were either fixed, a resistor chosen by hand, or learned from bell and food. Real synapses also change with their own use, on two timescales. Within a second they *tire*: each spike spends some of what the synapse can release, and it takes time to refill. Over minutes they strengthen or weaken depending on the *order* of the two neurons' spikes: before is rewarded, after is punished. This post turns each change into a circuit, predicts its behaviour from part values, and checks it against the paper it comes from. The first is a synapse that tires exactly as Tsodyks and Markram's 1997 model says, built from two capacitors sharing their charge. The second redraws Bi and Poo's timing window, and you can train and untrain it by tapping two buttons in order.
+
+**How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The equations, the part values and the measured numbers sit in blocks marked *Technical*, closed by default: open them if you want the details, skip them if you don't.
+
+The method is part 1's. Every circuit implements a published model, simulated in Python with the paper's parameters before anything was built. What "it works" means was written down, with numbers and tolerances, before each circuit existed. Each circuit runs in three simulators with the same parts and values: [Falstad's CircuitJS](https://www.falstad.com/circuit/) for the live versions on this page, [ngspice](https://ngspice.sourceforge.io/) for the measurements, and [de:volt](https://sim.devoltapp.com/) for the breadboards. An AI coding agent (Claude Code) did most of the engineering and checking; I made the calls. Two of the criteria changed along the way, with the reasons [at the end of this post](#how-i-checked-all-this).
+
+<NotBuiltYet />
+
+<Aside kind="note" title="Ten times slower than biology">
+As in part 1, every circuit runs slower than the cells it copies, so you can watch it and press its buttons: here, exactly ten times slower. A 23 Hz train in the paper is 2.3 Hz in the circuit, and the paper's 16.8 ms is 168 ms. Each figure gives the model's time as well.
+</Aside>
+
+## A synapse that tires
+
+Fire a neuron at a fast, steady rate and record what one of its synapses does to the next cell. The first spike gets a big response. The next few get smaller and smaller, and then the response settles at a fraction of the first. Stop for a few seconds and the next spike is big again. This is *short-term depression*, and at many synapses it outweighs the opposite effect, facilitation ([Zucker & Regehr 2002](https://doi.org/10.1146/annurev.physiol.64.092501.114547)).
+
+<SynapseDepletion caption="A synapse that tires, as it is usually explained: depression is put down to using up a pool of vesicles ready to release (Zucker & Regehr 2002), which refills with a time constant of about a second. Each spike releases the same fraction of whatever is ready. Below: the same thing as a circuit." />
+
+<Aside kind="plain">
+A synapse keeps a stock of something it can release. Each spike uses up a fixed share of what is in stock, so a quick second spike finds less there and does less. In the background the stock refills, slowly. A synapse spiked fast lives hand to mouth: each spike gets only what has refilled since the last one.
+</Aside>
+
+### The model
+
+In 1997, Misha Tsodyks and Henry Markram recorded from pairs of connected pyramidal neurons in the neocortex and described what they saw with a simple model ([Tsodyks & Markram 1997](https://doi.org/10.1073/pnas.94.2.719)). It has just two numbers. One is the share of the stock each spike uses: two thirds, at the connection they fitted. The other is how fast the stock refills: it gets back about two thirds of the way to full in 0.8 seconds, a *time constant* of 800 ms.
+
+That is enough to make a striking prediction. Fire the synapse fast enough and each spike finds only what refilled since the last one. Spike twice as often and each spike finds half as much, so each response is half as big: the response falls as one over the rate, a *1/f law*. The synapse then delivers about the same total every second, however fast it is driven. Tsodyks and Markram found this law in all eleven synapses they tested, above rates between 10 and 25 spikes a second.
+
+Why would a synapse throw away information about rate? Above that rate a depressing synapse stops reporting how fast its input fires and reports *changes* in the rate instead. Larry Abbott and colleagues showed the same year that depression makes a cell respond equally to equal *percentage* changes in its input's rate, a kind of automatic volume control ([Abbott et al. 1997](https://doi.org/10.1126/science.275.5297.221)).
+
+<Details summary="The equations">
+
+Tsodyks and Markram's model keeps track of "resources" that each spike uses and that recover with a time constant $\tau_{\text{rec}}$. Each spike moves a fraction $U$ of the recovered resources into action, and the response is proportional to what it moved. Between two spikes $\Delta t$ apart, the response to the next spike follows from the last one (their Eq. 2):
+
+$$
+\begin{aligned}
+\text{EPSC}_{n+1} &= \text{EPSC}_n\,(1-U)\,e^{-\Delta t/\tau_{\text{rec}}} \\
+&\quad + A\,U\,\bigl(1 - e^{-\Delta t/\tau_{\text{rec}}}\bigr)
+\end{aligned}
+$$
+
+EPSC is the current the synapse drives into the next cell, and $A$ is the current all the resources would drive. For the connection in their Fig. 1B, a regular 23 Hz train, they fitted $U$ = 0.67 and $\tau_{\text{rec}}$ = 800 ms. Two of the paper's equations were misprinted and corrected a few months later ([correction](https://pmc.ncbi.nlm.nih.gov/articles/PMC56129/)); Eq. 2 is not one of them.
+
+Above a limiting frequency, the response settles at
+
+$$
+\text{EPSC}_{\text{st}} \approx \frac{A}{f\,\tau_{\text{rec}}}
+$$
+
+so the response times the rate, the total delivered per second, is the same whatever the rate (their Fig. 2B). I took the limiting frequency to be where the exact steady state comes within 10% of the 1/f line, as Markram, Wang and Tsodyks did a year later ([Markram et al. 1998](https://doi.org/10.1073/pnas.95.9.5323)); with the Fig. 1B values it is 11.3 Hz. That depression signals changes in rate is in Tsodyks and Markram's Figs. 2C and 4.
+
+Before building anything, I simulated the model with the paper's values. Five spikes into a 23 Hz train the response is down to 7.7% of the first, and a spike 500 ms after the train is back to 48%. The iterated rule above and the full model it comes from (the paper's corrected Eq. 1) agree within 1%.
+
+</Details>
+
+### The circuit: two capacitors sharing their charge
+
+The stock becomes electric charge, held on a *capacitor*: a part that stores charge, a little like a bucket stores water, with its voltage showing how full it is. A *resistor*, a part that lets current through slowly, refills it from the 5 V supply.
+
+Here is the trick that makes this synapse exact. During each spike, a switch connects a second capacitor, empty and twice as big, to the first. The charge spreads out over both, so the first one keeps one third of what it had and two thirds move across. That is the model's "a spike uses two thirds of what's in stock", and the share is set by nothing more than the sizes of two capacitors. Between spikes, another switch empties the second capacitor again, ready for the next spike, while the resistor slowly refills the first. How much charge moved at each spike is the synapse's output: a third part of the circuit turns it into a current into the next neuron.
+
+Below, neuron A from part 1 drives the synapse at about 4 spikes a second, and neuron B sits just below its threshold, so only a strong release fires it.
+
+<Circuit
+	file="circuits/02-synapses/tiring-synapse.txt"
+	title="A synapse that tires: two integrate-and-fire neurons joined by a charge-sharing synapse"
+	caption="A fires at about 4 Hz. Its first spike fires B; after that the synapse is spent, and B stays quiet. Slide A's drive below 25 µA for twenty seconds to let the synapse refill, then back up: B fires again, once. Reset empties every capacitor, so after a Reset the synapse starts spent and needs about 20 s to refill."
+	height={760}
+/>
+
+<Details summary="The circuit, part by part">
+
+Hold the resources as the voltage $x$ on a capacitor $C_x$, refilled toward 5 V through a resistor $R_{\text{rec}}$. During each presynaptic spike, an empty capacitor $C_s$ is connected to it for 10 ms. The charge shares itself out, and both end up at
+
+$$
+\begin{aligned}
+x^+ &= \frac{C_x}{C_x + C_s}\,x^- = (1-U)\,x^- \\[4pt]
+U &= \frac{C_s}{C_x + C_s}
+\end{aligned}
+$$
+
+So each spike spends a fixed fraction $U$ of what was there, with no multiplier and no tuning. The charge that moved, a fraction $U$ of the stock, is the release. Between spikes, a second switch empties $C_s$ again, and $C_x$ refills through $R_{\text{rec}}$ with $\tau_{\text{rec}} = R_{\text{rec}} C_x$. That is the model's Eq. 2, part for part.
+
+- $C_x$ = 1 µF and $C_s$ = two 1 µF in parallel, so $U$ = 2/3 (the paper's 0.67).
+- $R_{\text{rec}}$ = 8.2 MΩ, so $\tau_{\text{rec}}$ = 8.2 s: the paper's 800 ms, ten times slower, rounded to a standard resistor value.
+- Two analog switches (a CD4066): one joins $C_s$ to $C_x$ during each spike, and the other, driven by the inverted spike, empties $C_s$ through 1 kΩ between spikes.
+- An op-amp (MCP6002) buffers the shared voltage, and a second one, wired as a current pump, turns it into a current into the next neuron.
+
+</Details>
+
+### How close it gets
+
+Very close. Fed a regular train of spikes, the circuit's responses shrink spike by spike exactly as the model predicts from the circuit's own part values, and they recover as predicted when the spikes stop.
+
+![The circuit through a train, against Eq. 2](../journal/2026-12-07-tiring-synapse/tiring_train.png "Left: the stock on the first capacitor (orange) falls by two thirds at each spike and climbs back through the resistor; the release (blue) exists only during spikes. Right: spike by spike, the circuit (dots, ngspice) sits on the model's prediction from three part values (grey).")
+
+Driven at different steady rates, it follows the 1/f law: above about one spike a second (ten in the model's time), doubling the rate halves each response.
+
+![The 1/f law in the circuit](../journal/2026-12-07-tiring-synapse/tiring_steady.png "The circuit's steady release at twelve rates (dots, ngspice) on the model's exact steady state (grey), which joins the 1/f line (dashed) from the limiting frequency λ. After Tsodyks & Markram 1997, Fig. 2B.")
+
+<Details summary="The numbers">
+
+- **The parameters come from the parts.** $U$ = 0.6667 and $\tau_{\text{rec}}$ = 8.200 s, against the paper's 0.67 and 8.0 s (800 ms, slowed ten times). Every prediction below uses these part values, not the paper's.
+- **A train, spike by spike.** Through a 2.3 Hz train of 20 spikes and a recovery spike 5 s later, every release is within 0.0005 of the model's (as a fraction of the first). The first release is 1.6673 V, against 5 V × (1 − U) = 1.6667 V.
+- **The 1/f law.** At twelve rates from 0.1 to 4 Hz, the steady release is within 1.24% of the model's exact steady state, and above the limiting frequency it is within 9% of the 1/f line. The limiting frequency comes out at 1.14 Hz, against 1.11 Hz predicted from the parts (11.4 and 11.1 Hz in the model's time).
+- **Recovery.** Test spikes at seven delays after a train recover with a fitted time constant of 8.191 s, against $R_{\text{rec}} C_x$ = 8.200 s.
+- **Delivery.** The charge each spike pushes into the next cell is proportional to its release: a line through the origin with $R^2$ = 1.00000.
+- **You can see it tire.** In the circuit above, at 4 Hz the fifth release is 5.4% of the first, and ten seconds of rest bring it back to 71%. CircuitJS and ngspice agree on every release to within 0.03%.
+- **On a breadboard,** de:volt runs the same circuit. Its stock on $C_x$, read every quarter second through a 2.3 Hz train, stays within 3.1 mV of ngspice's between spikes. Driven by neuron A at 4.04 Hz, it settles between 0.073 and 0.219 V; charge sharing predicts 0.0732 and 0.2196 V.
+
+![de:volt against ngspice](../journal/2026-12-08-devolt-synapses/tiring-devolt-vs-ngspice.png "The stock on C_x through 30 s of 2.3 Hz spikes from an empty start: ngspice (grey) and de:volt's readings (dots), with their differences below. The few readings taken within 15 ms of a spike show the stock from just before it.")
+
+</Details>
+
+![The tiring synapse on three breadboards](../journal/2026-12-08-devolt-synapses/devolt/tiring-3d.webp "The same circuit on three breadboards. Neuron A on top, with the bench supply and the current source that drives it; the synapse in the middle, with the three red film capacitors (the stock, and the pair it shares its charge with), the switches, and the MCP6002 that turns each release into a current; neuron B below, with its own bias source. Rendered in de:volt; 3D part models adapted from the KiCad library, CC BY-SA 4.0.")
+
+<Aside kind="caveat">
+- **Only depression.** Many synapses also *facilitate*: the share each spike releases grows for a while after a spike ([Markram et al. 1998](https://doi.org/10.1073/pnas.95.9.5323)). Doing both at once needs the circuit to multiply two quantities, which two capacitors sharing charge can't do. Here the share is fixed at two thirds.
+- **A simplified version of the model.** The circuit follows the model's spike-to-spike rule, which leaves out the few milliseconds that used resources spend inactive before they start to recover. At 23 Hz that changes each response by less than 1%.
+- **A slightly slower refill during each spike.** While the two capacitors are joined, the resistor has three times as much to refill. At 4 Hz that leaves the steady state 1.2% low.
+- **Depletion is one cause among several.** Depression is usually put down to running out of ready vesicles, but it can also come from feedback onto the terminal and from receptors in the next cell that stop responding for a while ([Zucker & Regehr 2002](https://doi.org/10.1146/annurev.physiol.64.092501.114547)). The model, and this circuit, care only about the arithmetic.
+</Aside>
+
+## Order matters
+
+Part 1 ended on a caveat. Pavlov's neuron learned from bell and food, not from its own spikes, and that is why it could unlearn. A rule that strengthens the bell whenever the bell and a spike come together, Donald Hebb's 1949 postulate in its simplest form, can't: once the bell fires the neuron, it keeps strengthening itself.
+
+Real synapses do something subtler. In the 1990s, experiments on pairs of connected neurons found that the *order* of the two spikes sets the sign of the change ([Markram et al. 1997](https://doi.org/10.1126/science.275.5297.213); [Bi & Poo 1998](https://doi.org/10.1523/JNEUROSCI.18-24-10464.1998)), and theorists had already proposed a rule of that kind ([Gerstner et al. 1996](https://doi.org/10.1038/383076a0)). It is called *spike-timing-dependent plasticity*, STDP.
+
+<Aside kind="plain">
+If the sending neuron fires just *before* the receiving one, it may have helped make it fire, so the synapse between them gets stronger. If it fires just *after*, it was too late to help, so the synapse gets weaker. The closer together the two spikes, the bigger the change. Spikes far apart change nothing.
+</Aside>
+
+### Bi and Poo's window
+
+Guo-qiang Bi and Mu-ming Poo grew pairs of connected neurons from the rat hippocampus in a dish and made both fire, one shortly after the other, sixty times at one pairing a second ([Bi & Poo 1998](https://doi.org/10.1523/JNEUROSCI.18-24-10464.1998)). Twenty to thirty minutes later they measured how the connection had changed. When the receiving cell fired within about 20 ms *after* the input, the connection got stronger; within about 20 ms *before*, weaker; and further apart, essentially nothing changed.
+
+Three years later they drew a smooth curve through the same data, one on each side ([Bi & Poo 2001](https://doi.org/10.1146/annurev.neuro.24.1.139), Fig. 1). This is the *timing window*. Strengthening is about three times bigger than weakening, but it fades twice as fast as the spikes move apart.
+
+<Details summary="The equations">
+
+Bi and Poo timed $\Delta t$ from the start of the input's effect on the postsynaptic cell to the peak of its spike, and fitted one exponential to each side of their 1998 Fig. 7:
+
+$$
+\Delta w =
+\begin{cases}
+\;\;\,A_+\,e^{-\Delta t/\tau_+}, & \Delta t > 0 \\[2pt]
+-A_-\,e^{\,\Delta t/\tau_-}, & \Delta t < 0
+\end{cases}
+$$
+
+with $A_+$ = 0.777 and $\tau_+$ = 16.8 ms for strengthening, and $A_-$ = 0.273 and $\tau_-$ = 33.7 ms for weakening, as the total change after sixty pairings. So $A_+/A_-$ = 2.85, and $\tau_-$ is twice $\tau_+$.
+
+</Details>
+
+### Traces: how a circuit can know the order
+
+To apply that rule, a synapse needs to know, when one neuron fires, how long ago the other one did. The standard way is a *trace* for each neuron: a memory of its last spike that fades away ([Morrison et al. 2008](https://doi.org/10.1007/s00422-008-0233-1)). Each neuron's spike sets its own trace to full, and the trace then fades with the window's speed.
+
+When the receiving neuron (Post) fires, it reads the sending neuron's (Pre's) trace. If Pre fired recently, the trace is still strong, and the connection gets a lot stronger; if Pre fired long ago, the trace has faded, and it barely changes. When Pre fires, it reads Post's trace the same way, and the connection gets weaker. One pairing then redraws exactly Bi and Poo's curve.
+
+<Details summary="The equations">
+
+With Pre's trace $x$ and Post's trace $y$, and the weight $w$:
+
+$$
+\begin{aligned}
+\text{Pre spike:}\quad & w \to w - a_-\,y, \;\; x \to 1 \\
+\text{Post spike:}\quad & w \to w + a_+\,x, \;\; y \to 1
+\end{aligned}
+$$
+
+Between spikes, $x$ fades with $\tau_+$ and $y$ with $\tau_-$. Resetting the trace to 1 at each spike, rather than adding 1, pairs each spike only with the other neuron's most recent one (*nearest-neighbour* pairing).
+
+</Details>
+
+### The circuit
+
+Each piece of that rule is a piece of the circuit:
+
+- **Two neurons,** Pre and Post, both part 1's integrate-and-fire circuit, each with a button that fires it exactly once.
+- **Two traces.** Each is a capacitor that its own neuron's spike resets, and that then drifts back to its resting level through a resistor. Pre's drifts back faster than Post's, matching the two sides of the window.
+- **The weight** is the charge on another capacitor, as in Pavlov's neuron: the more charge, the stronger the connection.
+- **Two gates.** During each Post spike, a switch lets Pre's trace pour charge into the weight: the fresher the trace, the more. During each Pre spike, a second switch lets Post's trace drain charge out.
+- **The effect on Post.** During each Pre spike, the circuit pushes a current set by the weight into Post. It makes a bump in Post's voltage that you can watch grow and shrink, and it can never fire Post by itself (why that matters is [below](#why-pre-must-not-fire-post)).
+- **A Fast switch** makes every change ten times bigger, without changing the window's shape. Bi and Poo needed sixty pairings; with Fast on, five taps make a visible difference.
+
+![How the traces work](../journal/2026-12-07-stdp-revised/stdp_traces.png "One pairing each way, 100 ms apart. Each neuron's spike resets its own trace. Post's spike 100 ms after Pre's reads Pre's trace while it is still far from its resting level, and the weight goes up 36 mV. Pre's spike 100 ms after Post's reads Post's slower trace, and the weight goes down 17 mV.")
+
+<Details summary="The circuit, part by part">
+
+- **The traces.** Each is a 2.2 µF capacitor. Pre's spike resets Pre's to 0 V and Post's spike resets Post's to 5 V, through a low-leakage analog switch; each then relaxes back to mid-rail (2.5 V) through a resistor: 75 kΩ for Pre, so $\tau_+$ = 165 ms, and 150 kΩ for Post, so $\tau_-$ = 330 ms. Those are Bi and Poo's 16.8 and 33.7 ms, slowed ten times, to standard part values. An op-amp follower buffers each trace.
+- **The weight** is the voltage on a 1 µF capacitor in an op-amp integrator referenced to mid-rail, as in Pavlov's neuron.
+- **The gates.** During each 10 ms Post spike, an analog switch connects Pre's buffered trace through $R_+$ = 390 kΩ to the integrator, so the weight rises in proportion to how far the trace still is from mid-rail. During each Pre spike, a second switch connects Post's trace through $R_-$ = 1.1 MΩ, and the weight falls. The ratio $R_-/R_+$ = 2.8 sets $A_+/A_-$.
+- **The effect on Post.** During each Pre spike, a Howland current pump pushes $w$/33 kΩ into Post's membrane.
+- **Fast** closes two CD4066 switches that put 43 kΩ beside $R_+$ and 120 kΩ beside $R_-$, about ten times the step on both sides.
+
+The traces are read *linearly*, through a switch, so the window is exponential by construction. The one published STDP circuit built from discrete parts that I found compares its traces against transistor thresholds instead, which makes its window step-shaped or straight-sided ([d'Hollande et al. 2026](https://doi.org/10.1088/2634-4386/ae943a)).
+
+</Details>
+
+**Train it yourself.** The buttons are at the top left of the circuit. Turn **Fast** on. Tap **Pre**, then **Post** about a quarter of a second later, five times, a couple of seconds apart: the weight climbs, and Pre's bump in Post's voltage grows. Then tap **Post** first and **Pre** after: the weight comes back down.
+
+<Circuit
+	file="circuits/02-synapses/stdp-synapse.txt"
+	title="Order matters: an STDP synapse between two integrate-and-fire neurons, with Pre and Post buttons"
+	caption="Tap Pre, then Post a moment later: the weight rises. Tap Post, then Pre: it falls. The closer the two taps, the bigger the step. With Fast off, the circuit runs at Bi and Poo's rate and each pairing moves the weight about ten times less."
+	height={1000}
+/>
+
+### How close it gets
+
+The circuit redraws Bi and Poo's window. Every pairing with Post after Pre strengthens the connection, every one with Post before Pre weakens it, and the sizes fall on the paper's two curves.
+
+![The circuit's window over Bi and Poo's](../journal/2026-12-07-stdp-revised/stdp_window_circuit.png "Twenty-two single pairings (dots, ngspice) on Bi & Poo 2001's two curves (grey). How fast each side fades, and how big one side is against the other, are the paper's; only the overall size is the circuit's choice.")
+
+Training and untraining work as the rule says. Five taps in one order make Pre's bump in Post grow; taps in the reverse order bring it back. It takes more reverse taps to undo than it took to train, because Bi and Poo's strengthening is bigger than their weakening.
+
+![Training by order, untraining by the reverse order](../journal/2026-12-07-stdp-revised/stdp_reader.png "Pre's bump in Post's voltage, starting from a weak synapse, at the fast rate. Five Pre-then-Post taps raise it; Post-then-Pre taps at the same gap bring it back down. The dashed line is where it started.")
+
+<Details summary="The numbers">
+
+- **The window.** Twenty-two single pairings from −1 s to +1 s (−100 to +100 ms in the model). Fitting an exponential to each side gives $\tau_+$ = 165.1 ms and $\tau_-$ = 333.0 ms, against the parts' 165.0 and 330.0 ms and the paper's 168 and 337 ms, and $A_+/A_-$ = 2.847, against the paper's 2.846.
+- **Bi and Poo's protocol.** Sixty pairings at 0.1 Hz (their 1 Hz, slowed ten times) at +100 ms change the weight by +2.166 V, within 0.7% of sixty single pairings. At −100 ms the total is −1.031 V, the same as sixty single ones.
+- **Training and untraining.** With Fast on, five Pre-then-Post taps 100, 200 or 300 ms apart make Pre's bump in Post 120%, 64% or 34% bigger. Post-then-Pre taps at the same gap then bring it back in 11, 8 and 6 taps, which is exactly what the rule predicts with Bi and Poo's numbers.
+- **The simulators agree.** One pairing at +100 ms moves the weight +36.78 mV in CircuitJS and +35.85 mV in ngspice. The whole training at 100 ms gaps moves it +1.832 V in CircuitJS and +1.795 V in ngspice. These 1–3% differences are the size of ngspice's own sensitivity to its time step on this circuit.
+
+</Details>
+
+![The STDP synapse on four breadboards](../journal/2026-12-08-devolt-synapses/devolt/stdp-3d.webp "The same circuit on four breadboards. Pre on top, with the bench supply. Below it, the traces board: the Pre and Post buttons and the Fast slide switch on the left, then the two trace capacitors and the weight capacitor (red) with two MCP6002s. Then the weight board: the switches that raise and lower the weight and set its speed, and the MCP6002 that pushes Pre's bump into Post. Post at the bottom. Rendered in de:volt; 3D part models adapted from the KiCad library, CC BY-SA 4.0.")
+
+### Why Pre must not fire Post
+
+My first version of this circuit let a strong enough weight fire Post, like Pavlov's bell. It learned beautifully, and then it could not unlearn. After five Pre-then-Post taps, Pre alone fired Post. From then on, every Pre spike brought a Post spike a few milliseconds later, which the synapse counts as Pre before Post, the strongest strengthening there is. Each reverse tap took off a little; each Pre spike put back much more. The weight only grew.
+
+![The runaway](../journal/2026-12-07-stdp-synapse/stdp_runaway.png "The first design, where the weight could make Pre fire Post. After five Pre-then-Post taps (shaded), Pre alone fires Post, and the weight keeps climbing through ten Post-then-Pre taps, each followed by a test tap on Pre.")
+
+This is part 1's Hebbian caveat again, and Bi and Poo saw it in their cells: on connections strong enough to fire the postsynaptic cell, pairing with a spike 10 ms *before* the input still strengthened the connection (their Fig. 4). An order-based rule can unlearn only while the synapse doesn't cause the spikes it is judged by. So in the circuit you play with, Pre's push on Post stays below Post's firing threshold at any weight: a bump of less than 1.5 V, against a 2.5 V threshold.
+
+### How long it remembers
+
+The weight is charge on a capacitor, and charge leaks away. The capacitor itself holds it well; the leaks that matter are through the switches. The everyday switch chip part 1 used, the CD4066, would let the trained weight drain away in seconds at its worst. So the switches that touch the weight are a low-leakage part, and with them the weight keeps more than 90% of what it learned after ten minutes, even with every part at its guaranteed worst at room temperature.
+
+![How long the weight lasts](../journal/2026-12-07-stdp-revised/stdp_retention.png "The weight after Bi and Poo's sixty pairings, left alone for ten minutes, with each part's guaranteed worst-case leakage (and with typical parts, top). The criterion was to keep 90% of the change.")
+
+<Details summary="The leaks, part by part">
+
+- **The CD4066** is guaranteed to leak no more than about 0.1 µA; with two of them at that worst case, the trained weight is gone in eleven seconds.
+- **The TMUX1112** (Texas Instruments, [data sheet](https://www.ti.com/product/TMUX1112)) is guaranteed to leak less than 0.08 nA at 25 °C. It is used for the two gates that touch the weight and the two switches that reset the traces.
+- **With every part at its guaranteed worst case at 25 °C** (the capacitor, the op-amp's input current and the two gates), the trained weight loses 9.1% of its change in ten minutes; with typical parts, 0.9%.
+- **The guarantee widens with temperature:** at 85 °C it would lose 21%.
+- **Analog Devices' ADG2712** is guaranteed four times tighter (5.8% at 25 °C), but it comes only in a 2 mm package that needs reflow soldering.
+
+</Details>
+
+<Aside kind="caveat">
+- **The timing starts at a different point.** Bi and Poo timed from the start of the input's effect on the receiving cell to the peak of its spike. The circuit times from spike start to spike start and has no synaptic delay, so its zero sits a few milliseconds from theirs.
+- **The weight changes by the same step whatever its value.** In Bi and Poo's data, strengthening shrank as a connection got stronger (their Fig. 5); weakening didn't. The circuit's steps are the same size until the weight reaches the supply voltage.
+- **Pairs, not triplets.** At higher pairing rates, real synapses don't follow the pair rule: with more pairs per second, strengthening grows, where the pair rule predicts it should shrink ([Pfister & Gerstner 2006](https://doi.org/10.1523/JNEUROSCI.1425-06.2006)). At Bi and Poo's one pairing a second the two agree.
+- **The conditions matter.** Bi and Poo's dish had 3 mM calcium. At the 1.3–1.5 mM found in the brain, single pairings at hippocampal synapses change nothing, and plasticity needs bursts or higher rates ([Inglebert et al. 2020](https://doi.org/10.1073/pnas.2013663117)). STDP is a real and reproducible rule in the conditions where it was found, and one of several the brain uses.
+- **Leakage is the weak point on a real board,** as in part 1: a real build needs a switch with a guaranteed low leakage, and should measure the droop.
+</Aside>
+
+## How I checked all this
+
+Every criterion in the [spec](../parts/02-synapses/SPEC.md) passed, with the numbers in the *Technical* blocks above, and where the three simulators overlap, they agree. The STDP breadboard's buttons can't be pressed by a script, so its training was checked in ngspice and CircuitJS only. Before any circuit was built, the models themselves were checked in Python.
+
+Two STDP criteria changed after I saw the first results, both approved before anything else was built, and the [lab notebook](../journal/2026-12-07-stdp-synapse.md) keeps the failed runs:
+
+- **How long it remembers.** The criterion counted the worst-case leakage of every part, and with a CD4066 no capacitor can hold a weight. Part 1 had counted only the capacitor and the op-amp. The criterion stayed as written, and the switches that touch the weight became a named low-leakage part.
+- **The test you can do yourself.** It originally asked that five taps make Pre fire Post, and that ten reverse taps then stop it. The first half makes the second impossible, as the runaway above shows. The new test keeps Pre below firing and asks that five taps make Pre's bump at least 20% bigger, and that reverse taps undo it within one more than the rule's own count.
+
+<Details summary="The three simulators side by side">
+
+| Circuit | ngspice | CircuitJS | de:volt |
+|---|---|---|---|
+| Tiring synapse, releases through a 2.3 Hz train | (reference) | within 0.03% | stock on $C_x$ within 3.1 mV |
+| Tiring synapse driven by neuron A, steady stock | 0.0732–0.2196 V (formula) | | 0.073–0.219 V |
+| STDP, one pairing at +100 ms | +35.85 mV | +36.78 mV | |
+| STDP, five taps at 100 ms gaps, Fast on | +1.795 V | +1.832 V | |
+
+The models were checked first: Tsodyks and Markram's iterated rule against their full model, the limiting frequency, and Bi and Poo's window from one pairing times sixty.
+
+</Details>
+
+## What's next
+
+Part 3 puts these synapses between neurons: two that take turns, and three that keep five rhythms.
+
+## Sources
+
+- **Short-term depression:** Tsodyks & Markram 1997, [PNAS 94:719–723](https://doi.org/10.1073/pnas.94.2.719), and its [correction, PNAS 94:5495](https://pmc.ncbi.nlm.nih.gov/articles/PMC56129/). Markram, Wang & Tsodyks 1998, [PNAS 95:5323–5328](https://doi.org/10.1073/pnas.95.9.5323). Abbott, Varela, Sen & Nelson 1997, [Science 275:221–224](https://doi.org/10.1126/science.275.5297.221). Zucker & Regehr 2002, [Annu Rev Physiol 64:355–405](https://doi.org/10.1146/annurev.physiol.64.092501.114547).
+- **STDP:** Hebb 1949, *The Organization of Behavior* (Wiley). Gerstner, Kempter, van Hemmen & Wagner 1996, [Nature 383:76–78](https://doi.org/10.1038/383076a0). Markram, Lübke, Frotscher & Sakmann 1997, [Science 275:213–215](https://doi.org/10.1126/science.275.5297.213). Bi & Poo 1998, [J Neurosci 18:10464–10472](https://doi.org/10.1523/JNEUROSCI.18-24-10464.1998). Bi & Poo 2001, [Annu Rev Neurosci 24:139–166](https://doi.org/10.1146/annurev.neuro.24.1.139). Morrison, Diesmann & Gerstner 2008, [Biol Cybern 98:459–478](https://doi.org/10.1007/s00422-008-0233-1). Pfister & Gerstner 2006, [J Neurosci 26:9673–9682](https://doi.org/10.1523/JNEUROSCI.1425-06.2006). Inglebert, Aljadeff, Brunel & Debanne 2020, [PNAS 117:33639–33648](https://doi.org/10.1073/pnas.2013663117).
+- **Circuits:** d'Hollande, Schneegans, Wang & Rozenberg 2026, [Neuromorph Comput Eng 6:034015](https://doi.org/10.1088/2634-4386/ae943a). Texas Instruments, [TMUX1112](https://www.ti.com/product/TMUX1112) data sheet (SCDS408C). Analog Devices, ADG2712 data sheet (Rev. 0).
+- **Tools:** [Falstad CircuitJS](https://www.falstad.com/circuit/) (GPL-2.0), [ngspice](https://ngspice.sourceforge.io/), [de:volt](https://sim.devoltapp.com/).
