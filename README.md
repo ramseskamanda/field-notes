@@ -23,6 +23,12 @@ Only one dev server runs at a time (Astro allows one per project, and both use `
 - `/philosophy/` a short credo, centred.
 - `/<project>/` the project's page: title, live figure, about, posts.
 - `/<project>/<post>/` a post. `00-does-a-system-one-model-know-connect-four.md` in System Zero becomes `/system-zero/does-a-system-one-model-know-connect-four/`.
+- `/<project>/<post>.md` the same post as plain Markdown, for AI agents and other readers that can't run the page (`src/lib/post-markdown.ts`).
+  - **Why:** a fetched post page is mostly markup. KaTeX writes each equation three times, and each live circuit carries its whole circuit in two long URLs. So an agent got garbled maths and ran out of room before the end.
+  - **What it keeps:** the text, the equations as TeX, the figures as absolute links with their captions, and one line per live circuit.
+  - **How pages point to it:** each post page links to it twice, with `<link rel="alternate" type="text/markdown">` in its head and "Plain text: Markdown" beside its date.
+  - A component with no caption or text to give stops the build.
+- `/llms.txt` ([llmstxt.org](https://llmstxt.org)): what the site is, and every post's Markdown version. It sits under the base path, since GitHub Pages serves the site under `/field-notes/`.
 
 The projects, their order, titles, taglines, about text and marks are in `src/projects.ts`.
 

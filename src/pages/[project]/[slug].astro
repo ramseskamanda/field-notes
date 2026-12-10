@@ -25,6 +25,7 @@ const { Content, headings } = await render(post);
 const date = post.data.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const two = (n: number) => String(n).padStart(2, '0');
 const href = (p: Post) => url(`${project.id}/${slugOf(p)}/`);
+const markdown = url(`${project.id}/${slugOf(post)}.md`);
 
 const megabytes = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 const release = readManifest(path.join(CONTENT_ROOT, project.id))[`posts/${path.basename(post.filePath ?? '')}`];
@@ -40,7 +41,7 @@ for (const h of headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slu
 }
 ---
 
-<Base title={post.data.title} description={post.data.description} type="article" project={project}>
+<Base title={post.data.title} description={post.data.description} type="article" project={project} markdown={markdown}>
 	<article class="page post">
 		<header class="post-header">
 			<p class="kicker">
@@ -60,6 +61,12 @@ for (const h of headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slu
 				<div>
 					<dt class="label">Reading time</dt>
 					<dd>{readingMinutes(post.body)} min</dd>
+				</div>
+				<div>
+					<dt class="label">Plain text</dt>
+					<dd>
+						<a href={markdown} type="text/markdown">Markdown</a>
+					</dd>
 				</div>
 				{
 					downloads.length > 0 && (

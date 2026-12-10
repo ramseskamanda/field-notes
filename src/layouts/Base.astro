@@ -17,9 +17,11 @@ interface Props {
 	type?: 'website' | 'article';
 	project?: Project;
 	section?: 'home' | 'projects' | 'philosophy';
+	/** A plain-Markdown version of this page, for agents and text readers. */
+	markdown?: string;
 }
 
-const { title, description, type = 'website', project, section = project ? 'projects' : undefined } = Astro.props;
+const { title, description, type = 'website', project, section = project ? 'projects' : undefined, markdown } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const pageTitle = !title ? AUTHOR : `${title} · ${project && title !== project.title ? project.title : AUTHOR}`;
 const favicon = url(project?.mark === 'pieces' ? 'favicon-system-zero.svg' : 'favicon.svg');
@@ -41,6 +43,7 @@ const year = new Date().getUTCFullYear();
 		<link rel="preload" href={interUrl} as="font" type="font/woff2" crossorigin />
 		<link rel="icon" type="image/svg+xml" href={favicon} />
 		<link rel="sitemap" href={url('sitemap-index.xml')} />
+		{markdown && <link rel="alternate" type="text/markdown" href={markdown} title="Plain Markdown" />}
 		<meta property="og:type" content={type} />
 		<meta property="og:site_name" content={AUTHOR} />
 		<meta property="og:title" content={pageTitle} />
