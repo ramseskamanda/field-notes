@@ -241,7 +241,57 @@ Writing Verilog by hand is how chips have been built for decades. CIRCT, short f
 
 I wrote Pavlov's neuron again, in Python, through CIRCT's own Python bindings: the same registers, adders and comparisons, described with CIRCT's hardware dialects instead of Verilog. CIRCT's compiler, `firtool`, turned that into Verilog, and the new Verilog went through the same simulations and the same layout tools.
 
-It is the same circuit. It equals the golden model, and the hand-written neuron, at every one of 1.93 million ticks, and on the chip it differs from the hand design by a couple of lookup tables, under 7% in logic cells and under 2% in speed. The compiler even tidied the arithmetic, turning "λ if food, else 0" into a bit pattern. One caveat on comfort: the Python front end that would have made this easiest, PyCDE, has never been released for Macs, so this used the lower-level bindings of the last release that had them.
+Here is one small piece of the neuron written all three ways: the learning rule, which moves the weight a little toward the food line on every tick the bell rings. Each version does the same four things: it takes the gap between the weight and its target, multiplies it by a small constant, rounds, and adds the result to the weight. Each is cut from the real file, with the comments shortened. By hand, in Verilog, it is a few wires and one register:
+
+```verilog
+// the weight: a step toward the food line every step the bell rings
+wire signed [26:0] err = (food_q ? LAM_W : 27'sd0) - $signed({1'b0, w});
+wire signed [36:0] prod = err * KL;
+// rounded to nearest: add half, then shift
+wire signed [36:0] step_w = (prod + 37'sd8388608) >>> FW;
+wire signed [26:0] w_next = $signed({1'b0, w}) + $signed(step_w[26:0]);
+
+always @(posedge clk) begin
+    if (rst) w <= 26'd0;
+    else if (en && bell_q) w <= w_next[25:0];
+end
+```
+
+In Python, running the code doesn't compute a weight: it builds a description of the circuit, one part per call. Each adder, multiplier and switch is an operation from one of CIRCT's dialects, `comb` for arithmetic and logic and `seq` for registers. The register comes first and its input is wired up last, because the weight's next value depends on the weight itself. The short names are my own helpers around CIRCT's calls: `sub(a, b)` is `comb.SubOp.create(a, b)`, `mux` is `comb.MuxOp`, `bits` picks out a range of bits and `ext` widens a number.
+
+```python
+# the weight's register: 26 bits, cleared by the reset
+w_r = seq.CompRegOp.create(i(26), clk=clk, reset=rst,
+                           reset_value=const(26, 0), name='w_q')
+w = w_r.data.value
+
+# the weight: a step toward the food line every step the bell rings
+err = sub(mux(food_q, const(27, LAM_W), const(27, 0)), ext(w, 27, False))
+prod = mul(ext(err, 37, True), const(37, K_L))
+step_w = shrs(add(prod, const(37, 1 << (FW - 1))), FW)
+w_next = bits(add(ext(w, 27, False), bits(step_w, 0, 27)), 0, 26)
+connect(w_r.input, mux(land(en, bell_q), w_next, w))
+```
+
+And here is the Verilog that `firtool` wrote from it, without the comments that point each line back to the intermediate code. The names are machine-made, and the constants are in hexadecimal: `15D` is 349, the learning rate's numerator, and `800000` is the half added for rounding. The shift became a choice of bits, `[36:24]`. The compiler also tidied the arithmetic. "λ if food, else 0" became `{1'h0, food_q, 25'h0}`: λ is 2.0, a single 1 among the bits, so the food signal is wired straight into that bit's place.
+
+```system-verilog
+wire [26:0] _GEN_6 = {1'h0, food_q, 25'h0} - {1'h0, w_q};
+wire [36:0] _GEN_7 = {{10{_GEN_6[26]}}, _GEN_6} * 37'h15D + 37'h800000;
+
+always_ff @(posedge clk) begin
+  if (rst) begin
+    // ... the membrane's registers
+    w_q <= 26'h0;
+  end
+  else begin
+    // ... the membrane's registers
+    w_q <= en & bell_q ? w_q + {{13{_GEN_7[36]}}, _GEN_7[36:24]} : w_q;
+  end
+end
+```
+
+It is the same circuit. It equals the golden model, and the hand-written neuron, at every one of 1.93 million ticks, and on the chip it differs from the hand design by a couple of lookup tables, under 7% in logic cells and under 2% in speed. One caveat on comfort: the Python front end that would have made this easiest, PyCDE, has never been released for Macs, so this used the lower-level bindings of the last release that had them.
 
 ![Hand against CIRCT](../journal/2026-12-11-fpga-circt/fpga_hand_vs_circt.png "The same neuron, written by hand (blue) and with CIRCT (orange): lookup tables, logic cells with pins, and the median of five layouts' maximum clock, with and without the chip's multiplier blocks.")
 
