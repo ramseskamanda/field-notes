@@ -1,0 +1,294 @@
+---
+title: "Shrink, digital: a neuron on an FPGA"
+description: "Part 1's neuron, and Pavlov's neuron that learns, rebuilt from whole numbers and clock ticks on a small FPGA: by hand first, then with a hardware compiler. What it costs in bits, where the tools mislead, and what the compiler gets right."
+date: 2026-12-11
+part: 5
+draft: false
+---
+
+import Circuit from '../site/src/components/Circuit.astro';
+import Aside from '../site/src/components/Aside.astro';
+import Details from '../site/src/components/Details.astro';
+import DigitalNeuron from '../site/src/components/DigitalNeuron.astro';
+import FixedPointNeuron from '../site/src/components/FixedPointNeuron.astro';
+import FixedPointPavlov from '../site/src/components/FixedPointPavlov.astro';
+
+# Shrink, digital: a neuron on an FPGA
+
+*Breadboard Brain, part 5. December 2026.*
+
+**Short version:** parts 1 to 4 built neurons from capacitors, resistors and comparators, where every voltage changes smoothly all the time. This part starts to shrink them, onto an FPGA: a chip of thousands of tiny lookup tables and memory cells that you wire up by writing code. To get part 1's neuron onto one, three things change. The smooth equation becomes a rule applied once per clock tick. The voltages become whole numbers of a fixed size. And the capacitor's leak becomes a bit shift, which on the chip costs nothing at all. I built the neuron that way by hand, then part 1's Pavlov's neuron, which learns, and checked every tick against a Python model of the design. Both match part 1's results closely: within 0.16% in firing rate, and within a few millivolts in what Pavlov's neuron learns. Learning turned out to cost more bits than firing. Then I described the same neuron with CIRCT, a hardware compiler from the LLVM project, and it produced almost exactly the circuit I had written by hand. Its higher-level route, which writes the circuit from a plain function, built a circuit that never runs.
+
+**How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The equations, the part values and the measured numbers sit in blocks marked *Technical*, closed by default: open them if you want the details, skip them if you don't.
+
+The method is the series' own. Before anything was built, a spec fixed what "it works" means: the digital neuron must equal a model of itself at every tick, and match part 1's own numbers within stated tolerances. An AI coding agent (Claude Code) did most of the engineering and checking; I made the calls. What changed along the way is [at the end](#how-i-checked-all-this).
+
+<Aside kind="note" title="Simulated, on a real chip's layout">
+No board was bought for this part. Every circuit here ran in simulation, and was then laid out for a real chip, a Lattice iCE40 UltraPlus, by the same open tools you would use to program a board. A board would add a blinking LED; it would not change the design.
+</Aside>
+
+## From smooth to steps
+
+Part 1's neuron is a capacitor that charges through a resistor and leaks through another. Its voltage changes continuously: at every instant it moves a little toward where the input is pushing it. Here it is again, as part 1 built it, for comparison.
+
+<Circuit
+	file="circuits/01-one-neuron/lif.txt"
+	title="Part 1's leaky integrate-and-fire neuron: RC membrane, comparator threshold, 555 spike and reset"
+	caption="Part 1's analog neuron, live. Slide the input current: below 25 µA nothing happens, above it the LED blinks faster the harder you push. The digital neuron below does the same with numbers."
+	height={480}
+/>
+
+A chip with a clock can't do "every instant". It can do "every tick": look at the voltage now, work out how far it would move in a short time, add that, and repeat.
+
+<Aside kind="plain">
+Stepping a smooth change forward in small jumps is the oldest trick in simulation, Euler's method. If the jumps are small compared with how fast things change, the steps trace the smooth curve closely. The neuron here takes a step every 97.7 microseconds, about a thousandth of its membrane's time constant, so 10,240 steps make one second.
+</Aside>
+
+The step has a convenient size: one 1,024th of the time constant. Moving "a 1,024th of the way toward the input" is dividing by 1,024, and dividing a binary number by 1,024 is shifting it ten places to the right. The leak, which a resistor did on the breadboard, becomes a shift, and a shift on a chip is just wires.
+
+![One spike train](../journal/2026-12-11-fpga-lif/fpga_lif_spike_train.png "The digital neuron's membrane register (thin blue), in Verilator, one step every 97.7 µs, over part 1's smooth neuron (thick grey), at about twice the least input that fires. At this scale the staircase can't be told from the curve.")
+
+<Details summary="The neuron as a rule per tick">
+
+Part 1's leaky integrate-and-fire neuron, with its circuit's values:
+
+$$\tau \frac{dV}{dt} = -V + R I, \qquad \tau = RC = 100\ \text{ms}, \quad R = 100\ \text{k}\Omega,$$
+
+with a spike when $V$ reaches $\theta = 2.5$ V, after which $V$ is held at 0 for about 10 ms.
+
+Euler's method with a step $\Delta t = \tau / 2^{10} = 97.65625\ \mu\text{s}$:
+
+$$V_{n+1} = V_n + \frac{R I - V_n}{1024}.$$
+
+The division is an arithmetic shift right by 10 bits. The refractory time is a counter of 102 steps (9.961 ms). The Euler step shortens the effective time constant by 0.05%, to 99.951 ms.
+
+</Details>
+
+## Whole numbers
+
+A chip doesn't store a voltage. It stores a register: a row of bits, a whole number. So the voltage has to be counted in some unit. The design counts it in *thresholds*: 1.0 is the voltage at which the neuron fires, 2.5 V. Then "has it reached the threshold?" is a question about a single bit.
+
+A whole number can't hold 0.3 thresholds. So the register keeps a number of *fraction bits*: with 20 of them, it counts in steps of one 1,048,576th of a threshold, about 2.4 microvolts. The question this part kept asking is how many such bits a neuron needs.
+
+<FixedPointNeuron id="bits" caption="Part 1's neuron as whole numbers, live: the register, step by step (blue), over part 1's smooth neuron (grey), for 0.4 s. At 20 fraction bits the two lie on top of each other. The drive starts low, at 1.1 times the least that fires: drag the fraction bits down, and at 16 the neuron fires a little slower, at 14 much slower, and at 12 never. Then switch the rounding to nearest, or raise the drive. The readout compares the firing rate with part 1's formula. This is the design's own arithmetic, running in your browser, and it matches the model the chip was checked against, step for step." />
+
+The neuron stops firing because each step adds a little less than the last, as the voltage nears the input's level. Near the threshold, at a low drive, a step should add about a 10,000th of a threshold. With 12 fraction bits the register can't count anything that small: its smallest step is a 4,096th. So the step rounds to nothing, and the climb stalls just below the threshold. With 14 or 16 bits it doesn't stall, but every step loses part of a bit to rounding down, and the climb slows.
+
+How it rounds matters as much as how many bits it has. The cheapest way to divide is to drop the bits that fall off the end, which always rounds down. Rounding to the nearest value costs one extra addition. With 20 bits, rounding down is already as good as it gets; with 16, rounding to nearest recovers what rounding down loses.
+
+![How many bits a neuron needs](../journal/2026-12-11-fpga-lif/fpga_lif_bits.png "Left: the worst error in the firing rate against part 1's formula, over ten drives, as the fraction bits change, at the design's step. Rounding down needs 20 bits to be as good as it gets (0.16%); rounding to nearest gets there at 16. At 12 bits, one drive never fires either way. Right: the step size, at 20 bits. Smaller steps are not always better: rounding down loses up to one bit per step, and more steps lose more.")
+
+<Details summary="The format, and the numbers">
+
+The membrane $u = V/\theta$ and the drive $d = RI/\theta$ are 24-bit signed numbers: 1 sign bit, 3 integer bits, 20 fraction bits. The range is −8 to just under 8 thresholds. The difference $d - u$ is formed one bit wider, so it can't wrap. Each update moves $u$ a 1,024th of the way toward $d$, so $u$ stays between its last value and $d$: it can't overflow while the input is within range, and the input port saturates it to the range.
+
+The worst rate error against part 1's formula, over ten drives from 1.1 to 5 times rheobase, at the step $\tau/1024$:
+
+| Fraction bits | Rounding down | Rounding to nearest |
+|---|---|---|
+| 12 | a drive never fires | a drive never fires |
+| 14 | 14.2% | 0.22% |
+| 16 | 2.86% | 0.16% |
+| 18 | 0.60% | 0.16% |
+| 20 | 0.16% | 0.16% |
+
+Floating-point Euler at the same step has an error of 0.12%: the rest comes from the spike landing on a step.
+
+Why rounding down hurts more with smaller steps: it loses up to one last bit per step, half a bit on average, which is $2^{k-1}$ last bits of drive for a step of $\tau/2^k$. At 16 bits and $\tau/1024$ that is $2^{-7}$ of a threshold, 8% of the margin above rheobase at 1.1 times, which lengthens each interval by about 3%.
+
+The same pattern shows up in a study of fixed-point neuron solvers from the SpiNNaker team: in 16 bits, rounding down put a neuron's spikes far off their times, rounding at random kept them close, and rounding to nearest gave no spikes at all, because its steps underflowed ([Hopkins et al. 2020](https://doi.org/10.1098/rsta.2019.0052)).
+
+</Details>
+
+## Checking every tick
+
+The neuron itself is about forty lines of Verilog, a language for describing circuits. The question is whether those lines do what the equation says, to the last bit, in every case. Comparing with part 1's smooth curve can't answer that: the digital neuron is *meant* to differ from it slightly, by rounding.
+
+So there are two references. The first is a model of the digital neuron itself, in Python, written before the Verilog from the same rules: the same bits, the same shifts, the same rounding. Engineers call it a *golden model*. The Verilog must equal it at every tick, exactly. The second is part 1: the golden model must stay within 1% of part 1's firing rates.
+
+I ran the Verilog in [Verilator](https://verilator.org/), a simulator that turns a circuit into a fast program, for 1.48 million ticks: ten steady drives, a million ticks of random input, and some special cases. It equalled the golden model at every one. Its firing rate is within 0.16% of part 1's formula, and within 0.15% of part 1's circuit.
+
+![The same firing-rate curve](../journal/2026-12-11-fpga-lif/fpga_lif_fI.png "The firing rate against the input current: the Verilog in Verilator (blue dots), part 1's circuit in ngspice (orange rings), and part 1's formula (grey). The worst gap to the formula is 0.16%.")
+
+A check is only as good as the bugs it catches. So before trusting it, I broke the Verilog on purpose, in five small ways, and made sure the check noticed each one. It did, but one result was a warning. Writing "greater than" where the rule says "greater than or equal to" makes the neuron fire one tick late, only when the voltage lands *exactly* on the threshold. A million random ticks never landed exactly on it. Only a set of inputs chosen to hit the threshold to the last bit caught it. Without those, the check would have passed a wrong neuron.
+
+<Details summary="The checks in numbers">
+
+| Check | Result |
+|---|---|
+| Verilog against the golden model: ten drives (409,610 ticks) and random input (1,000,000) | 0 differing ticks |
+| An independent checker that redoes every sum in 64 bits | no sum ever wrapped |
+| Firing rate against part 1's formula (its circuit's constants) | worst 0.164%, limit 1% |
+| The least input that fires, against part 1's | 0.098% above, limit 1%: rounding down stops the membrane up to 1,023 last bits short of its input |
+
+The five broken copies: a logical shift for the arithmetic one; the rest one tick short; "greater than" for "greater than or equal to"; the input's limit removed; the difference one bit too narrow. All five were caught; the third only by the special inputs.
+
+</Details>
+
+## On the chip
+
+Neurons have been built on FPGAs for about twenty-five years, from single cells to networks of thousands ([Szczerek & Podobas](https://arxiv.org/abs/2502.20415) survey them). This one is small on purpose: one neuron, every bit of it checked. Simulation proves its logic. The next question is what it takes on a real chip. Two more open tools do that: [Yosys](https://yosyshq.net/yosys/) turns the Verilog into the chip's building blocks, and [nextpnr](https://github.com/YosysHQ/nextpnr) decides where each block sits and how the wires run. The chip is a Lattice iCE40 UltraPlus, a small, cheap FPGA with 5,280 logic cells, the kind found on hobby boards from about $30.
+
+The neuron uses 127 of the chip's four-input lookup tables and 32 of its one-bit memory cells, and none of its multipliers or memory blocks. With the pins that feed it, it fills 5% of the chip. It could run at about 18 MHz. In real time it needs 10,240 steps a second, so one neuron uses less than a thousandth of the speed the chip could give it: in principle, room for hundreds of neurons taking turns on the same circuit.
+
+<DigitalNeuron id="logic" caption="The neuron after Yosys has turned its Verilog into logic, simulated by DigitalJS in your browser: each box is an adder, a comparator, a multiplexer or a register, showing its value as a number. Pick a drive and step the clock, or run it (scroll sideways, or zoom, to follow the blocks). The membrane register climbs, and when it reaches the threshold, 1,048,576, it resets and the rest counter counts down 102 steps. Look for the box labelled '÷ 1024: just wires': the leak's division takes no logic at all. It's your own copy, so drag the blocks around or click the inputs as you like; it matches the model step for step." />
+
+One surprise was where the time goes. My estimate before synthesis was about right for the lookup tables (95 against 127) but wrong for the speed. The slowest path doesn't start in the neuron's arithmetic; it starts in the two comparisons that keep the input within range, which Yosys builds as chains of carry logic. Three such chains in a row set the clock. A cheaper test would make it faster, but at 18 MHz it is already far more than the neuron needs.
+
+![The neuron on the chip](../journal/2026-12-11-fpga-lif/pnr/placed_seed1.png "nextpnr's own picture of where the neuron sits on the iCE40 UltraPlus: the used cells, in red, take a corner of the chip.")
+
+<Details summary="The chip in numbers">
+
+Synthesis with Yosys 0.71 (`synth_ice40`), placement and routing with nextpnr-ice40 0.11.1 for the UP5K in its 48-pin package, a 12 MHz target, placement seeds 1 to 5.
+
+| | The neuron |
+|---|---|
+| Lookup tables / memory cells / carry cells | 127 / 32 / 91 |
+| With its pins: logic cells used | 264 of 5,280 (5.0%) |
+| Maximum clock, seeds 1–5 | 18.3–19.2 MHz |
+| The longest path | 52–55 ns: half logic, half wiring, through three carry chains |
+
+38 of the 91 carry cells belong to the input's two comparisons. Yosys's synthesised netlist, simulated with the chip's cell models in [Icarus Verilog](https://steveicarus.github.io/iverilog/), equals the Verilog at every tick of a 30,723-tick test.
+
+</Details>
+
+## Pavlov's neuron, on the chip
+
+Part 1's climax was Pavlov's neuron: a neuron with a bell synapse whose strength, the *weight*, learns from experience. Each time the bell rings, the weight moves part of the way toward the food line: up if food comes, down if not. That is the Rescorla–Wagner rule from psychology, which is also Widrow and Hoff's 1960 learning rule for machines. On the breadboard the weight was the voltage on a capacitor.
+
+On the chip, the weight is another register, and the rule is another update each tick: while the bell rings, move a small fraction of the way toward the food line. The food and the bell reach the membrane through two synapses, each a diode and a resistor on the breadboard, here a subtraction, a comparison with zero and a multiplication by a constant.
+
+<Aside kind="plain">
+Pavlov's neuron learns because it predicts. The weight is how much it expects food when the bell rings. Each ring with food nudges the expectation up; each ring without food nudges it down. When the expectation is high enough, the bell alone makes the neuron fire.
+</Aside>
+
+It learns exactly as part 1's circuit does. Through part 1's whole training run, five bells, five food, ten bells with food and fifteen bells alone, the chip's weight after every trial is within 5.4 millivolts of the breadboard circuit's, and the same trials make it fire.
+
+<FixedPointPavlov id="pavlov" caption="Pavlov's neuron as whole numbers, live and in real time. Hold Bell, or Food, or both; the weight (blue) learns while the bell rings with food, and unlearns while it rings alone. Above the dotted line the bell alone fires the neuron. Or press Part 1's protocol and watch the training run. Then take bits away from the weight, or round it down, and train it again." />
+
+![Pavlov's neuron through part 1's training run](../journal/2026-12-11-fpga-pavlov/fpga_pavlov_protocol.png "The weight register through part 1's training run, in Verilator, with part 1's circuit after each trial (grey rings). Nothing is learned from the bell or the food alone; each pairing moves the weight a fifth of the way toward 5 V; bells alone bring it back down. Above 3.55 V the bell alone fires the neuron.")
+
+<Details summary="Pavlov's neuron as equations">
+
+In thresholds, with the circuit's parts as constants:
+
+$$\tau \frac{du}{dt} = -u + g_f\,\text{food}\,[\lambda - v_D - u]^+ + g_s\,\text{bell}\,[w - v_D - u]^+, \qquad [x]^+ = \max(0, x),$$
+
+$$\tau_L \frac{dw}{dt} = \text{bell}\,(\text{food}\cdot\lambda - w), \qquad \tau_L = R_\text{learn} C_w = 4.7\ \text{s},$$
+
+with $g_f = 100/33$, $g_s = 100/22.2$, $\lambda = 2$ (the 5 V food line) and $v_D$ a diode's drop, 0.4169 V. Per step the weight moves $\text{round}((\text{target} - w) \cdot 349 / 2^{24})$, so $\tau_L$ is 4.6946 s and each one-second bell closes $\alpha = 0.19186$ of the gap (part 1: 0.19165).
+
+| Check | Result |
+|---|---|
+| Verilog against the golden model: part 1's protocol and a million random ticks | 0 differing ticks |
+| Before training: the bell alone fires / food alone fires | 0 of 5 / 5 of 5 |
+| Pairings until the bell alone fires | 6 |
+| Learning rate fitted to the trials, against part 1's | 0.19186 against 0.19165 |
+| Each trial's weight against part 1's circuit | within 5.4 mV |
+| The weight at which the bell alone fires | 3.546 V (part 1's circuit: 3.55 V) |
+
+</Details>
+
+<Aside kind="caveat">
+Two things differ from the breadboard. The diodes are a fixed voltage drop rather than a real diode's curve. And the weight doesn't leak: part 1's capacitor lost 3.4% of its charge in ten minutes, and the register loses nothing, ever, until the power goes off, when it forgets everything at once.
+</Aside>
+
+### Learning costs bits
+
+Learning needs more bits than firing. While the bell rings, the weight moves about a 48,000th of the remaining gap each tick, fifty times less than the membrane moves. With rounding to the nearest value, a step smaller than half a last bit vanishes. So the weight can never quite reach its target: it stops a little short, in what engineers call a *dead band*. With 24 fraction bits, the design's, the band is 3.6 millivolts, too small to matter. With fewer bits it grows fast. With 16, the weight stalls almost a volt short; with 14 it learns only a quarter of the way and then freezes; with 12 it never moves at all.
+
+Rounding down is worse in a different way: it is lopsided. Learning stops short, but unlearning never stops, because every step down rounds to at least one bit. Given enough bells alone, the weight slides to exactly zero, further than the rule says it should. Engineers who build adaptive filters know the stopping short as *stalling*, and it turns up in machine learning too ([Gupta et al. 2015](https://arxiv.org/abs/1502.02551)). A common cure is to round at random, up or down in proportion to the part that falls off, so that on average nothing is lost. Intel's Loihi chips round their learning weights that way ([Stewart et al. 2020](https://arxiv.org/abs/1910.04972)). The design here simply uses enough bits.
+
+![Learning and the dead band](../journal/2026-12-11-fpga-pavlov/fpga_pavlov_learning.png "Left: each trial's weight on the chip (dots), on part 1's circuit (rings) and on the Rescorla–Wagner curve with part 1's learning rate (grey). Right: 60 bells alone from 4.4 V. The rule would shrink the weight forever; the register stops at 3.58 mV, inside its dead band, where each tick's change rounds to nothing.")
+
+<Details summary="The weight's bits, in numbers">
+
+The dead band, for rounding to nearest, is half of $2^{24}/349$ last bits of the weight. Through part 1's protocol, by the weight's fraction bits (the golden model; the page's copy matches it step for step):
+
+| Weight bits | Rounding to nearest | Rounding down |
+|---|---|---|
+| 24 (the design) | 479 spikes; ends at 0.180 V | 479 spikes; ends at 0.177 V |
+| 18 | 479 spikes; ends at 0.229 V | 461 spikes; ends at 0 V |
+| 16 | 464 spikes; ends at 0.917 V | 411 spikes; ends at 0 V |
+| 14 | 360 spikes (food only); stuck at 1.33 V | 360 spikes; ends at 0 V |
+| 12 | 360 spikes (food only); never moves | 360 spikes; never moves |
+
+</Details>
+
+### A clock that couldn't be trusted
+
+Pavlov's neuron at first missed one of its targets: it had to run at the boards' 12 MHz, and without the chip's multiplier blocks it reached only 11.4. The two synapses' multiplications, built from lookup tables, made one long path every tick.
+
+With the chip's multiplier blocks, the layout tool reported 27 MHz, which looked like a pass. It wasn't a measurement. nextpnr treats each multiplier block as if it held its result in a register, even when it doesn't, so it never times a path that runs *through* one. Adding up the parts it did time, the real path was at least 75 nanoseconds plus the multipliers' own delays: under 13.3 MHz.
+
+The fix was to split the tick in two. The synapses' result is stored in a register on one clock, and the neuron updates on the next. On a board a step comes only every 1,172 clocks, so nothing changes for the neuron: the step-by-step results are identical. Without multiplier blocks it now runs at 16.5 MHz, fully timed. With them nextpnr says 27 MHz, which can't be fully checked with the open tools. The multiplier blocks save a lot: 288 lookup tables against 1,115, 6% of the chip against 22%.
+
+<Details summary="Timing, before and after">
+
+| | One clock a step, multipliers | One clock a step, lookup tables | Two clocks a step, multipliers | Two clocks a step, lookup tables |
+|---|---|---|---|---|
+| Lookup tables / memory cells (the neuron) | 288 / 59 | 1136 / 59 | 288 / 86 | 1115 / 86 |
+| Logic cells with pins (of 5,280) | 338 | 1181 | 340 | 1182 |
+| Max clock, seeds 1–5 | 26.5–29.0 MHz (not covering the multipliers) | 11.2–11.4 MHz | 26.2–28.7 MHz (not covering the multipliers) | 16.2–16.9 MHz |
+
+With two clocks a step, the paths through the multipliers still go untimed: the worst into one and the worst out of one add up to 50.6 ns before the blocks' own delay. Lattice's own figure for that delay is the open question.
+
+</Details>
+
+## With a compiler: CIRCT
+
+Writing Verilog by hand is how chips have been built for decades. CIRCT, short for Circuit IR Compilers and Tools, is the LLVM project's attempt to build hardware the way modern compilers build software ([CIRCT](https://circt.llvm.org/)). A design is written in a higher-level form, then lowered, step by step, through a series of intermediate languages, down to Verilog. It is built on [MLIR](https://doi.org/10.1109/CGO51591.2021.9370308), the same framework behind many machine-learning compilers.
+
+I wrote Pavlov's neuron again, in Python, through CIRCT's own Python bindings: the same registers, adders and comparisons, described with CIRCT's hardware dialects instead of Verilog. CIRCT's compiler, `firtool`, turned that into Verilog, and the new Verilog went through the same simulations and the same layout tools.
+
+It is the same circuit. It equals the golden model, and the hand-written neuron, at every one of 1.93 million ticks, and on the chip it differs from the hand design by a couple of lookup tables, under 7% in logic cells and under 2% in speed. The compiler even tidied the arithmetic, turning "λ if food, else 0" into a bit pattern. One caveat on comfort: the Python front end that would have made this easiest, PyCDE, has never been released for Macs, so this used the lower-level bindings of the last release that had them.
+
+![Hand against CIRCT](../journal/2026-12-11-fpga-circt/fpga_hand_vs_circt.png "The same neuron, written by hand (blue) and with CIRCT (orange): lookup tables, logic cells with pins, and the median of five layouts' maximum clock, with and without the chip's multiplier blocks.")
+
+CIRCT also has a route that starts from a plain function and works out the circuit itself, the idea behind *high-level synthesis*: you write what to compute, and the compiler decides which clock tick does what. I gave it the neuron's update as a function, state in, next state out, and its `hlstool` built a circuit in a fraction of a second. That circuit never runs. Every register inside it, but one, has a clock wire that is connected to nothing, so it waits forever for its first step to finish. CIRCT's documentation says plainly that these routes aren't ready for production, and this is what that means.
+
+<Aside kind="note" title="The compilers around CIRCT">
+High-level synthesis is how much of today's machine learning reaches FPGAs. [hls4ml](https://doi.org/10.1088/1748-0221/13/07/P07027) turns trained networks into circuits for particle-physics triggers, and since November 2026 [spiking networks too](https://doi.org/10.1088/2634-4386/aeb8ba). [FINN](https://doi.org/10.1145/3020078.3021744) streams quantised networks through a chip. [Allo](https://doi.org/10.1145/3656401) and [ScaleHLS](https://doi.org/10.1109/HPCA53966.2022.00060) build on MLIR, and [Calyx](https://doi.org/10.1145/3445814.3446712), the language CIRCT's route above goes through, came from the same push. [Dynamatic](https://doi.org/10.1145/3174243.3174264) schedules circuits as they run. I found no earlier spiking neuron written directly in CIRCT's own dialects. The nearest: [chisel-snn](https://doi.org/10.1109/DSD64264.2024.00032) writes spiking accelerators in Chisel, which CIRCT's `firtool` turns into Verilog; [SODA](https://doi.org/10.1109/ICCAD51958.2021.9643474) has an MLIR dialect for spiking networks with a high-level synthesis back end; and [SNN-MLIR](https://arxiv.org/abs/2606.09213) is an MLIR language for spiking networks that targets ordinary processors.
+</Aside>
+
+<Details summary="CIRCT in numbers">
+
+CIRCT firtool-1.163.0, and its Python bindings `circt==1.163.0` (Python 3.13). The description: 100 lines of Python; generated, 114 lines of MLIR in the hw, comb and seq dialects and 60 lines of Verilog. The hand design: 104 lines of Verilog.
+
+| | Hand | CIRCT |
+|---|---|---|
+| Lookup tables, with / without multiplier blocks | 288 / 1115 | 290 / 1116 |
+| Logic cells with pins, with / without | 340 / 1182 | 363 / 1160 |
+| Median max clock, with / without | 27.3 / 16.5 MHz | 27.0 / 16.3 MHz |
+
+The high-level try: `hlstool --calyx-hw` on the update written as a function. 10 of the 11 register blocks in its output are clocked by a wire tied to high impedance; Yosys also rejects a latch in its state machine. A formal proof that the hand and CIRCT designs are equal, with Yosys's equivalence checker, didn't finish in seven minutes, most likely on the 38-bit multiplications; the evidence for equality is the 1.93 million identical ticks.
+
+</Details>
+
+## How I checked all this
+
+The spec, frozen before anything was built, has 21 checks. The hand-built neurons and the CIRCT version passed every one that applies, with one revision. The rest:
+
+- **The clock target for Pavlov's neuron** failed on the first design. I changed the design (two clocks per step) rather than the target, with the change written into the spec before it was run again.
+- **The high-level route** failed, as reported above. The spec said to report a failure, not work around it, so the comparison it was meant for (does it cost more?) has nothing to measure.
+- **The check on a real board** waits for a board.
+- **The formal proof** is marked optional in the spec, and didn't finish.
+
+Some smaller things I'd flag:
+
+- **The number formats came from a quick check** I ran while planning, before the spec was frozen, so the spec's choices were informed by it, and it says so.
+- **The firing level's prediction was wrong** (3.47 V predicted, 3.546 V measured), because the prediction ignored the weight falling during the bell. The criterion, within 5% of part 1's circuit, passed anyway.
+- **The multiplier delay** that would settle the timing question is the one number not checked; Lattice's datasheet should have it.
+- **The live components on this page** are copies of the golden model and of the Verilog's logic, each checked step for step: the copy in this page's code matches the golden model on 68 of 68 traces, and DigitalJS matches it for 2,000 ticks at each of three drives.
+
+## What's next
+
+The next shrink leaves digital behind: the same neuron as a handful of transistors.
+
+## Sources
+
+- **The neuron and the learning rule:** part 1, and its sources. Rescorla & Wagner 1972, in Black & Prokasy (eds.), *Classical Conditioning II*, pp. 64–99. Widrow & Hoff 1960, ["Adaptive switching circuits", *IRE WESCON Convention Record* 4:96–104](https://isl.stanford.edu/~widrow/papers/c1960adaptiveswitching.pdf).
+- **Rounding and learning in few bits:** Gupta, Agrawal, Gopalakrishnan & Narayanan 2015, ["Deep learning with limited numerical precision", ICML](https://arxiv.org/abs/1502.02551). Stewart, Orchard, Shrestha & Neftci 2020, "On-chip few-shot learning with surrogate gradient descent on a neuromorphic processor", AICAS, [arXiv:1910.04972](https://arxiv.org/abs/1910.04972). Hopkins, Mikaitis, Lester & Furber 2020, [Phil Trans R Soc A 378:20190052](https://doi.org/10.1098/rsta.2019.0052).
+- **Neurons on FPGAs:** Szczerek & Podobas, "A quarter of a century of neuromorphic architectures on FPGAs", [arXiv:2502.20415](https://arxiv.org/abs/2502.20415).
+- **Compilers:** Lattner et al. 2021, "MLIR", [CGO 2021](https://doi.org/10.1109/CGO51591.2021.9370308). [CIRCT](https://circt.llvm.org/) and its [talks](https://circt.llvm.org/talks/). Nigam, Thomas, Li & Sampson 2021, "Calyx", [ASPLOS 2021](https://doi.org/10.1145/3445814.3446712). Duarte et al. 2018, "hls4ml", [JINST 13:P07027](https://doi.org/10.1088/1748-0221/13/07/P07027); Dillon 2026, [Neuromorph Comput Eng 6:044017](https://doi.org/10.1088/2634-4386/aeb8ba). Umuroglu et al. 2017, "FINN", [FPGA '17](https://doi.org/10.1145/3020078.3021744). Chen et al. 2024, "Allo", [PLDI 2024](https://doi.org/10.1145/3656401). Ye et al. 2022, "ScaleHLS", [HPCA 2022](https://doi.org/10.1109/HPCA53966.2022.00060). Josipović, Ghosal & Ienne 2018, [FPGA '18](https://doi.org/10.1145/3174243.3174264). García Gener & Rollón de Pinedo 2026, "SNN-MLIR", [arXiv:2606.09213](https://arxiv.org/abs/2606.09213). Curzel et al. 2021, "SODA", [ICCAD 2021](https://doi.org/10.1109/ICCAD51958.2021.9643474). Plagwitz et al. 2024, "chisel-snn", [DSD 2024](https://doi.org/10.1109/DSD64264.2024.00032).
+- **Tools:** [Yosys](https://yosyshq.net/yosys/), [nextpnr](https://github.com/YosysHQ/nextpnr), [Project IceStorm](https://github.com/YosysHQ/icestorm), [Verilator](https://verilator.org/), [Icarus Verilog](https://steveicarus.github.io/iverilog/), [CIRCT](https://circt.llvm.org/), and [DigitalJS](https://github.com/tilk/digitaljs): Materzok 2019, ["DigitalJS: a visual Verilog simulator for teaching", CSERC '19](https://doi.org/10.1145/3375258.3375272).

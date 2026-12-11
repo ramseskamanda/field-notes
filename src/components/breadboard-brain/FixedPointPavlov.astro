@@ -1,0 +1,385 @@
+---
+// Part 5: Pavlov's neuron in fixed point, live, in real time: the same neuron as Part 1's circuit (src/lib/fpga-neuron.ts,
+// a port of the golden model that the Verilog equals at every step). Hold the bell and the food, or play Part 1's
+// protocol; the slider sets the weight's fraction bits (the design has 24), the switch its rounding. With too few bits
+// each step's change rounds to nothing and learning stalls; rounding down drains the weight to zero when unlearning.
+// The port matches the golden model step for step through Part 1's protocol at every setting
+// (scripts/fpga-neuron-check.ts; journal 2026-12-11-fpga-live).
+interface Props {
+	caption?: string;
+	id?: string;
+}
+const { caption, id } = Astro.props;
+---
+
+<figure class="fixed-pavlov" id={id}>
+	<div class="fp-bar">
+		<span class="fp-tag">Live · Pavlov's neuron in whole numbers</span>
+		<span class="fp-status" aria-live="polite">Hold the bell and the food</span>
+	</div>
+	<div class="fp-stage">
+		<canvas role="img" aria-label="The weight over the last 40 seconds, with the spikes above it and the bell and food below it; a dotted line marks the weight above which the bell alone fires."></canvas>
+	</div>
+	<div class="fp-controls">
+		<span class="fp-group">
+			<button type="button" class="fp-hold" data-hold="bell">Bell</button>
+			<button type="button" class="fp-hold" data-hold="food">Food</button>
+		</span>
+		<span class="fp-group">
+			<button type="button" data-act="protocol" aria-pressed="false">Part 1's protocol</button>
+			<button type="button" data-act="fast" aria-pressed="false">4× speed</button>
+			<button type="button" data-act="reset">Reset</button>
+		</span>
+	</div>
+	<div class="fp-controls">
+		<label class="fp-slider">Weight bits <input type="range" data-k="bits" min="12" max="24" step="2" value="24" /><output data-o="bits">24</output></label>
+		<span class="fp-group" role="group" aria-label="Rounding of the weight">
+			<button type="button" data-round="nearest" aria-pressed="true">To nearest</button>
+			<button type="button" data-round="down" aria-pressed="false">Round down</button>
+		</span>
+		<span class="fp-read">Weight <output data-o="w">0.000 V</output></span>
+		<span class="fp-read">Spikes <output data-o="spikes">0</output></span>
+	</div>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<script>
+	import { Pavlov, PROTOCOL_STEPS, protocolAt, STEPS_S, type Rounding } from '../../lib/fpga-neuron';
+
+	const SPAN_S = 40; // seconds of history drawn
+	const SAMPLE = 102; // steps per history sample: about 10 ms
+	const LEVEL_V = 3.546; // the firing level with the design's 24 bits (journal 2026-12-11-fpga-pavlov)
+
+	for (const fig of document.querySelectorAll<HTMLElement>('figure.fixed-pavlov')) {
+		const canvas = fig.querySelector('canvas')!;
+		const ctx = canvas.getContext('2d')!;
+		const status = fig.querySelector<HTMLElement>('.fp-status')!;
+		const out = (k: string) => fig.querySelector<HTMLOutputElement>(`[data-o="${k}"]`)!;
+		const btn = (sel: string) => fig.querySelector<HTMLButtonElement>(sel)!;
+		const css = (v: string) => getComputedStyle(fig).getPropertyValue(v).trim() || '#888';
+
+		let neuron = new Pavlov(24, 'nearest');
+		let held = { bell: false, food: false };
+		let protocol = false;
+		let pStep = 0;
+		let fast = false;
+		let running = false;
+		let visible = true;
+		let last = 0;
+		let carry = 0;
+		let spikes = 0;
+		let sinceSample = 0;
+		let sampleSpike = false;
+		let sampleBell = false;
+		let sampleFood = false;
+		const nHist = (SPAN_S * STEPS_S) / SAMPLE;
+		const hist: { w: number; s: boolean; b: boolean; f: boolean }[] = [];
+
+		const inputs = (): [boolean, boolean] => {
+			if (protocol) return protocolAt(pStep);
+			return [held.bell, held.food];
+		};
+
+		const draw = () => {
+			const dpr = window.devicePixelRatio || 1;
+			const w = canvas.clientWidth;
+			const h = canvas.clientHeight;
+			canvas.width = Math.round(w * dpr);
+			canvas.height = Math.round(h * dpr);
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			ctx.clearRect(0, 0, w, h);
+			const pad = { l: 40, r: 12, t: 22, b: 34 };
+			const x = (i: number) => w - pad.r - ((nHist - 1 - i) / nHist) * (w - pad.l - pad.r);
+			const y = (v: number) => h - pad.b - (v / 5.2) * (h - pad.t - pad.b);
+			ctx.font = `11px ${css('--mono')}`;
+			ctx.fillStyle = css('--ink-3');
+			ctx.strokeStyle = css('--rule');
+			ctx.lineWidth = 1;
+			for (const v of [0, 1, 2, 3, 4, 5]) {
+				ctx.beginPath();
+				ctx.moveTo(pad.l, y(v));
+				ctx.lineTo(w - pad.r, y(v));
+				ctx.stroke();
+				ctx.fillText(`${v} V`, 4, y(v) + 4);
+			}
+			ctx.fillText(`the last ${SPAN_S} s`, pad.l, h - 6);
+			ctx.setLineDash([2, 4]);
+			ctx.strokeStyle = css('--ink-3');
+			ctx.beginPath();
+			ctx.moveTo(pad.l, y(LEVEL_V));
+			ctx.lineTo(w - pad.r, y(LEVEL_V));
+			ctx.stroke();
+			ctx.setLineDash([]);
+			ctx.fillText('the bell alone fires above this', w - pad.r - 230, y(LEVEL_V) - 5);
+			// bell and food, under the plot; spikes, above it
+			const off = nHist - hist.length;
+			for (let i = 0; i < hist.length; i++) {
+				const s = hist[i];
+				const xi = x(off + i);
+				if (s.b) {
+					ctx.fillStyle = css('--accent-wash');
+					ctx.fillRect(xi, h - pad.b + 6, 2, 6);
+				}
+				if (s.f) {
+					ctx.fillStyle = '#f6d3c0';
+					ctx.fillRect(xi, h - pad.b + 13, 2, 6);
+				}
+				if (s.s) {
+					ctx.fillStyle = css('--accent');
+					ctx.fillRect(xi, pad.t - 16, 1.5, 9);
+				}
+			}
+			ctx.fillStyle = css('--ink-3');
+			ctx.fillText('bell', w - pad.r - 52, h - pad.b + 12);
+			ctx.fillText('food', w - pad.r - 52, h - pad.b + 19 + 6);
+			// the weight
+			ctx.strokeStyle = css('--accent');
+			ctx.lineWidth = 1.8;
+			ctx.beginPath();
+			hist.forEach((s, i) => (i ? ctx.lineTo(x(off + i), y(s.w)) : ctx.moveTo(x(off + i), y(s.w))));
+			ctx.stroke();
+			out('w').value = `${neuron.weightV.toFixed(3)} V`;
+			out('spikes').value = `${spikes}`;
+		};
+
+		const tick = (now: number) => {
+			if (!running) return;
+			const dt = Math.min(0.5, (now - last) / 1000); // keep time even at a few frames a second
+			last = now;
+			carry += dt * STEPS_S * (fast ? 4 : 1);
+			let n = Math.floor(carry);
+			carry -= n;
+			let done = false;
+			while (n-- > 0) {
+				const [b, f] = inputs();
+				neuron.step(b, f);
+				if (neuron.spike) {
+					spikes++;
+					sampleSpike = true;
+				}
+				sampleBell ||= b;
+				sampleFood ||= f;
+				if (++sinceSample >= SAMPLE) {
+					hist.push({ w: neuron.weightV, s: sampleSpike, b: sampleBell, f: sampleFood });
+					if (hist.length > nHist) hist.shift();
+					sinceSample = 0;
+					sampleSpike = sampleBell = sampleFood = false;
+				}
+				if (protocol && ++pStep >= PROTOCOL_STEPS) {
+					setProtocol(false);
+					status.textContent = "Part 1's protocol done: 5 bells, 5 food, 10 pairings, 15 bells";
+					done = true;
+					break;
+				}
+			}
+			if (protocol) {
+				const k = Math.floor((pStep - STEPS_S / 2) / (2.5 * STEPS_S)) + 1;
+				status.textContent = `Part 1's protocol: trial ${Math.max(1, Math.min(35, k))} of 35`;
+			}
+			draw();
+			// the clock stops when the protocol ends, so its last 40 s stay on screen until the next press
+			if (visible && !done) requestAnimationFrame(tick);
+			else running = false;
+		};
+		const start = () => {
+			if (running) return;
+			running = true;
+			last = performance.now();
+			requestAnimationFrame(tick);
+		};
+		const setProtocol = (on: boolean) => {
+			protocol = on;
+			pStep = 0;
+			btn('[data-act="protocol"]').setAttribute('aria-pressed', String(on));
+			if (on) {
+				neuron.reset();
+				spikes = 0;
+				start();
+			}
+		};
+
+		// hold to ring the bell or give food: pointer, or Space or Enter on the button
+		for (const b of fig.querySelectorAll<HTMLButtonElement>('[data-hold]')) {
+			const k = b.dataset.hold as 'bell' | 'food';
+			const on = () => {
+				if (protocol) setProtocol(false);
+				held[k] = true;
+				b.setAttribute('aria-pressed', 'true');
+				status.textContent = held.bell && held.food ? 'Bell and food: learning' : held.bell ? 'Bell' : 'Food';
+				start();
+			};
+			const off = () => {
+				held[k] = false;
+				b.setAttribute('aria-pressed', 'false');
+			};
+			b.addEventListener('pointerdown', (e) => {
+				b.setPointerCapture(e.pointerId);
+				on();
+			});
+			b.addEventListener('pointerup', off);
+			b.addEventListener('pointercancel', off);
+			b.addEventListener('keydown', (e) => {
+				if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+					e.preventDefault();
+					on();
+				}
+			});
+			b.addEventListener('keyup', (e) => {
+				if (e.key === ' ' || e.key === 'Enter') off();
+			});
+		}
+
+		fig.addEventListener('click', (ev) => {
+			const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
+			if (!b || b.dataset.hold) return;
+			if (b.dataset.act === 'protocol') setProtocol(!protocol);
+			else if (b.dataset.act === 'fast') {
+				fast = !fast;
+				b.setAttribute('aria-pressed', String(fast));
+			} else if (b.dataset.act === 'reset') {
+				setProtocol(false);
+				neuron.reset();
+				spikes = 0;
+				hist.length = 0;
+				status.textContent = 'Hold the bell and the food';
+				draw();
+			} else if (b.dataset.round) {
+				const v = neuron.weightV;
+				neuron = new Pavlov(neuron.fw, b.dataset.round as Rounding);
+				neuron.setWeightV(v);
+				for (const x of fig.querySelectorAll('[data-round]')) x.setAttribute('aria-pressed', String(x === b));
+				draw();
+			}
+		});
+		fig.querySelector<HTMLInputElement>('[data-k="bits"]')!.addEventListener('input', (e) => {
+			const bits = Number((e.target as HTMLInputElement).value);
+			out('bits').value = `${bits}`;
+			const v = neuron.weightV;
+			neuron = new Pavlov(bits, neuron.wRounding);
+			neuron.setWeightV(v);
+			draw();
+		});
+
+		new IntersectionObserver((entries) => {
+			visible = entries.some((e) => e.isIntersecting);
+			if (visible && (protocol || held.bell || held.food)) start();
+		}).observe(fig);
+		new ResizeObserver(draw).observe(canvas);
+	}
+</script>
+
+<style>
+	.fixed-pavlov {
+		margin: 2.25rem 0 2.75rem;
+	}
+
+	.fp-bar,
+	.fp-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1.1rem;
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		text-transform: uppercase;
+		color: var(--ink-3);
+	}
+
+	.fp-bar {
+		justify-content: space-between;
+		margin-bottom: 0.55rem;
+		line-height: 1.3;
+	}
+
+	.fp-status {
+		color: var(--accent);
+		text-align: right;
+	}
+
+	.fp-stage {
+		border: 1px solid var(--rule);
+		background: var(--plate);
+	}
+
+	canvas {
+		display: block;
+		width: 100%;
+		height: 15rem;
+	}
+
+	.fp-controls {
+		margin-top: 0.7rem;
+	}
+
+	.fp-slider {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		cursor: pointer;
+	}
+
+	.fp-slider input {
+		width: 8rem;
+		accent-color: var(--accent);
+	}
+
+	.fp-slider output,
+	.fp-read output {
+		min-width: 2.4em;
+		margin-left: 0.3em;
+		color: var(--text);
+	}
+
+	.fp-group {
+		display: inline-flex;
+		border: 1px solid var(--rule);
+	}
+
+	button {
+		appearance: none;
+		margin: 0;
+		padding: 0.45rem 0.7rem;
+		border: 0;
+		background: var(--paper);
+		color: var(--ink-3);
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: inherit;
+		cursor: pointer;
+		touch-action: none;
+		user-select: none;
+	}
+
+	.fp-hold {
+		min-width: 5.5rem;
+	}
+
+	.fp-group button + button {
+		border-left: 1px solid var(--rule);
+	}
+
+	button[aria-pressed='true'] {
+		background: var(--accent);
+		color: var(--paper);
+	}
+
+	button:hover:not([aria-pressed='true']) {
+		color: var(--accent);
+	}
+
+	button:focus-visible,
+	.fp-slider input:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.55;
+	}
+</style>

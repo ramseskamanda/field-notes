@@ -1,0 +1,254 @@
+---
+// Part 5: Part 1's neuron in fixed point, live. The register's staircase (src/lib/fpga-neuron.ts, a port of the golden
+// model that the Verilog equals at every step) over Part 1's floating-point neuron, for the drive, the number of
+// fraction bits and the rounding the reader picks. With too few bits each step's change rounds to zero near the
+// threshold, and the neuron stops firing. The port matches the golden model step for step at every slider setting
+// (scripts/fpga-neuron-check.ts; journal 2026-12-11-fpga-live).
+interface Props {
+	caption?: string;
+	id?: string;
+}
+const { caption, id } = Astro.props;
+---
+
+<figure class="fixed-neuron" id={id}>
+	<div class="fx-bar">
+		<span class="fx-tag">Live · the neuron in whole numbers</span>
+		<span class="fx-status" aria-live="polite"></span>
+	</div>
+	<div class="fx-stage">
+		<canvas role="img" aria-label="The membrane over 0.4 s: the register's steps in blue over Part 1's smooth neuron in grey, with the threshold dashed."></canvas>
+	</div>
+	<div class="fx-controls">
+		<label class="fx-slider">Drive <input type="range" data-k="drive" min="1" max="5" step="0.05" value="1.1" /><output data-o="drive"></output></label>
+		<label class="fx-slider">Fraction bits <input type="range" data-k="bits" min="8" max="24" step="2" value="20" /><output data-o="bits"></output></label>
+		<span class="fx-group" role="group" aria-label="Rounding">
+			<button type="button" data-round="down" aria-pressed="true">Round down</button>
+			<button type="button" data-round="nearest" aria-pressed="false">To nearest</button>
+		</span>
+	</div>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<script>
+	import { DT, lifPeriod, lifRun, part1Rate, PART1, TAU, THETA, type Rounding } from '../../lib/fpga-neuron';
+
+	const WINDOW = 4096; // steps shown: 0.4 s
+
+	for (const fig of document.querySelectorAll<HTMLElement>('figure.fixed-neuron')) {
+		const canvas = fig.querySelector('canvas')!;
+		const ctx = canvas.getContext('2d')!;
+		const status = fig.querySelector<HTMLElement>('.fx-status')!;
+		const input = (k: string) => fig.querySelector<HTMLInputElement>(`[data-k="${k}"]`)!;
+		const output = (k: string) => fig.querySelector<HTMLOutputElement>(`[data-o="${k}"]`)!;
+		let rounding: Rounding = 'down';
+
+		const css = (v: string) => getComputedStyle(fig).getPropertyValue(v).trim() || '#888';
+
+		// Part 1's neuron in floating point (its circuit's constants), exactly: charge toward d, reset, rest
+		const floatV = (d: number, t: number) => {
+			const th = PART1.theta / THETA;
+			if (d <= th) return d * (1 - Math.exp(-t / TAU)) * THETA;
+			const climb = TAU * Math.log(d / (d - th));
+			const period = PART1.tRef + climb;
+			const first = t < climb;
+			const tc = first ? t : (t - climb) % period; // within a cycle that starts at the reset
+			if (first) return d * (1 - Math.exp(-tc / TAU)) * THETA;
+			return tc < PART1.tRef ? 0 : d * (1 - Math.exp(-(tc - PART1.tRef) / TAU)) * THETA;
+		};
+
+		const draw = () => {
+			const d = Number(input('drive').value);
+			const f = Number(input('bits').value);
+			output('drive').value = `${d.toFixed(2)}×`;
+			output('bits').value = `${f}`;
+			const run = lifRun(d, WINDOW, { f, rounding });
+			const p = lifPeriod(d, { f, rounding });
+			const want = part1Rate(d);
+			if (p === null) status.textContent = 'Never fires: near the threshold each step rounds to nothing';
+			else {
+				const rate = 1 / (p * DT);
+				status.textContent = `${rate.toFixed(2)} Hz · Part 1's formula ${want.toFixed(2)} Hz · ${(((rate - want) / want) * 100).toFixed(2)}%`;
+			}
+
+			const dpr = window.devicePixelRatio || 1;
+			const w = canvas.clientWidth;
+			const h = canvas.clientHeight;
+			canvas.width = Math.round(w * dpr);
+			canvas.height = Math.round(h * dpr);
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			ctx.clearRect(0, 0, w, h);
+			const pad = { l: 40, r: 12, t: 14, b: 26 };
+			const x = (i: number) => pad.l + (i / WINDOW) * (w - pad.l - pad.r);
+			const y = (v: number) => h - pad.b - (v / 3) * (h - pad.t - pad.b);
+
+			// axes, the threshold
+			ctx.font = `11px ${css('--mono')}`;
+			ctx.fillStyle = css('--ink-3');
+			ctx.strokeStyle = css('--rule');
+			ctx.lineWidth = 1;
+			for (const v of [0, 1, 2, 3]) {
+				ctx.beginPath();
+				ctx.moveTo(pad.l, y(v));
+				ctx.lineTo(w - pad.r, y(v));
+				ctx.stroke();
+				ctx.fillText(`${v} V`, 4, y(v) + 4);
+			}
+			for (const ms of [0, 100, 200, 300, 400]) ctx.fillText(`${ms} ms`, x((ms / 1000 / DT)) - (ms ? 18 : 0), h - 8);
+			ctx.setLineDash([4, 4]);
+			ctx.strokeStyle = css('--ink-3');
+			ctx.beginPath();
+			ctx.moveTo(pad.l, y(THETA));
+			ctx.lineTo(w - pad.r, y(THETA));
+			ctx.stroke();
+			ctx.setLineDash([]);
+
+			// Part 1, smooth (grey, thick)
+			ctx.strokeStyle = '#b5b5b5';
+			ctx.lineWidth = 3;
+			ctx.beginPath();
+			for (let px = 0; px <= w - pad.l - pad.r; px++) {
+				const t = (px / (w - pad.l - pad.r)) * WINDOW * DT;
+				const v = floatV(d, t);
+				if (px === 0) ctx.moveTo(pad.l + px, y(v));
+				else ctx.lineTo(pad.l + px, y(v));
+			}
+			ctx.stroke();
+
+			// the register, step by step (blue)
+			ctx.strokeStyle = css('--accent');
+			ctx.lineWidth = 1.4;
+			ctx.beginPath();
+			ctx.moveTo(x(0), y(0));
+			for (let i = 0; i < WINDOW; i++) {
+				const v = (run.u[i] / 2 ** f) * THETA;
+				ctx.lineTo(x(i), y(v));
+				ctx.lineTo(x(i + 1), y(v));
+			}
+			ctx.stroke();
+			// spikes: ticks at the top
+			ctx.fillStyle = css('--accent');
+			for (let i = 0; i < WINDOW; i++) if (run.spike[i]) ctx.fillRect(x(i) - 1, pad.t - 10, 2, 8);
+		};
+
+		fig.addEventListener('input', draw);
+		fig.addEventListener('click', (ev) => {
+			const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-round]');
+			if (!b) return;
+			rounding = b.dataset.round as Rounding;
+			for (const x of fig.querySelectorAll('button[data-round]')) x.setAttribute('aria-pressed', String(x === b));
+			draw();
+		});
+		new ResizeObserver(draw).observe(canvas);
+	}
+</script>
+
+<style>
+	.fixed-neuron {
+		margin: 2.25rem 0 2.75rem;
+	}
+
+	.fx-bar,
+	.fx-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1.1rem;
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		text-transform: uppercase;
+		color: var(--ink-3);
+	}
+
+	.fx-bar {
+		justify-content: space-between;
+		margin-bottom: 0.55rem;
+		line-height: 1.3;
+	}
+
+	.fx-status {
+		color: var(--accent);
+		text-align: right;
+		text-transform: none;
+		letter-spacing: 0.02em;
+	}
+
+	.fx-stage {
+		border: 1px solid var(--rule);
+		background: var(--plate);
+	}
+
+	canvas {
+		display: block;
+		width: 100%;
+		height: 15rem;
+	}
+
+	.fx-controls {
+		margin-top: 0.7rem;
+	}
+
+	.fx-slider {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		cursor: pointer;
+	}
+
+	.fx-slider input {
+		width: 9rem;
+		accent-color: var(--accent);
+	}
+
+	.fx-slider output {
+		min-width: 3.2em;
+		color: var(--text);
+	}
+
+	.fx-group {
+		display: inline-flex;
+		border: 1px solid var(--rule);
+	}
+
+	button {
+		appearance: none;
+		margin: 0;
+		padding: 0.45rem 0.7rem;
+		border: 0;
+		background: var(--paper);
+		color: var(--ink-3);
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: inherit;
+		cursor: pointer;
+	}
+
+	.fx-group button + button {
+		border-left: 1px solid var(--rule);
+	}
+
+	button[aria-pressed='true'] {
+		background: var(--accent);
+		color: var(--paper);
+	}
+
+	button:hover:not([aria-pressed='true']) {
+		color: var(--accent);
+	}
+
+	button:focus-visible,
+	.fx-slider input:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.55;
+	}
+</style>
