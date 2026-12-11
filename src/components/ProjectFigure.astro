@@ -1,8 +1,8 @@
 ---
 // Each project's live figure: on its own page, and compact on its Projects card.
-import MiniBot from './continuous-learning/MiniBot.astro';
 import ExcitableField from './ExcitableField.astro';
 import PlayBoard from './PlayBoard.astro';
+import RewiringNet from './RewiringNet.astro';
 import type { Project } from '../projects';
 
 interface Props {
@@ -14,4 +14,4 @@ const { figure, compact = false } = Astro.props;
 
 {figure === 'board' && <PlayBoard compact={compact} />}
 {figure === 'field' && <ExcitableField compact={compact} />}
-{figure === 'minibot' && <MiniBot compact={compact} />}
+{figure === 'wiring' && <RewiringNet compact={compact} />}

@@ -1,0 +1,348 @@
+---
+// A network that keeps learning, drawn from rewiring-net.ts: each new task gets neurons of its own, rewires the
+// connections it doesn't use, then freezes. Readers can add connections by dragging (or tapping two neurons).
+interface Props {
+	compact?: boolean;
+}
+const { compact = false } = Astro.props;
+---
+
+<figure class="rewire" data-rewire data-compact={compact ? '' : undefined}>
+	<canvas
+		class="rewire-canvas"
+		role="img"
+		aria-label="A small network: six inputs on the left, two columns of neurons and a column of outputs. Pulses run from left to right along its connections. Each new task gets a neuron in each column; while it learns, unused connections are cut and regrow elsewhere, then its neurons freeze blue and keep their connections."
+	></canvas>
+	<figcaption>
+		<span class="rewire-meta">
+			<span class="label" data-task>Live · a network that keeps learning</span>
+			<span class="label rewire-status" role="status" aria-live="polite" data-status></span>
+		</span>
+		<span class="rewire-caption">
+			{
+				compact
+					? 'Each new task gets neurons of its own. Connections it doesn’t use are cut and regrow (orange); then it freezes blue and keeps what it learned. Drag between two neurons, or tap both, to add a connection.'
+					: 'Each new task gets a neuron in each column. Connections it doesn’t use are cut and regrow elsewhere (orange); then it freezes blue and keeps what it learned. Drag between two neurons, or tap both, to add a connection: the network keeps it only if pulses use it.'
+			}
+		</span>
+	</figcaption>
+</figure>
+
+<script>
+	import { Net, TASKS, TASK_S, type ConnectResult, type Note } from '../lib/rewiring-net';
+
+	const STEP = 1 / 60;
+	const START_AT = 2.35 * TASK_S; // the first frame shows two tasks kept and a third learning
+	const STILL_AT = 5.4 * TASK_S; // with reduced motion, one still frame
+	const FLASH_S = 0.35;
+	const HIT_PX = 18; // how close a press must be to a neuron
+
+	const css = getComputedStyle(document.documentElement);
+	const colour = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+	const C = {
+		accent: colour('--accent', '#1f4ebf'),
+		paper: colour('--paper', '#ffffff'),
+		wash: colour('--wash', '#f3f3f1'),
+		hole: colour('--hole', '#d6d5d0'),
+		ink3: colour('--ink-3', '#6b6a66'),
+		ink4: colour('--ink-4', '#8a8984'),
+		learning: '#9db4ea',
+		learningEdge: '#6f8fdc',
+		free: '#b9b8b3',
+		orange: '#e8651f', // the series' colour for rewiring
+	};
+
+	const SAY: Record<ConnectResult, string> = {
+		ok: 'Connection added',
+		'same-column': 'Connect across columns',
+		frozen: 'That neuron is frozen',
+		exists: 'Already connected',
+	};
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-rewire]')) {
+		const canvas = root.querySelector('canvas')!;
+		const ctx = canvas.getContext('2d')!;
+		const taskLabel = root.querySelector<HTMLElement>('[data-task]')!;
+		const status = root.querySelector<HTMLElement>('[data-status]')!;
+		const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		const net = new Net(11);
+		while (net.t < (reduced ? STILL_AT : START_AT)) net.step(STEP);
+		net.notes = [];
+
+		let size = 0;
+		let pad = 0;
+		const resize = () => {
+			const ratio = window.devicePixelRatio || 1;
+			size = canvas.clientWidth;
+			pad = Math.max(10, size * 0.035);
+			canvas.width = Math.round(size * ratio);
+			canvas.height = Math.round(size * ratio);
+			ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+		};
+		const px = (v: number) => pad + v * (size - 2 * pad);
+		const unit = (p: number) => (p - pad) / (size - 2 * pad);
+
+		// --- talking ------------------------------------------------------------------------------------------------
+		let clearAt = 0;
+		const say = (text: string) => {
+			status.textContent = text;
+			clearAt = performance.now() + 3500;
+		};
+		const hear = (n: Note) => {
+			if (n.kind === 'kept') say(`Yours: kept by task ${n.task + 1}`);
+			else if (n.kind === 'pruned') say('Yours: unused, pruned');
+		};
+		const label = () => {
+			const text = net.done ? `Live · all ${TASKS} tasks kept` : `Live · task ${Math.max(0, net.task) + 1} of ${TASKS}`;
+			if (taskLabel.textContent !== text) taskLabel.textContent = text;
+		};
+
+		// --- the reader's hand ---------------------------------------------------------------------------------------
+		let from = -1; // the neuron a drag or a first tap started from
+		let pointer: [number, number] | null = null;
+		let moved = false;
+		let downAt: [number, number] = [0, 0];
+		const nodeAt = (e: PointerEvent) => {
+			const box = canvas.getBoundingClientRect();
+			const x = e.clientX - box.left;
+			const y = e.clientY - box.top;
+			pointer = [x, y];
+			return net.nearest(unit(x), unit(y), HIT_PX / (size - 2 * pad));
+		};
+		const link = (a: number, b: number) => {
+			const result = net.connect(a, b);
+			say(SAY[result]);
+		};
+
+		if (!reduced) {
+			canvas.addEventListener('pointerdown', (e) => {
+				const n = nodeAt(e);
+				downAt = [e.clientX, e.clientY];
+				moved = false;
+				if (n < 0) {
+					from = -1;
+					return;
+				}
+				if (from >= 0 && from !== n) {
+					link(from, n); // a second tap
+					from = -1;
+					return;
+				}
+				from = n;
+				try {
+					canvas.setPointerCapture(e.pointerId);
+				} catch {
+					// a pointer the browser no longer tracks: the drag still works inside the canvas
+				}
+			});
+			canvas.addEventListener('pointermove', (e) => {
+				const n = nodeAt(e);
+				if (Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) moved = true;
+				canvas.style.cursor = n >= 0 || from >= 0 ? 'pointer' : 'default';
+			});
+			canvas.addEventListener('pointerup', (e) => {
+				const n = nodeAt(e);
+				if (from < 0) return;
+				if (moved) {
+					if (n >= 0 && n !== from) link(from, n);
+					from = -1; // a drag ends here; a tap leaves `from` chosen for the second tap
+				}
+			});
+			canvas.addEventListener('pointercancel', () => (from = -1));
+			canvas.addEventListener('pointerleave', () => {
+				pointer = null;
+				if (moved) from = -1;
+			});
+		}
+
+		// --- drawing -----------------------------------------------------------------------------------------------
+		const draw = () => {
+			ctx.clearRect(0, 0, size, size);
+			const r = Math.max(3.5, size * 0.012);
+			ctx.save();
+			ctx.globalAlpha = 1 - net.fade;
+			ctx.lineCap = 'round';
+
+			for (const e of net.edges) {
+				const a = net.nodes[e.from];
+				const b = net.nodes[e.to];
+				ctx.beginPath();
+				ctx.moveTo(px(a.x), px(a.y));
+				ctx.lineTo(px(b.x), px(b.y));
+				ctx.setLineDash([]);
+				ctx.globalAlpha = 1 - net.fade;
+				if (e.kind === 'cut') {
+					ctx.setLineDash([3, 3]);
+					ctx.strokeStyle = C.orange;
+					ctx.lineWidth = 1.2;
+					ctx.globalAlpha = (1 - net.fade) * (1 - net.cutProgress(e));
+				} else if (e.kind === 'frozen') {
+					ctx.strokeStyle = C.accent;
+					ctx.lineWidth = 0.6 + 1.6 * e.w;
+					ctx.globalAlpha = (1 - net.fade) * 0.5;
+				} else {
+					const target = net.nodes[e.to].kind;
+					ctx.strokeStyle = net.isNew(e) ? C.orange : e.yours ? C.learningEdge : target === 'learning' ? C.learning : C.free;
+					ctx.lineWidth = 0.6 + 1.8 * e.w;
+				}
+				ctx.stroke();
+			}
+			ctx.setLineDash([]);
+
+			// The reader's drag, or the neuron waiting for a second tap.
+			ctx.globalAlpha = 1 - net.fade;
+			if (from >= 0 && pointer && moved) {
+				const a = net.nodes[from];
+				ctx.beginPath();
+				ctx.moveTo(px(a.x), px(a.y));
+				ctx.lineTo(pointer[0], pointer[1]);
+				ctx.strokeStyle = C.learningEdge;
+				ctx.lineWidth = 1.6;
+				ctx.stroke();
+			}
+
+			// Pulses.
+			ctx.fillStyle = C.accent;
+			ctx.beginPath();
+			for (const p of net.pulses) {
+				const a = net.nodes[p.from];
+				const b = net.nodes[p.to];
+				const f = Math.min(1, (net.t - p.t0) / p.dur);
+				const x = px(a.x + (b.x - a.x) * f);
+				const y = px(a.y + (b.y - a.y) * f);
+				ctx.moveTo(x + 1.9, y);
+				ctx.arc(x, y, 1.9, 0, 2 * Math.PI);
+			}
+			ctx.fill();
+
+			// Neurons, and a ring as each one fires.
+			net.nodes.forEach((n, i) => {
+				const x = px(n.x);
+				const y = px(n.y);
+				const age = net.t - n.firedAt;
+				if (age < FLASH_S) {
+					ctx.beginPath();
+					ctx.arc(x, y, r + 7 * (age / FLASH_S), 0, 2 * Math.PI);
+					ctx.strokeStyle = C.accent;
+					ctx.lineWidth = 1.2;
+					ctx.globalAlpha = (1 - net.fade) * (1 - age / FLASH_S) * 0.8;
+					ctx.stroke();
+					ctx.globalAlpha = 1 - net.fade;
+				}
+				ctx.beginPath();
+				ctx.arc(x, y, r, 0, 2 * Math.PI);
+				const [fill, stroke] =
+					n.kind === 'input'
+						? [C.wash, C.ink4]
+						: n.kind === 'frozen'
+							? [C.accent, C.accent]
+							: n.kind === 'learning'
+								? [C.learning, C.learningEdge]
+								: [C.paper, C.hole];
+				ctx.fillStyle = fill;
+				ctx.fill();
+				ctx.strokeStyle = stroke;
+				ctx.lineWidth = 1.2;
+				ctx.stroke();
+				if (i === from) {
+					ctx.beginPath();
+					ctx.arc(x, y, r + 4, 0, 2 * Math.PI);
+					ctx.strokeStyle = C.ink3;
+					ctx.lineWidth = 1.2;
+					ctx.stroke();
+				}
+			});
+			ctx.restore();
+		};
+
+		resize();
+		label();
+		draw();
+		new ResizeObserver(() => {
+			resize();
+			draw();
+		}).observe(canvas);
+		if (reduced) continue;
+
+		let visible = true;
+		let running = false;
+		let then = 0;
+		let owed = 0;
+		const frame = (now: number) => {
+			if (!visible) {
+				running = false;
+				return;
+			}
+			owed += Math.min(0.1, (now - then) / 1000); // a long gap (a background tab) is not caught up
+			then = now;
+			while (owed >= STEP) {
+				net.step(STEP);
+				owed -= STEP;
+			}
+			for (const n of net.notes.splice(0)) hear(n);
+			if (clearAt && now > clearAt) {
+				status.textContent = '';
+				clearAt = 0;
+			}
+			label();
+			draw();
+			requestAnimationFrame(frame);
+		};
+		new IntersectionObserver(([entry]) => {
+			visible = entry.isIntersecting;
+			if (visible && !running) {
+				running = true;
+				then = performance.now();
+				requestAnimationFrame(frame);
+			}
+		}).observe(canvas);
+	}
+</script>
+
+<style>
+	.rewire {
+		width: min(100%, 26rem);
+		margin: 0;
+	}
+	@media (min-width: 60rem) {
+		.rewire {
+			width: clamp(17rem, 29vw, 26rem);
+		}
+	}
+	.rewire[data-compact] {
+		width: min(100%, 23.5rem);
+	}
+	.rewire-canvas {
+		display: block;
+		width: 100%;
+		aspect-ratio: 1;
+		touch-action: pan-y;
+		user-select: none;
+		-webkit-user-select: none;
+	}
+	figcaption {
+		display: grid;
+		gap: 0.4rem;
+		margin-top: 1.25rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule);
+		color: var(--ink-3);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.45;
+		text-wrap: pretty;
+	}
+	.rewire-meta {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.25rem 1rem;
+	}
+	.rewire .label {
+		margin: 0;
+	}
+	.rewire-status {
+		color: var(--accent);
+	}
+</style>

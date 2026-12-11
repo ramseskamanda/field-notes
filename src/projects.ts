@@ -10,7 +10,7 @@ export interface Project {
 	/** The project's repository, relative to this one; read only by `bun run sync`. */
 	source: string;
 	mark: 'spike' | 'pieces' | 'loop';
-	figure: 'board' | 'field' | 'minibot';
+	figure: 'board' | 'field' | 'wiring';
 }
 
 export const PROJECTS: Project[] = [
@@ -47,7 +47,7 @@ export const PROJECTS: Project[] = [
 			'Almost every model you talk to stopped learning the day it shipped. This series asks where a system could keep learning after it ships, and what each place costs: in its weights, in its state while it runs, in its wiring, and in the scaffold around a frozen model. Each part runs a small experiment on a laptop and ends in a post.',
 		source: '../continuous-learning',
 		mark: 'loop',
-		figure: 'minibot',
+		figure: 'wiring',
 	},
 ];
 
