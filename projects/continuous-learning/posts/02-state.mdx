@@ -1,0 +1,206 @@
+---
+title: "Learning without touching the weights"
+description: "A model can learn from what it reads while its weights stay frozen. Does letting each layer see what deeper layers made of the past make it learn better? A little, on every seed, but a deeper standard model does as well."
+date: 2026-12-11
+part: 2
+draft: false
+---
+
+# Learning without touching the weights
+
+*Continuous Learning, part 2. December 2026.*
+
+**Short answer: a little, and a deeper standard model does just as well.** I trained small models to learn a rule from examples as they read them, without any change to their weights. WhiteMatter, a 2026 design that lets each layer look at what deeper layers made of earlier words, learned the rule better than a standard Transformer of the same size, on every training seed. It stayed ahead even when the standard model got the same compute. But a standard model with 50% more layers matched it, for less. On two harder tasks, tracking a state through a sequence and re-adapting when the rule changes mid-sequence, WhiteMatter was sometimes far better and sometimes worse, depending on the random seed it was trained from. On average, it was not reliably ahead.
+
+## Where part 1 left off
+
+[Part 1](./01-why-freeze.mdx) put a tiny chatbot online that learned from its users by updating its weights. One or two messages from an attacker taught it that 1 + 1 = 3, and every user after them got that answer. That is what learning in the weights means: whatever one person teaches, everyone inherits.
+
+There is another place a model can learn, one that every chatbot already uses all the time.
+
+## Learning in the state
+
+Show a language model a few examples in its prompt (three translations, two worked sums, a list of names and their initials) and it picks up the pattern for the rest of the conversation. Nothing in its weights changes. Researchers call this *in-context learning*, and it can be surprisingly good: Transformers trained on the right data [learn linear functions from examples in their prompt about as well as least squares](https://arxiv.org/abs/2208.01066), the best possible estimator for that problem. And a single linear attention layer [can carry out a step of gradient descent](https://arxiv.org/abs/2212.07677) on the examples it has seen.
+
+What the model learned lives in its *state*. For a Transformer, the state is what it keeps about every word it has read so far, the keys and values each layer computed for them (the *KV cache*). When the conversation ends, the state is thrown away.
+
+That gives the state two properties, the mirror image of part 1's weights:
+
+1. **No user changes what other users get.** Whatever one person teaches the model in their conversation is gone when the conversation ends. Part 1's attack has nowhere to land.
+2. **Nothing is kept.** The same reset means the model can't remember anything for next time, however useful.
+
+Brains have something similar. Working memory, holding a phone number long enough to dial it, is information carried in ongoing activity rather than in changed synapses. That activity is [shaped by feedback from higher brain areas](https://doi.org/10.1038/nrn3476), and it doesn't last. It is a loose analogy, not a claim that the mechanisms match.
+
+Some recent designs blur the line between state and weights: a [test-time training layer](https://arxiv.org/abs/2407.04620) or a [Titans memory](https://arxiv.org/abs/2501.00663) keeps a small set of weights *as* its state and updates them by gradient descent while it reads. The line this series draws is about who sees the change. State is private to one session and resets when the session ends. Weights are what every later user inherits.
+
+## Feedback from deeper layers
+
+A Transformer reads in layers. The first layers compute simple features of each word; deeper layers combine them into more abstract ones. When layer 2 looks back at earlier words, it sees only what *layer 2* computed for them. Whatever the deeper layers concluded about those words never flows back down.
+
+[WhiteMatter](https://arxiv.org/abs/2608.18486), from Wenbo Zhang and Xiang Ren at the University of Southern California, changes that. Each layer reads a learned mix of what *every* layer computed for earlier words, deeper ones included: feedback from deep to shallow, through time. The name comes from the brain's white-matter tracts, which connect regions far apart. A small router decides the mix for each word, and layers can share mixes, so the cache can even be smaller than a standard model's.
+
+![How layer 2 reads earlier tokens, in a standard Transformer and in WhiteMatter](../journal/2026-12-11-part2-post/whitematter_diagram.png)
+
+The paper reports that, trained on the same amount of text, WhiteMatter reaches 7.7% lower perplexity than a standard model of the same depth (perplexity measures how well a model predicts the next word; lower is better), comparable to a standard model with 50% more layers. That comparison is at the smaller of its two scales; its largest models have about 1.3 billion parameters. It has a price. Because each word's keys and values now depend on that word's own deeper layers, they can't be computed for a whole sequence at once, as a standard model does in training: WhiteMatter solves for them by iterating, a few passes over the sequence, and training costs **2.3 to 2.5 times** the arithmetic of a standard model.
+
+<details>
+<summary>The details: WhiteMatter's cache, step by step</summary>
+
+**A standard Transformer's cache.** When a Transformer reads a word, each layer turns it into three vectors: a *query* (what this layer is looking for), a *key* (what this word offers, to be matched against later queries) and a *value* (what it passes on when it matches). Attention compares the current word's query with the keys of earlier words and takes a weighted average of their values. An earlier word's keys and values never change, so the model stores them instead of recomputing them for every new word: that store is the *KV cache*. A model with L layers caches L keys and L values per word, and layer ℓ only ever reads what layer ℓ stored.
+
+![What goes into the cache for one word, and who reads it, in a standard Transformer and in WhiteMatter](../journal/2026-12-11-part2-post/kv_cache_diagram.png)
+
+**WhiteMatter's pool.** WhiteMatter fills the cache differently, in three steps for every word ([section 3.1 of the paper](https://arxiv.org/abs/2608.18486)):
+
+1. **Mix.** Take what enters each of the word's L layers and normalise each to a common scale. A small router, a single linear layer, reads these and gives each of k *channels* one weight per layer. Each channel is the weighted sum of the layers. The weights depend on the word, so every word gets its own mix, and they can be negative, so a channel can also express the difference between two layers. Keys and values are mixed separately, each with its own router.
+2. **Project.** Each channel is normalised again and turned into a key and a value by that channel's own projection. These go into the cache: k keys and k values per word, instead of L.
+3. **Read.** Layer ℓ of every later word reads channel ℓ mod k. With k = L (the full cache, "WhiteMatter" in this post), each layer has a channel of its own. With k = L/2 (the half cache), two layers share each channel, and the cache is half the size of a standard model's.
+
+**Why a word can't read itself.** A word's channels mix all of its layers, the last one included, so they exist only once the word has been through the whole model. Its own layers can't read them on the way up. So attention in WhiteMatter is strictly causal: each word reads only earlier words, plus a learned *boundary* entry that gives the first word something to read.
+
+**Generating text stays cheap.** Producing one word at a time, every earlier word's channels are already final. The model runs the new word through its layers once, builds its channels and adds them to the cache. The paper measures 0.99 to 1.03 times a standard model's arithmetic per generated word, and in its speed test WhiteMatter used 39% less peak memory than the standard model while generating.
+
+**Reading a whole sequence at once doesn't.** Training, and reading a prompt, process every word of a sequence in parallel. But each word's channels depend on its layers, and its layers read earlier words' channels. The cache has to equal what the model builds when it reads that same cache: a *fixed point*. WhiteMatter finds it by iteration: start from a guess (each word's embedding standing in for all of its layers), run the model, rebuild the cache from what it computed, and repeat.
+
+![Three ways to fill the cache for a sequence: exact, Jacobi and cyclic](../journal/2026-12-11-part2-post/schedules_diagram.png)
+
+- **Exact:** one word at a time, as when generating. No guess and no repetition, but nothing runs in parallel.
+- **Jacobi** (as in LCKV, an earlier design): every pass runs all the words in parallel, each reading the previous pass's cache. A word sees the other words' updates only on the next pass, so it can take many passes.
+- **Cyclic** (WhiteMatter's): the words are split into g interleaved groups, word i in group i mod g. Within a pass the groups run in turn, each reading the cache as the groups before it just left it, so most words see their neighbours' fresh entries in the same pass. In the paper's test, cyclic iteration with 16 groups came within 1% of exact execution's perplexity in 4 passes, where Jacobi needed 53.
+
+Training runs one cyclic pass without gradients, then two with them (the paper's setting, which I kept, with g = 8). Those extra passes are most of why training costs 2.3 to 2.5 times a standard model's arithmetic.
+
+**In my port,** to fit a laptop: learned positions instead of rotary ones, a plain feed-forward block in each layer, no grouped-query attention, 32-bit numbers throughout, and a router that reads all four layers (the paper's reads every second layer).
+</details>
+
+Two things the paper doesn't test made it a good fit for this part:
+
+- **Learning in the state.** Its evaluations are perplexity and benchmark questions. Nothing measures how fast a model learns from examples in its context, or how it re-adapts when the rule changes. The word "in-context" does not appear in it.
+- **Equal compute.** Every comparison gives both models the same number of training words. At 2.3 to 2.5 times the arithmetic, the fair question is also what a standard model does with the same compute.
+
+So the question for this part: **does richer state make a model better at learning in its state, and is it worth the compute?**
+
+## The experiment
+
+**The tasks.** Synthetic, so that every answer is exactly right or wrong, and small enough to train on a laptop. Three families:
+
+- **Learning from examples.** Each sequence has its own hidden rule, y = w · x, with five numbers in w. The model reads pairs (x, y) and must predict each y before it is shown. After five examples the rule is pinned down exactly, so least squares, the best possible estimator, makes no error from the sixth example on.
+- **Re-adapting after a switch.** The same, but the rule changes without warning at a random pair between the 6th and the 14th. The score is the error on the six pairs from the switch on.
+- **Tracking a state.** A walker on a ring of five places takes steps of ±1: where is it now? And a harder one (s3): a word made of the six ways to shuffle three things, where after each letter the model must say what the shuffles so far amount to, applied one after another. These are classic tests of carrying a state through a sequence. Feedback helped most on [this kind of task](https://arxiv.org/abs/2002.09402) in WhiteMatter's ancestor, the Feedback Transformer.
+
+**The models.** Six of them, each about 0.8 million parameters (4 layers, width 128; the 6-layer one has 1.2 million):
+
+- **Standard, 4 layers:** the baseline.
+- **Standard, 6 layers:** the paper's "50% more layers".
+- **Standard, same compute:** the baseline, trained 2.46 times as long, so it uses as much training arithmetic as WhiteMatter.
+- **WhiteMatter:** every layer reads a mix of all four layers.
+- **WhiteMatter, half cache:** two shared mixes instead of four, half the cache.
+- **WhiteMatter without feedback:** each layer reads only itself and the layers below it, so nothing flows back from deeper layers. It isolates what the feedback itself does.
+
+**What would count.** Written down before the test runs, with the rule that a difference counts only if its 95% interval excludes zero:
+
+- **H1:** WhiteMatter beats the standard 4-layer model on at least two of the three families.
+- **H2:** it still does at the same compute.
+- **H3:** on the families where it wins, removing the feedback makes it worse.
+
+<details>
+<summary>The details: training, seeds, evaluation</summary>
+
+- **Training:** AdamW (learning rate 1e-3, betas 0.9/0.98, weight decay 0.01), 200 warm-up steps then a cosine schedule to 10%, batches of 64, gradient clipping at 1.0, fresh random sequences every step, 10,000 steps (24,600 for the same-compute model). WhiteMatter trains with the paper's schedule: the sequence split into 8 interleaved groups, one pass without gradients, then two with.
+- **Sequences:** 64 steps for the walk and s3; 20 pairs (40 tokens) for the regression tasks.
+- **Seeds and test sets:** every model trained from 5 seeds. Each task's test set (2,048 sequences) was generated once, hashed, and never used for anything but the final scores.
+- **Intervals:** 95%, by a hierarchical bootstrap over training seeds and then test sequences, paired where models share a seed (10,000 resamples).
+- **Evaluation:** WhiteMatter is scored by exact word-by-word execution, not by the paper's three-pass shortcut. A pilot on separate data, judged by rules written before it ran, found the shortcut up to 9% off on the state-tracking task; see "Checking the paper's own claims" below.
+- **Implementation:** a compact port of WhiteMatter's mixing and iteration from the authors' MIT-licensed code, checked on random weights: its iterations converge to exact execution to within 7 × 10⁻⁷.
+</details>
+
+## What happened
+
+### Learning from examples: a small win, on every seed
+
+![Error by number of examples seen, for four of the models and least squares](../journal/2026-12-11-part2-post/regression_by_example.png)
+
+Up to the fifth example, nobody can know the rule, and every model stays close to the least-squares line. From the sixth example on, the rule is pinned down, and the question is how fast each model gets there. WhiteMatter gets there fastest. At the sixth example its error was **0.036**, against **0.102** for the standard 4-layer model and 0.058 for the 6-layer one.
+
+Averaged over all twenty examples:
+
+- **WhiteMatter: 0.1588.** The standard 4-layer model: 0.1655, a difference of −0.0067 [−0.0088, −0.0053]. WhiteMatter was better on every one of the five seeds. Least squares, the floor, is 0.1545 (nobody can beat it on the first five examples), so WhiteMatter closed about 60% of the gap to the best possible.
+- **Same compute:** still ahead. The standard model trained 2.46 times as long reached 0.1632; the difference is −0.0044 [−0.0057, −0.0034].
+- **50% more layers:** a tie. The 6-layer standard model reached 0.1596, a difference of −0.0008 [−0.0016, +0.0001].
+
+One thing I can't explain. After the 12th example, WhiteMatter's error *rose* again in three of the five seeds, and slightly in a fourth, while the standard models stayed flat. By the 20th example it was worse than both standard models. It barely moves the averages, because by then every model is close to zero, and I don't know why it happens.
+
+### Tracking a state: it depends on the seed
+
+![Error on s3 and after the switch, one dot per training seed](../journal/2026-12-11-part2-post/seeds.png)
+
+The walk on a ring turned out too easy: every model tracked it almost perfectly (at most 0.14% wrong). So the state-tracking family was decided by s3, the shuffles.
+
+There, WhiteMatter's error ranged from **0.198 to 0.712** across its five seeds. Three of its seeds beat every standard model; two lost to all of them. The standard models were far more consistent (0.49 to 0.59). On average WhiteMatter was ahead, 0.47 against 0.55 for the standard 4-layer model, but the 95% interval on the difference includes zero. The paper's main results don't state seeds; from a single seed, this comparison could have shown a large win or a clear loss.
+
+### Re-adapting after a switch: far from the oracle
+
+When the rule changes mid-sequence, every model struggled. An oracle that knows when the switch happened, and fits only the pairs since, averages 0.51 over the six pairs after it. Seed by seed, the models ranged from 0.64 to 0.84. WhiteMatter's four best seeds (0.64 to 0.68) beat every seed of the standard 4-layer model (0.73 to 0.74); its fifth was worse than all of them (0.805). The difference, −0.047 [−0.083, +0.011], doesn't exclude zero.
+
+### The verdict
+
+![Error by task family for every model, with 95% intervals](../journal/2026-12-11-part2-post/family_errors.png)
+
+| What would count (fixed before the test) | Result | Verdict |
+| --- | --- | --- |
+| **H1:** beats the standard 4-layer model on 2 of 3 families | Only on learning from examples | **Fails** |
+| **H2:** still does at the same compute | Only on learning from examples | **Fails** |
+| **H3:** without feedback, worse where it won | Yes, on learning from examples: +0.010 [+0.006, +0.016] | **Passes** |
+
+H3 needs a caveat. WhiteMatter without feedback turned out worse than the plain standard model on all three families. Its design (each layer mixing itself and the layers below) seems to be a handicap in itself. So H3 shows that the feedback matters *inside* WhiteMatter, but not that the feedback is what puts it ahead of a standard model. Of WhiteMatter's 0.010 advantage over the no-feedback version, a third (0.0034) only makes up for that version being worse than the standard model.
+
+### Half the cache
+
+One result I didn't predict, and so can't claim. WhiteMatter with half the cache beat the standard 4-layer model on **all three families**, with intervals that exclude zero on each: −0.049 [−0.075, −0.019] for tracking a state, −0.0072 [−0.0088, −0.0058] for learning from examples, −0.053 [−0.082, −0.019] after the switch. It costs less than full WhiteMatter (2.15 times the standard model's training arithmetic, against 2.46), and it was more consistent across seeds on s3 (0.40 to 0.52). It wasn't one of the comparisons I fixed in advance, and among several comparisons made only to describe, one can come out like this by chance. It is a lead worth a proper test, not a finding.
+
+### What it costs
+
+| Model | Training arithmetic | Training time on the laptop |
+| --- | --- | --- |
+| Standard, 4 layers | 1× | 1× (10 minutes) |
+| Standard, 6 layers | 1.5× | 1.6× |
+| Standard, same compute | 2.46× | 2.7× |
+| WhiteMatter without feedback | 1.56× | 2.9× |
+| WhiteMatter, half cache | 2.15× | 5.9× |
+| WhiteMatter | **2.46×** | **6.5×** (65 minutes) |
+
+Training time is the median per run, with four runs sharing the laptop's GPU.
+
+The arithmetic matches the paper's 2.32 to 2.50 times. The time doesn't: on a laptop GPU, a model this small is limited by how many separate small computations it launches, and WhiteMatter's iteration runs 8 groups × 3 passes one after another. On the hardware and scale the paper used, the time gap would differ. Either way, the cheapest way I found to buy WhiteMatter's gain on learning from examples was two more layers: 1.5 times the arithmetic, 1.6 times the time.
+
+### Checking the paper's own claims
+
+WhiteMatter's keys and values are a fixed point, found by iteration, and the paper makes two claims about that iteration. I checked both on the twenty trained WhiteMatter models.
+
+![Gap between iterated and exact execution, by number of passes](../journal/2026-12-11-part2-results/convergence.png)
+
+- **Its iteration converges fast.** Reproduced. Processing the sequence in 8 interleaved groups, the paper's schedule came within 1% of exact execution (by perplexity, as the paper measures it) in a median of **3 passes**. The simpler alternative (all words at once, every pass) hadn't got there after 16 passes on 12 of the 20 models.
+- **Three passes are as good as exact execution.** Not reproduced, by the test I had set. The paper reports perplexities within 1% of each other; by that measure, three passes got there on 14 of the 20 models. I had asked for more: each task's own error within 1%, on at least 16 of the 20. Only 6 were. The pilot had already shown the gap, which is why every number above comes from exact execution.
+
+The most striking case was WhiteMatter's best model on s3, the one with error 0.198. Run with the paper's three passes, the same model scored 0.498. It had been trained through three-pass iteration, yet exact execution, a computation its training never ran end to end, was far better at the task. I don't know why, and with one model it may be luck.
+
+## What it means
+
+- **State is a real place to learn.** Models of under a million parameters learned a new rule from a handful of examples, coming close to the best possible a few examples after the rule was pinned down, and all of it vanished when the sequence ended. By construction, nothing one sequence taught could reach the next. That is the guarantee part 1's chatbot lacked.
+- **Feedback from deeper layers helps a little, and depth helps as much for less.** On learning from examples, WhiteMatter's gain was small, real and consistent across seeds. It held up at equal compute, but a standard model with 50% more layers matched it for less arithmetic and far less time.
+- **On harder tasks, WhiteMatter's seed mattered more than its design.** On tracking shuffles and re-adapting after a switch, WhiteMatter's results spread across seeds far more widely than the standard models', from the best of any model to the worst. One seed per model would have told either story.
+- **The state learns but does not keep.** Everything the model picked up in a sequence was gone at the end of it. Learning that lasts has to live somewhere else, and the rest of the series is about where, and at what cost.
+
+## Caveats
+
+- **Tiny models, synthetic tasks.** About a million parameters, 10,000 training steps, sequences of 40 to 64 tokens. The paper's gains are at up to 1.3 billion parameters on real text; at that scale the picture may differ.
+- **My own port.** I reimplemented WhiteMatter's mixing and iteration from the authors' code rather than running their package, and checked it against exact execution, which defines what the iteration should reach, but not against their package. Its failure on the three-pass claim may come from my port, the tiny scale, or both.
+- **Five seeds.** Intervals over five seeds are rough, and tend to be too narrow rather than too wide. That makes the wide ones on s3 and the switch more telling, not less.
+- **The no-feedback version is not a clean ablation.** It was worse than a standard model everywhere, so it removes more than the feedback.
+- **Memory not measured.** The paper reports WhiteMatter using 39% less peak memory than a standard model when generating text; I didn't measure memory here.
+
+## Versions
+
+A MacBook Pro (Apple M4 Pro, 24 GB); Python 3.12.16, PyTorch 2.15.0, training on the GPU through `mps`, four runs at a time. WhiteMatter's code read at commit `049743c`. Bootstrap: 10,000 resamples, seed 0.
+
+**Next, in part 3:** learning in the wiring, in networks that can change which of their neurons connect.
