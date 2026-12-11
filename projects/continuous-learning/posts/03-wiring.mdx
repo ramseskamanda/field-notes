@@ -78,7 +78,7 @@ Three change how strongly neurons connect, and serve as references:
 - **B, replay:** the same, plus a small memory of 100 images per digit from each earlier task, mixed into every training step. The standard strong baseline.
 - **F, EWC:** the same, with a penalty that holds the weights that mattered for earlier tasks near their old values ([elastic weight consolidation](https://arxiv.org/abs/1612.00796), in its online form).
 
-Five are wired neuron by neuron: 1,024 hidden neurons in two levels, wired at random with connections that may skip a level. Four of them change their wiring as they learn.
+Five are wired neuron by neuron: 1,024 hidden neurons in two levels of 512, wired at random with connections that may skip a level. Four of them change their wiring as they learn.
 
 - **C, fixed free wiring:** wired once at random, as in Freewire's MNIST example. Only the strengths train.
 - **D, rewiring by SET's rule:** every few hundred steps, cut the weakest connections (10 or 30% of them) and grow as many new ones at random. This is [Sparse Evolutionary Training](https://arxiv.org/abs/1707.04780), the classic rule for training a network while rewiring it.
@@ -99,6 +99,7 @@ Five are wired neuron by neuron: 1,024 hidden neurons in two levels, wired at ra
 - **Equal tuning:** each network tried 6 settings per stream (three learning rates, crossed with its own setting: batch size, replay weight, EWC's strength, or the fraction rewired) on a separate validation split, before any test run. The best went to the test runs.
 - **Not told the task:** each image trains against its own task's two digits only, the output handling SpaceNet uses; replay trains against every digit seen so far. With a loss over all digits seen, every network without replay scored 0% on earlier tasks in a trial run, which would have decided the comparison by the loss rather than the wiring.
 - **E's shares:** with T tasks, each task gets 512/T neurons per level and 1/T of the connections. So E must know how many tasks are coming, which is why it doesn't run on the 100-task stream.
+- **E's outputs:** each task gets outputs of its own (two on Split MNIST, ten on Permuted MNIST), frozen with its neurons when the task ends. Each output reads 256 neurons drawn at random from the task's own and earlier tasks' (all of them, while fewer than 256 exist).
 - **Fresh networks:** C's shape, trained on one task alone with C's settings, for the ability-to-learn comparisons.
 - **Seeds and intervals:** every network trained from 5 seeds and scored on MNIST's 10,000 test images. 95% intervals by a hierarchical bootstrap over seeds and then test images, paired where networks share a seed (10,000 resamples).
 </details>

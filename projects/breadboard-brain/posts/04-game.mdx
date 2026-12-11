@@ -161,7 +161,7 @@ Before any player was tuned, I wrote down seven guesses about how they would do.
 
 ### Speed or a rest: one of the two
 
-The threshold unit with both senses plays perfectly: all 20 courses clean on each of levels 1 to 3. I expected it to need the speed sense. It doesn't: without speed, the best threshold unit waits a quarter of a second between flaps and plays perfectly too. That guess didn't hold. Take away both the speed sense and the wait, though, and it passes about two gaps before it crashes, every time into the top.
+The threshold unit with both senses plays perfectly: all 20 courses clean on each of levels 1 to 3. I expected it to need the speed sense. It doesn't: without speed, the best threshold unit waits at least 225 ms between flaps, just under a quarter of a second, and plays perfectly too. That guess didn't hold. Take away both the speed sense and the wait, though, and it passes about two gaps before it crashes, every time into the top.
 
 The reason is that a kick takes time to show. Right after a flap the firefly is rising, but it is still low. A player that senses speed sees the rise and holds off. A player that can't sense speed, but has to wait, holds off anyway. Either way, each kick gets time to work before the next one. A player with neither flaps at every chance while it is low, the kicks pile up, and it shoots through the gap into the top.
 
@@ -229,7 +229,7 @@ In the measurements, the game is a test bench wrapped around the circuit, in ngs
 - **The neuron:** part 1's integrate-and-fire circuit (1 µF and 100 kΩ, an LM393 comparator at 2.5 V, an NE555 one-shot and a 2N7000 reset), with the 555's timing resistor at 909 kΩ instead of 91 kΩ: $1.1 \times 909\text{ k}\Omega \times 100\text{ nF}$ = 100 ms. Part 1's input current source is replaced by the sensory stage.
 - **The senses as voltages:** the game sets $s_e$ = 2.5 V + 2 V/H · $e$, and $s_w$ = 2.5 V + 1 V/(H/s) · $w$, where $w = -v$ is the falling speed.
 - **The adder:** one half of an MCP6002, an inverting summer around a 2.5 V reference (two 100 kΩ). Feedback 91 kΩ; 113 kΩ from $s_e$, 226 kΩ from $s_w$, and 100 kΩ to ground for the offset.
-- **The current:** the other half of the MCP6002, a 2N3906 and 10 kΩ make a current source, (5 V − the adder's output)/10 kΩ, into the membrane through a 1N4148.
+- **The current:** the other half of the MCP6002, a 2N3906 and 10 kΩ make a current source, (5 V − the adder's output)/10 kΩ, into the membrane through a 1N4148. When the drive would fall below zero, the adder's output stops at the 5 V rail and the source turns off: that is the $\max(0, \cdot)$.
 - **From the part values:** $D_0$ = 2.25 V, $g_e$ = 16.1 V/H, $g_v$ = 4.03 V·s/H, against the model's 2.25, 16 and 4.
 
 **The test bench in ngspice.** Two 1 F capacitors integrate the firefly's speed and height, driven by behavioural sources for gravity and drag. An ideal one-shot turns each rising edge of the 555's output into one kick, and a piecewise-linear source holds the next gap's centre. Python scores the saved height against the course with the model's own rules. The 555 fires once at power-up, so the bench holds the membrane at rest and the firefly still for the first 0.5 s, then starts the game.
@@ -299,7 +299,7 @@ A button lets you take over, as in the game at the top of this post. Through the
 <Details summary="The Pico's board, part by part">
 
 - **The Pico's pins:** GP16 and GP17, PWM at 20 kHz, for the two senses; GP15 for the spikes; GP14 for the button, to ground, with the Pico's own pull-up; GP4 and GP5, I2C, for the SSD1306 OLED at address 0x3C.
-- **The smoothing:** each sense is a T, 30 kΩ, then 100 nF to ground, then 30 kΩ into the summing node (for $e$), and 91 kΩ, 33 nF and 91 kΩ (for $w$). The inner resistors take the places of R1 (113 kΩ) and R2 (226 kΩ) on the sensory board. Each filter's time constant is 1.5 ms.
+- **The smoothing:** each sense is a T, 30 kΩ, then 100 nF to ground, then 30 kΩ into the summing node (for $e$), and 91 kΩ, 33 nF and 91 kΩ (for $w$). The Ts take the places of R1 (113 kΩ) and R2 (226 kΩ) on the sensory board. To a steady signal they are 60 kΩ and 182 kΩ, so the Pico's voltages shrink by the same ratios to give the same currents. Each filter's time constant is 1.5 ms.
 - **The arithmetic:** the summing node sits at 2.5 V, so the Pico sets its duty $d$ to $3.3\text{ V}\cdot d = 2.5\text{ V} + 1.062\text{ V/H}\cdot e$, and to $2.5\text{ V} + 0.805\text{ V/(H/s)}\cdot w$. That gives the same currents as $s_e$ and $s_w$ did, so the neuron's drive is unchanged. The duty runs out at 0 and 1, which limits $e$ to −2.35…+0.75 H and $w$ to −3.1…+0.99 H/s. Beyond $e$ = 0.75 H the neuron already fires at 8.4 spikes a second.
 - **The spike divider:** 10 kΩ and 22 kΩ turn 5 V into 3.4 V, under the Pico's limit of 3.63 V. The 555's own high level, about 3.45 V, becomes 2.37 V, above the pin's 2.0 V threshold.
 - **The program:** MicroPython, the same physics as the reference, solved exactly between flaps, on the post's test courses of levels 1 and 2. Each spike's interrupt records its time, and the flap is applied at that time. Each pass of the main loop sends one eighth of the screen, so the senses are updated every few milliseconds.
