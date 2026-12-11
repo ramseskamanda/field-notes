@@ -1,0 +1,593 @@
+---
+// Three ways to wire a network that learns ten tasks in a row: fixed random wiring, rewiring by SET's rule, and
+// protect and rewire. The network is a toy, animated from wiring-animation.ts; the chart beside it is measured
+// (Part 3's test runs, Permuted MNIST: accuracy on the first task after each later task, mean of 5 seeds).
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="wireanim" data-wireanim>
+	<div class="wa-head">
+		<p class="wa-label">Three ways to wire</p>
+		<div class="wa-modes" role="group" aria-label="Wiring rule">
+			<button type="button" class="wa-mode" data-mode="C" aria-pressed="false">Fixed</button>
+			<button type="button" class="wa-mode" data-mode="D" aria-pressed="false">Rewiring (SET)</button>
+			<button type="button" class="wa-mode" data-mode="E" aria-pressed="true">Protect and rewire</button>
+		</div>
+	</div>
+	<div class="wa-body">
+		<svg
+			class="wa-net"
+			viewBox="0 0 520 404"
+			role="img"
+			aria-label="A small network: 8 inputs on the left, two columns of 20 neurons, and one output per task on the right, with lines for its connections. It learns ten tasks in a row under the chosen wiring rule."
+			data-net
+		>
+			<g data-edges></g>
+			<g data-nodes></g>
+			<g class="wa-axis-labels" aria-hidden="true">
+				<text x="40" y="398">inputs</text>
+				<text x="190" y="398">level 1</text>
+				<text x="340" y="398">level 2</text>
+				<text x="480" y="398">outputs</text>
+			</g>
+		</svg>
+		<div class="wa-side">
+			<p class="wa-side-label">Task 1, measured</p>
+			<svg
+				class="wa-chart"
+				viewBox="0 0 262 190"
+				role="img"
+				aria-label="Measured accuracy on the first task of Permuted MNIST after each of ten tasks, for the three wiring rules."
+				data-chart
+			></svg>
+			<p class="wa-side-note">
+				Accuracy on Permuted MNIST's first task after each later task, in the real networks: mean of 5 seeds.
+			</p>
+		</div>
+	</div>
+	<div class="wa-foot">
+		<button class="wa-text-button" type="button" data-play aria-pressed="true">Pause</button>
+		<button class="wa-text-button" type="button" data-restart>Restart</button>
+		<p class="wa-status" role="status" aria-live="polite" data-status>&nbsp;</p>
+	</div>
+	<p class="wa-caption">
+		{
+			caption ??
+				'A toy network learns ten tasks in a row, with the same 150 connections under every rule. Fixed: the wiring never changes, and every strength changes with every task. Rewiring: the weakest connections are cut (dashed) and regrown at random (orange). Protect and rewire: each task gets two neurons per level of its own (light blue), frozen when the task ends (dark blue). Line width is strength. The network is an illustration; the chart beside it is measured on the real networks.'
+		}
+	</p>
+</section>
+
+<script>
+	import {
+		DURATION,
+		N_IN,
+		LEVEL,
+		TASKS,
+		TASK_MS,
+		TASK1,
+		l1,
+		l2,
+		out,
+		role,
+		taskOf,
+		timeline,
+		type Ev,
+		type Mode,
+	} from './wiring-animation';
+
+	const SVG = 'http://www.w3.org/2000/svg';
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const css = getComputedStyle(document.documentElement);
+	const colour = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+	const ACCENT = colour('--accent', '#1f4ebf');
+	const INK2 = colour('--ink-2', '#52514e');
+	const INK4 = colour('--ink-4', '#8a8984');
+	const ORANGE = '#e8651f'; // rewiring: the series' colour for free wiring in the Part 3 figures
+	const LINE: Record<Mode, string> = { C: INK2, D: ORANGE, E: ACCENT };
+	const NAME: Record<Mode, string> = { C: 'Fixed', D: 'Rewiring', E: 'Protect' };
+
+	const el = (tag: string, attrs: Record<string, string | number> = {}) => {
+		const node = document.createElementNS(SVG, tag);
+		for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+		return node;
+	};
+
+	// Node positions in the network's viewBox (520 x 404).
+	const spread = (n: number, top: number, bottom: number) =>
+		Array.from({ length: n }, (_, i) => (n === 1 ? (top + bottom) / 2 : top + ((bottom - top) * i) / (n - 1)));
+	const POS: [number, number][] = [];
+	spread(N_IN, 92, 292).forEach((y) => POS.push([40, y]));
+	spread(LEVEL, 18, 366).forEach((y) => POS.push([190, y]));
+	spread(LEVEL, 18, 366).forEach((y) => POS.push([340, y]));
+	spread(TASKS, 52, 332).forEach((y) => POS.push([480, y]));
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-wireanim]')) {
+		const edgesG = root.querySelector<SVGGElement>('[data-edges]')!;
+		const nodesG = root.querySelector<SVGGElement>('[data-nodes]')!;
+		const chart = root.querySelector<SVGSVGElement>('[data-chart]')!;
+		const status = root.querySelector<HTMLElement>('[data-status]')!;
+		const playButton = root.querySelector<HTMLButtonElement>('[data-play]')!;
+		const restartButton = root.querySelector<HTMLButtonElement>('[data-restart]')!;
+		const modeButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-mode]')];
+
+		let mode: Mode = 'E';
+		let events: Ev[] = [];
+		let cursor = 0;
+		let clock = 0; // ms into the film
+		let task = -1;
+		let shown = 0; // measured points drawn so far
+		let moved = 0;
+		let frozen = 0;
+		let playing = !reduced;
+		const edgeEls = new Map<number, SVGLineElement>();
+		const edgeOwner = new Map<number, number>();
+		const nodeEls: SVGCircleElement[] = [];
+
+		// --- the network -------------------------------------------------------------------------------------
+		const radius = (n: number) => (role(n) === 'input' ? 4.5 : role(n) === 'output' ? 6 : 5);
+		const buildNodes = () => {
+			nodesG.replaceChildren();
+			nodeEls.length = 0;
+			for (let n = 0; n < POS.length; n++) {
+				const c = el('circle', { cx: POS[n][0], cy: POS[n][1], r: radius(n), class: `wa-node wa-${role(n)}` });
+				nodesG.append(c);
+				nodeEls.push(c as SVGCircleElement);
+			}
+		};
+		const width = (w: number) => (0.35 + 1.9 * w).toFixed(2);
+		const addEdge = (e: Extract<Ev, { kind: 'add' }>) => {
+			const { id, src, dst, owner, w } = e.edge;
+			const line = el('line', {
+				x1: POS[src][0],
+				y1: POS[src][1],
+				x2: POS[dst][0],
+				y2: POS[dst][1],
+				pathLength: 1,
+				class: 'wa-edge',
+				'stroke-width': width(w),
+			}) as SVGLineElement;
+			if (mode === 'E') line.classList.add(owner === task ? 'is-learning' : 'is-frozen');
+			if (e.fresh && !reduced) {
+				line.classList.add('is-new');
+				setTimeout(() => line.classList.remove('is-new'), 1100);
+			}
+			edgesG.append(line);
+			edgeEls.set(id, line);
+			edgeOwner.set(id, owner);
+		};
+		const cutEdge = (id: number) => {
+			const line = edgeEls.get(id);
+			if (!line) return;
+			edgeEls.delete(id);
+			moved += 1;
+			if (reduced) return line.remove();
+			line.classList.add('is-cut');
+			setTimeout(() => line.remove(), 1000);
+		};
+
+		// --- the measured chart --------------------------------------------------------------------------------
+		const X = (k: number) => 34 + (k * 136) / (TASKS - 1); // k = 0..9 (after task k + 1); labels go to the right
+		const Y = (v: number) => 12 + ((100 - v) * 148) / 100;
+		const buildChart = () => {
+			chart.replaceChildren();
+			for (const v of [0, 50, 100]) {
+				chart.append(el('line', { x1: 34, x2: X(TASKS - 1), y1: Y(v), y2: Y(v), class: 'wa-grid' }));
+				const t = el('text', { x: 28, y: Y(v) + 3, class: 'wa-tick', 'text-anchor': 'end' });
+				t.textContent = `${v}%`;
+				chart.append(t);
+			}
+			for (const [k, label] of [
+				[0, '1'],
+				[TASKS - 1, '10'],
+			] as const) {
+				const t = el('text', { x: X(k), y: 178, class: 'wa-tick', 'text-anchor': 'middle' });
+				t.textContent = label;
+				chart.append(t);
+			}
+			const t = el('text', { x: X(4.5), y: 178, class: 'wa-tick', 'text-anchor': 'middle' });
+			t.textContent = 'after task';
+			chart.append(t);
+			for (const m of ['C', 'D', 'E'] as Mode[]) {
+				chart.append(el('polyline', { class: `wa-series${m === mode ? ' is-on' : ''}`, 'data-series': m, stroke: m === mode ? LINE[m] : INK4, 'stroke-opacity': m === mode ? 1 : 0.5 }));
+				chart.append(el('circle', { r: m === mode ? 3.4 : 2.4, class: 'wa-dot', 'data-dot': m, fill: m === mode ? LINE[m] : INK4, opacity: 0 }));
+				const lab = el('text', { class: `wa-end${m === mode ? ' is-on' : ''}`, 'data-end': m, opacity: 0 });
+				chart.append(lab);
+			}
+		};
+		const drawChart = () => {
+			const ends: { m: Mode; y: number }[] = [];
+			for (const m of ['C', 'D', 'E'] as Mode[]) {
+				const vals = TASK1[m].slice(0, shown);
+				const line = chart.querySelector(`[data-series="${m}"]`)!;
+				line.setAttribute('points', vals.map((v, k) => `${X(k).toFixed(1)},${Y(v).toFixed(1)}`).join(' '));
+				const dot = chart.querySelector(`[data-dot="${m}"]`)!;
+				const lab = chart.querySelector(`[data-end="${m}"]`)!;
+				if (!shown) {
+					dot.setAttribute('opacity', '0');
+					lab.setAttribute('opacity', '0');
+					continue;
+				}
+				const v = vals[shown - 1];
+				dot.setAttribute('cx', X(shown - 1).toFixed(1));
+				dot.setAttribute('cy', Y(v).toFixed(1));
+				dot.setAttribute('opacity', '1');
+				lab.textContent = m === mode ? `${NAME[m]} ${v.toFixed(1)}%` : NAME[m];
+				lab.setAttribute('opacity', '1');
+				ends.push({ m, y: Y(v) });
+			}
+			// End labels sit to the right of the newest point, nudged apart so they never overlap.
+			ends.sort((a, b) => a.y - b.y);
+			let last = -Infinity;
+			for (const e of ends) {
+				const y = Math.max(e.y, last + 11);
+				last = y;
+				const lab = chart.querySelector(`[data-end="${e.m}"]`)!;
+				lab.setAttribute('x', (X(shown - 1) + 7).toFixed(1));
+				lab.setAttribute('y', (y + 3.5).toFixed(1));
+			}
+		};
+
+		// --- the film ---------------------------------------------------------------------------------------------
+		const say = () => {
+			const k = Math.max(0, task) + 1;
+			const done = clock >= TASKS * TASK_MS;
+			const head = done ? 'All 10 tasks learned' : `Task ${k} of ${TASKS}`;
+			const tail =
+				mode === 'C'
+					? 'wiring fixed; every strength changes'
+					: mode === 'D'
+						? `${moved} connections moved`
+						: `${frozen} ${frozen === 1 ? 'task' : 'tasks'} frozen`;
+			const text = `${head} · ${tail}`;
+			if (status.textContent !== text) status.textContent = text;
+		};
+		const apply = (e: Ev) => {
+			switch (e.kind) {
+				case 'task':
+					task = e.task;
+					nodeEls.forEach((c, n) => c.classList.toggle('is-current', role(n) === 'output' && taskOf(n) === task));
+					break;
+				case 'add':
+					addEdge(e);
+					break;
+				case 'cut':
+					cutEdge(e.id);
+					break;
+				case 'weights':
+					for (const [id, w] of e.updates) edgeEls.get(id)?.setAttribute('stroke-width', width(w));
+					break;
+				case 'own':
+					for (let n = 0; n < nodeEls.length; n++) {
+						if (role(n) !== 'input' && taskOf(n) === e.task) nodeEls[n].classList.add('is-learning');
+					}
+					break;
+				case 'freeze':
+					frozen += 1;
+					for (let n = 0; n < nodeEls.length; n++) {
+						if (role(n) !== 'input' && taskOf(n) === e.task) {
+							nodeEls[n].classList.remove('is-learning');
+							nodeEls[n].classList.add('is-frozen');
+						}
+					}
+					for (const [id, line] of edgeEls) {
+						if (edgeOwner.get(id) === e.task) {
+							line.classList.remove('is-learning');
+							line.classList.add('is-frozen');
+						}
+					}
+					break;
+				case 'done':
+					shown = e.task + 1;
+					drawChart();
+					break;
+			}
+		};
+		const seek = (to: number) => {
+			clock = to;
+			while (cursor < events.length && events[cursor].t <= clock) apply(events[cursor++]);
+			say();
+		};
+		const start = (m: Mode) => {
+			mode = m;
+			for (const b of modeButtons) b.setAttribute('aria-pressed', String(b.dataset.mode === m));
+			root.dataset.mode = m;
+			events = timeline(m);
+			cursor = 0;
+			clock = 0;
+			task = -1;
+			shown = 0;
+			moved = 0;
+			frozen = 0;
+			edgesG.replaceChildren();
+			edgeEls.clear();
+			edgeOwner.clear();
+			buildNodes();
+			buildChart();
+			drawChart();
+			seek(0);
+			if (reduced) seek(TASK_MS - 1); // no motion: show each task finished, one per click
+		};
+
+		// Controls. With reduced motion there is no playback: the button steps one task at a time.
+		const setPlaying = (on: boolean) => {
+			playing = on;
+			playButton.setAttribute('aria-pressed', String(on));
+			playButton.textContent = on ? 'Pause' : 'Play';
+		};
+		if (reduced) {
+			playButton.textContent = 'Next task';
+			playButton.removeAttribute('aria-pressed');
+			playButton.addEventListener('click', () => {
+				const next = Math.min(TASKS, Math.floor(clock / TASK_MS) + 2);
+				seek(next * TASK_MS - 1);
+			});
+		} else {
+			playButton.addEventListener('click', () => setPlaying(!playing));
+		}
+		restartButton.addEventListener('click', () => start(mode));
+		for (const b of modeButtons) b.addEventListener('click', () => start(b.dataset.mode as Mode));
+
+		start('E');
+
+		if (!reduced) {
+			let visible = false;
+			let running = false;
+			let then = 0;
+			const frame = (now: number) => {
+				if (!visible) {
+					running = false;
+					return;
+				}
+				const dt = Math.min(200, now - then); // a long gap (a background tab) is not caught up
+				then = now;
+				if (playing) {
+					if (clock + dt >= DURATION) start(mode);
+					else seek(clock + dt);
+				}
+				requestAnimationFrame(frame);
+			};
+			new IntersectionObserver(([entry]) => {
+				visible = entry.isIntersecting;
+				if (visible && !running) {
+					running = true;
+					then = performance.now();
+					requestAnimationFrame(frame);
+				}
+			}).observe(root);
+		}
+	}
+</script>
+
+<style>
+	.wireanim {
+		margin: 2.5rem 0 2.75rem; /* the site's figure spacing */
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+	}
+	.wa-head,
+	.wa-foot {
+		display: flex;
+		align-items: baseline;
+		gap: 1rem;
+	}
+	.wa-head {
+		flex-wrap: wrap;
+		justify-content: space-between;
+		row-gap: 0.5rem;
+		margin-bottom: 0.75rem;
+		padding-bottom: 0.5rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.wa-label,
+	.wa-side-label,
+	.wa-status,
+	.wa-text-button {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.wa-modes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+	}
+	.wa-mode {
+		padding: 0.3rem 0.65rem;
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 2px;
+		background: transparent;
+		color: var(--ink-2, #52514e);
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		font-size: var(--fs-small, 0.8125rem);
+		cursor: pointer;
+	}
+	.wa-mode:hover {
+		border-color: var(--accent, #1f4ebf);
+		color: var(--accent, #1f4ebf);
+	}
+	.wa-mode[aria-pressed='true'] {
+		border-color: var(--accent, #1f4ebf);
+		background: var(--accent, #1f4ebf);
+		color: #fff;
+	}
+	.wa-body {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+		gap: 1.25rem;
+		align-items: start;
+	}
+	@media (max-width: 40rem) {
+		.wa-body {
+			grid-template-columns: 1fr;
+		}
+		.wa-side {
+			max-width: 17rem; /* stacked, the chart keeps the size it has beside the network */
+		}
+	}
+	.wa-net,
+	.wa-chart {
+		display: block;
+		width: 100%;
+		height: auto;
+		overflow: visible;
+	}
+	.wa-side-label {
+		margin-bottom: 0.4rem;
+	}
+	.wa-side-note {
+		margin: 0.4rem 0 0;
+		font-size: var(--fs-label, 0.6875rem);
+		line-height: 1.45;
+		color: var(--ink-3, #6b6a66);
+	}
+	/* The chart's ticks, labels, grid and lines are made by the script too, so these are global within the figure. */
+	.wa-axis-labels text,
+	.wireanim :global(.wa-tick),
+	.wireanim :global(.wa-end) {
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: 10px;
+		fill: var(--ink-3, #6b6a66);
+	}
+	.wa-axis-labels text {
+		font-size: 14px;
+	}
+	.wireanim :global(.wa-tick),
+	.wireanim :global(.wa-end) {
+		font-size: 11px;
+	}
+	.wa-axis-labels text {
+		text-anchor: middle;
+	}
+	.wireanim :global(.wa-end.is-on) {
+		fill: var(--text, #1b1b19);
+		font-weight: 600;
+	}
+	.wireanim :global(.wa-grid) {
+		stroke: var(--rule, #e4e3df);
+		stroke-width: 1;
+	}
+	.wireanim :global(.wa-series) {
+		fill: none;
+		stroke-width: 1.4;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+	.wireanim :global(.wa-series.is-on) {
+		stroke-width: 2.2;
+	}
+	.wa-foot {
+		flex-wrap: wrap;
+		row-gap: 0.35rem;
+		margin-top: 0.6rem;
+		padding-top: 0.5rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+	}
+	.wa-text-button {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--ink-2, #52514e);
+		cursor: pointer;
+	}
+	.wa-text-button:hover {
+		color: var(--accent, #1f4ebf);
+	}
+	.wa-mode:focus-visible,
+	.wa-text-button:focus-visible {
+		outline: 2px solid var(--accent, #1f4ebf);
+		outline-offset: 2px;
+	}
+	.wa-status {
+		margin-left: auto;
+		letter-spacing: 0;
+		text-transform: none;
+		color: var(--text, #1b1b19);
+	}
+	.wa-caption {
+		margin: 0.9rem 0 0;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-2, #52514e);
+	}
+
+	/* The network. Styles reach SVG elements made by the script, so they are global within this figure. */
+	.wireanim :global(.wa-edge) {
+		stroke: #b9b8b3;
+		stroke-linecap: round;
+		stroke-dasharray: 1;
+		stroke-dashoffset: 0;
+		transition:
+			stroke 0.6s ease,
+			stroke-width 0.38s ease,
+			opacity 0.6s ease;
+	}
+	.wireanim :global(.wa-edge.is-learning) {
+		stroke: #9db4ea;
+	}
+	.wireanim :global(.wa-edge.is-frozen) {
+		stroke: var(--accent, #1f4ebf);
+		opacity: 0.45;
+	}
+	.wireanim :global(.wa-edge.is-new) {
+		stroke: #e8651f;
+		stroke-width: 1.8px; /* CSS outranks the line's own width while it is new; then it eases to its strength */
+		animation: wa-grow 0.55s ease-out both;
+	}
+	.wireanim[data-mode='E'] :global(.wa-edge.is-new) {
+		stroke: #9db4ea;
+	}
+	.wireanim :global(.wa-edge.is-cut) {
+		stroke: #e8651f;
+		stroke-width: 1.4px;
+		stroke-dasharray: 0.03 0.03;
+		opacity: 0;
+		transition:
+			stroke 0.15s ease,
+			opacity 0.5s ease 0.45s; /* show the cut, dashed, then let it fade */
+	}
+	@keyframes wa-grow {
+		from {
+			stroke-dashoffset: 1;
+		}
+		to {
+			stroke-dashoffset: 0;
+		}
+	}
+	.wireanim :global(.wa-node) {
+		fill: var(--paper, #fff);
+		stroke: var(--ink-4, #8a8984);
+		stroke-width: 1;
+		transition:
+			fill 0.5s ease,
+			stroke 0.5s ease;
+	}
+	.wireanim :global(.wa-node.wa-input) {
+		fill: var(--wash, #f3f3f1);
+	}
+	.wireanim :global(.wa-node.is-learning) {
+		fill: #9db4ea;
+		stroke: #6f8fdc;
+	}
+	.wireanim :global(.wa-node.is-frozen) {
+		fill: var(--accent, #1f4ebf);
+		stroke: var(--accent, #1f4ebf);
+	}
+	.wireanim :global(.wa-node.wa-output.is-current) {
+		stroke: var(--text, #1b1b19);
+		stroke-width: 2;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.wireanim :global(.wa-edge),
+		.wireanim :global(.wa-node) {
+			transition: none;
+			animation: none;
+		}
+	}
+</style>

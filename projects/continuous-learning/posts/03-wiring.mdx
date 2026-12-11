@@ -1,0 +1,219 @@
+---
+title: "Learning in the wiring"
+description: "Can a network keep learning by changing which of its neurons connect, not only how strongly? Giving each task neurons of its own stopped forgetting, at about half the compute. Shuffling connections around made things worse."
+date: 2026-12-11
+part: 3
+draft: false
+---
+
+import WiringAnimation from '../site/src/components/WiringAnimation.astro';
+
+# Learning in the wiring
+
+*Continuous Learning, part 3. December 2026.*
+
+**Short answer: yes, if each task gets neurons of its own; no, if connections just move around.** I trained small networks on a stream of tasks, one after another, where every network had the same number of connections and only the wiring rule differed. A network that gave each new task its own neurons and connections, then froze them, forgot nothing on the two streams where it is told which task it faces. It beat the same network with fixed random wiring by 16.6 points on Permuted MNIST, and by 9.6 when it has to tell all the digits apart without being told the task. It did this with about half the training arithmetic. But the rewiring itself did nothing: the same network that reset connections in place, instead of moving them, did as well. And rewiring a shared network by the classic rule made it forget more and lose more of its ability to learn, not less.
+
+## Where part 2 left off
+
+[Part 2](./02-state.mdx) showed a model learning a rule from examples as it read them, with its weights frozen. What it learned lived in its state, so nothing one conversation taught could reach the next: the guarantee part 1's chatbot lacked. But the state learns and doesn't keep. At the end of the sequence it was gone.
+
+Learning that lasts has to change something that lasts. Part 1 changed the weights: how strongly each neuron listens to the others. This part changes something else: which neurons are connected at all.
+
+## How a brain learns in its synapses
+
+A synapse is where one neuron passes a signal to another, and most of what we call learning in the brain is synapses changing. They strengthen with use and weaken without it, on timescales from under a second to a lifetime. Breadboard Brain, my other series, builds both kinds as circuits in [Synapses that change](https://ramseskamanda.github.io/field-notes/breadboard-brain/synapses/): synapses that tire within a second, and synapses that strengthen or weaken over minutes depending on which of two neurons fires first.
+
+Changing strength is what artificial networks do too. Every weight in a network is a synapse's strength, and training nudges them all.
+
+But synapses also appear and disappear. Most excitatory synapses in the cortex sit on dendritic spines, tiny protrusions that can be watched under a microscope for months. In the adult brain most of them are stable, but experience adds some and removes others ([Holtmaat & Svoboda 2009](https://doi.org/10.1038/nrn2699)). When mice learn a new motor skill, new spines form within an hour, and a few of them are kept; [different skills use different new synapses](https://doi.org/10.1038/nature08389). A small fraction of the spines formed during learning [last for the rest of the animal's life](https://doi.org/10.1038/nature08577), as long as the memory does.
+
+That is learning in the *wiring*: not how strong a connection is, but whether it exists. Artificial networks almost never do it. Their wiring is fixed when someone writes down the layers, and only the strengths change. The picture from the brain, mostly stable wiring with a few new connections kept for each new thing learned, is a loose analogy, not a claim that the mechanisms match. But it suggests a question. Could a network that changes which of its neurons connect keep learning new tasks without wrecking the old ones?
+
+## Freewire
+
+This part was triggered by reading [Freewire](https://github.com/noahtren/Freewire) when it first came out, seven years ago.
+
+Freewire, by Noah Trenaman, is a small library from 2019 for networks wired neuron by neuron. A standard network is built from layers: every neuron in one layer connects to every neuron in the next. In Freewire you instead list the neurons and their connections, any graph you like as long as it has no loops. The problem with that freedom is speed. Computing one neuron at a time is far slower than the big matrix products that layers allow. Freewire's answer, in its own words, is to compile the graph into "a 1D tape of numbers". A topological sort groups the neurons into levels, where each level only needs what came before it. Each level then becomes one operation that reads the whole tape so far and appends its results.
+
+![A small graph of neurons beside the tape it compiles into: three operations](../journal/2026-12-11-part3-post/tape_diagram.png)
+
+Freewire never changes its wiring. The graph is fixed when it is written down, or drawn at random, and then only the weights train. That is where this part picks up: Freewire's free wiring, plus a rule for changing it.
+
+Freewire's code has no licence, so I didn't use it. I read only its description and rebuilt the idea from scratch, then checked the rebuild on Freewire's own examples:
+
+- **Its XOR network** (two inputs, five hidden neurons, one output) learned XOR from 5 of 5 random starts.
+- **The small graph from its visualisation example** compiles into 3 operations, its minimum, and gives the same outputs as computing the neurons one at a time, to within 10⁻⁸.
+- **Its MNIST example with randomly wired layers** is the idea behind one of the networks in the experiment below, fixed free wiring. Trained on all ten digits at once, it reaches 97.88% on the validation images, against 97.85% for an ordinary network of layers with the same number of connections.
+
+Freewire was written for NVIDIA GPUs in 2019. On my laptop's GPU, the rebuilt version runs a training step of a 784-256-256 network in 0.91 ms, against 1.15 ms for the same network built from PyTorch's standard layers. Free wiring doesn't have to be slow.
+
+<details>
+<summary>The details: how the free-wired network runs, and what changing it costs</summary>
+
+- **Levels.** Neurons are sorted into levels by Kahn's algorithm, so that each neuron's level is one more than the deepest neuron it reads. The tape holds every value computed so far, inputs first.
+- **One matrix product per level.** Each connection is a single weight. Before each step, the weights of every connection into a level are scattered into a dense matrix for that level: rows are its neurons, columns are the tape so far. Most of the matrix is empty, which wastes arithmetic, but at this size the laptop's GPU runs it as fast as ordinary layers. Sparse kernels are left for later.
+- **Checks.** The network was checked against neuron-by-neuron evaluation on random graphs (up to 20 levels deep, within 4 × 10⁻⁷), against PyTorch's own layers (outputs within 9 × 10⁻⁸, gradients within 10⁻⁸), and refuses graphs with loops.
+- **Changing the wiring.** Removing and adding connections keeps every surviving connection's weight and its optimiser state, and rebuilds the levels. The rebuilt network matches one built from scratch exactly.
+- **What a change costs.** Rebuilding takes 6.8 ms for the 784-256-256 network and 10.5 ms for a free-wired network of 2,048 neurons with connections that skip levels. In the experiment, a change took a median of 18 to 30 ms, including carrying the optimiser state over: 2 to 3 seconds of a one-minute run. Freewire never measured this, because it never changed its wiring.
+</details>
+
+## The experiment
+
+**The stream.** A network learns tasks one after another and never sees an earlier task's training data again. All tasks are built from MNIST's handwritten digits:
+
+- **Split MNIST:** five tasks, each telling apart two digits (0 or 1, then 2 or 3, and so on). Run two ways.
+  - **Told the task:** the network knows which pair it is looking at, so it only has to choose between two digits.
+  - **Not told:** it must name the digit among all ten. This is the hard version. In a large published comparison, plain fine-tuning and EWC (below) score about 20% here: the newest task's digits win almost every guess ([van de Ven, Tuytelaars & Tolias 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9771807/)).
+- **Permuted MNIST:** ten tasks, each the same digits with their pixels shuffled by a different fixed scramble. Each task is as hard as plain MNIST, but every task needs different features. The network is told the task.
+- **A long stream:** 100 scrambles in a row, a short burst of training on each, and one shared set of ten outputs. It tests something else. As networks learn task after task they can gradually [lose their ability to learn new ones](https://doi.org/10.1038/s41586-024-07711-7). So the measure here is how well each network learns the task it is on, near the end of the stream against near the start.
+
+**The networks.** Eight of them, each with the same number of connections into its hidden neurons: 266,240, as many as an ordinary network with two layers of 256 neurons. Every output reads 256 neurons in every network.
+
+<WiringAnimation caption="A toy network learns ten tasks in a row, with the same 150 connections under every rule. Fixed: the wiring never changes, and every strength changes with every task. Rewiring: the weakest connections are cut (dashed) and regrown at random (orange). Protect and rewire: each task gets two neurons per level of its own (light blue), frozen when the task ends (dark blue). Line width is strength. The network is an illustration; the chart beside it is measured on the real networks." />
+
+Three change how strongly neurons connect, and serve as references:
+
+- **A, fine-tune:** an ordinary network of layers trained on each task in turn. The lower bound.
+- **B, replay:** the same, plus a small memory of 100 images per digit from each earlier task, mixed into every training step. The standard strong baseline.
+- **F, EWC:** the same, with a penalty that holds the weights that mattered for earlier tasks near their old values ([elastic weight consolidation](https://arxiv.org/abs/1612.00796), in its online form).
+
+Five are wired neuron by neuron: 1,024 hidden neurons in two levels, wired at random with connections that may skip a level. Four of them change their wiring as they learn.
+
+- **C, fixed free wiring:** wired once at random, as in Freewire's MNIST example. Only the strengths train.
+- **D, rewiring by SET's rule:** every few hundred steps, cut the weakest connections (10 or 30% of them) and grow as many new ones at random. This is [Sparse Evolutionary Training](https://arxiv.org/abs/1707.04780), the classic rule for training a network while rewiring it.
+- **E, protect and rewire:** each task gets its own share of the neurons, and connections into them from the inputs and from earlier tasks' neurons. During the task, it rewires its own connections by SET's rule. When the task ends, they are frozen. Later tasks may read the frozen neurons but never change them. This is my free-wiring version of [SpaceNet](https://arxiv.org/abs/2007.07617), [NISPA](https://arxiv.org/abs/2206.09117) and [PackNet](https://arxiv.org/abs/1711.05769), not a new method.
+- **D0 and E0, reset in place:** twins of D and E. Instead of moving a cut connection somewhere new, they give it a fresh random weight where it was. A 2025 study found that [resetting individual weights in place keeps networks able to learn](https://arxiv.org/abs/2508.00212), so the twins test whether *moving* connections adds anything.
+
+**What would count.** Written down before the test runs, with the rule that a difference counts only if its 95% interval excludes zero:
+
+- **H1, learned beats fixed wiring:** E beats C on Permuted MNIST and on Split MNIST when not told the task.
+- **H2, rewiring keeps the ability to learn:** on the long stream's last ten tasks, D learns the newest task better than C.
+- **H3, it is the moving, not the reset:** wherever H1 or H2 passes, the moving network beats its reset-in-place twin.
+- **H4, protection keeps the ability to learn:** E learns Permuted MNIST's tenth task within 2 points of a fresh network trained on that task alone.
+
+<details>
+<summary>The details: training, tuning, seeds</summary>
+
+- **Training:** Adam, 1,000 steps per Split MNIST task and 2,000 per Permuted MNIST task, batches of 128. On the long stream, each task is 100 steps of 100 images from its own 10,000.
+- **Equal tuning:** each network tried 6 settings per stream (three learning rates, crossed with its own setting: batch size, replay weight, EWC's strength, or the fraction rewired) on a separate validation split, before any test run. The best went to the test runs.
+- **Not told the task:** each image trains against its own task's two digits only, the output handling SpaceNet uses; replay trains against every digit seen so far. With a loss over all digits seen, every network without replay scored 0% on earlier tasks in a trial run, which would have decided the comparison by the loss rather than the wiring.
+- **E's shares:** with T tasks, each task gets 512/T neurons per level and 1/T of the connections. So E must know how many tasks are coming, which is why it doesn't run on the 100-task stream.
+- **Fresh networks:** C's shape, trained on one task alone with C's settings, for the ability-to-learn comparisons.
+- **Seeds and intervals:** every network trained from 5 seeds and scored on MNIST's 10,000 test images. 95% intervals by a hierarchical bootstrap over seeds and then test images, paired where networks share a seed (10,000 resamples).
+</details>
+
+## What happened
+
+### Giving each task its own neurons: nothing forgotten, half the arithmetic
+
+![Accuracy of every network on every stream, with 95% intervals](../journal/2026-12-11-part3-results/accuracy.png)
+
+On Permuted MNIST, protect and rewire (E) averaged **96.9%** over the ten tasks after learning all of them. The same network with fixed random wiring (C) averaged 80.4%, a gap of **+16.6 points [+13.6, +19.6]**. E also beat both standard ways of protecting what a network knows, replay (94.6%) and EWC (94.6%), by about 2.3 points each. Every connection E froze kept its task exactly: on the two streams where it is told the task, it forgot nothing at all.
+
+![Permuted MNIST's first task, measured after each later task](../journal/2026-12-11-part3-results/task1.png)
+
+The first task shows what the others went through. Fixed wiring kept 60.5% of it after ten tasks; the ordinary network kept 50%. E's line is flat.
+
+It also cost less. E's connections grow into the budget task by task, while fixed wiring computes all of them from the first step. So on Permuted MNIST, E used **0.54 times** fixed wiring's training arithmetic, and 0.60 times on Split MNIST, on the same training images.
+
+Protection didn't cost the ability to learn (H4 passes). By its tenth task, E had 51 neurons per level of its own and nine earlier tasks' neurons to read, and it learned that task as well as a fresh network of 1,024 neurons trained on it alone: **−0.00 points [−0.31, +0.28]**.
+
+### When the network isn't told the task, replay still wins
+
+On Split MNIST without the task, E reached 58.2% against fixed wiring's 48.7%, so H1 passes there too: **+9.6 points [+6.3, +13.1]**. But replay reached **89.3%**. E's frozen connections still compute what they did, yet E forgot 24 points of its earlier tasks anyway: each new task's two outputs learn to outscore the earlier digits. Freezing protects what each task's neurons compute. It doesn't protect the competition between their answers. That takes something that remembers the old digits, like replay.
+
+### Moving connections adds nothing
+
+E rewires its connections during each task; its twin E0 resets the same connections in place instead. If moving connections were what helped, E should beat E0. It didn't:
+
+| Stream | E | E0 | E − E0 |
+| --- | --- | --- | --- |
+| Split MNIST, told the task | 99.74 | 99.69 | +0.05 [−0.00, +0.10] |
+| Split MNIST, not told | 58.22 | 61.00 | −2.78 [−6.21, +0.11] |
+| Permuted MNIST | 96.93 | 96.66 | +0.27 [+0.21, +0.33] |
+
+A quarter of a point on Permuted MNIST, nothing elsewhere. H3 needed E ahead on both of H1's streams, so it fails. What made E work is giving each task neurons of its own and keeping them, not moving connections around.
+
+SET's rule on a shared network was worse than doing nothing to the wiring. D forgot **twice as much** as fixed wiring on Permuted MNIST, 35.8 points against 17.2, and kept only 18% of the first task. Its reset-in-place twin was no better (35.3). Cutting a network's weakest connections assumes they don't matter. For the task being learned, that may be true. For earlier tasks, it isn't.
+
+### Keeping the ability to learn: rewiring made it worse
+
+![Accuracy on each newest task across the 100-task stream](../journal/2026-12-11-part3-results/long_newest.png)
+
+On the long stream, every network learned the 91st to 100th tasks a little worse than a fresh network does (91.6%): a real but small loss of the ability to learn, 0.8 to 2.8 points after 100 tasks. Rewiring was supposed to help, by giving the network new connections to learn with. It did the opposite (H2 fails, in the wrong direction):
+
+| Network | Newest task, tasks 1–10 | Newest task, tasks 91–100 | Against a fresh network |
+| --- | --- | --- | --- |
+| A, fine-tune | 92.7 | 90.9 | −0.8 [−1.0, −0.5] |
+| C, fixed free wiring | 91.1 | 90.0 | −1.6 [−1.8, −1.5] |
+| B, replay | 91.5 | 89.9 | −1.7 [−2.0, −1.4] |
+| D0, reset in place | 92.3 | 89.1 | −2.5 [−2.6, −2.4] |
+| D, SET rewiring | 92.4 | 88.8 | −2.8 [−3.1, −2.5] |
+
+The rewiring networks started among the best learners and ended the worst: D against C, **−1.2 points [−1.5, −0.9]**. EWC is not in the table: its penalty, summed over every earlier task, froze the network by about the 20th task, and it ended at 13.5%. That is EWC as tuned here for streams of 5 to 10 tasks, not EWC at its best on long streams.
+
+### The verdict
+
+| What would count (fixed before the test) | Result | Verdict |
+| --- | --- | --- |
+| **H1:** protect and rewire beats fixed wiring | +16.6 on Permuted MNIST, +9.6 on Split MNIST not told the task | **Passes** |
+| **H2:** rewiring keeps the ability to learn | −1.2: it loses more than fixed wiring | **Fails** |
+| **H3:** moving beats resetting in place | +0.27 on Permuted MNIST, −2.78 [−6.21, +0.11] not told the task | **Fails** |
+| **H4:** protection keeps the ability to learn | −0.00 [−0.31, +0.28] against a fresh network | **Passes** |
+
+### Forgetting one task on request
+
+In part 1, forgetting one user who asked to be deleted meant replaying a whole day of training without them. A network that keeps each task in its own connections offers a shortcut. After Permuted MNIST, I removed task 3's connections from E, along with every connection leaving its neurons.
+
+![E's accuracy on each task before and after deleting task 3](../journal/2026-12-11-part3-results/deletion.png)
+
+Task 3 fell from 97.2% to 9.4%, chance level. Tasks 1 and 2 didn't change at all. Tasks 4 to 10 lost 0.6 points on average, because they had learned to read task 3's neurons. It cost no training: a mask over the connections. For an ordinary network, the only exact equivalent is retraining on the other nine tasks, 18,000 steps.
+
+It isn't perfect forgetting, though. Tasks 4 to 10 were trained while reading what task 3's neurons computed, so their own connections still carry a trace of task 3 after the deletion. Deleting a task's connections is cheap and exact for that task's own part. Deleting all of its influence would also mean retraining what was built on top of it.
+
+### What it costs
+
+On Permuted MNIST, per run:
+
+| Network | Training arithmetic | Time on the laptop | Changes to the wiring |
+| --- | --- | --- | --- |
+| C, fixed free wiring | 1× | 50 s | none |
+| D, SET rewiring | 1× | 64 s | 90, median 30 ms each |
+| E, protect and rewire | **0.54×** | 56 s | 100, median 18 ms each |
+| A, fine-tune | 1× | 89 s | none |
+| B, replay | 1.9× | 89 s | none |
+| F, EWC | 1× | 55 s | none |
+
+Training arithmetic counts each connection in use for every training image, forward and backward. EWC's penalty isn't counted. Time is per run, with four runs sharing the laptop's GPU. A trains on batches of 64, its best setting, so it takes twice as many steps; replay adds a replayed batch to every step. Every network used about 1 GB of GPU memory at most.
+
+E is not faster on the clock, despite the lower arithmetic: rebuilding the wiring 100 times and computing many small levels eats the savings. On hardware with real sparse kernels that might change.
+
+## What it means
+
+- **The wiring is a real place to learn.** Giving each new task neurons and connections of its own, and keeping them, stopped forgetting entirely when the network is told the task, beat replay and EWC on Permuted MNIST, and kept the ability to learn, at about half the arithmetic of fixed wiring. It is the brain's pattern, loosely: wiring that is mostly stable, with a few new connections kept for each new thing learned.
+- **What matters is which neurons a task gets, not connections moving.** The version that reset its connections in place did as well as the version that moved them. That echoes the 2025 finding that resetting in place is enough to keep a network able to learn, and it means the useful part of "learning in the wiring" here is allocation, not rewiring.
+- **Rewiring a shared network is a reset by another name.** SET's rule, built for training one task sparsely, doubled forgetting across tasks and lost more of the ability to learn on a long stream. Small connections are not unimportant ones once a network carries more than one task.
+- **Protection has a price.** E has to know how many tasks are coming, to split its neurons, and it runs out of room when they run out. Freezing doesn't stop new outputs from crowding out old ones, which is still replay's job. And deleting a task's connections is cheap, but only that task's own part is truly gone.
+
+## The brain's version, loosely
+
+The arrangement that worked looks a little like the brain's own layout. Brain networks are modular: groups of neurons, and groups of regions, densely wired inside and more sparsely wired to each other, with modules inside modules ([Meunier, Lambiotte & Bullmore 2010](https://doi.org/10.3389/fnins.2010.00200)). The groups [often line up with specialised functions](https://doi.org/10.1146/annurev-psych-122414-033634), and one argument for building this way is that a loosely coupled module can change without breaking the ones that already work. In simulations, networks that evolved modular wiring [learned new skills with less forgetting of old ones](https://doi.org/10.1371/journal.pcbi.1004128). Protect and rewire is a crude cousin: each task a group of its own, reading the groups before it. Two differences matter. The brain's modules aren't frozen; they [reorganise as people learn](https://doi.org/10.1073/pnas.1018985108). And the brain's best-known answer to forgetting is a different one: a fast-learning hippocampus that [replays what it learned to a slow-learning cortex](https://doi.org/10.1037/0033-295X.102.3.419). That is closer to replay, the network that won here when it wasn't told the task.
+
+The parallel can be pushed one careful step further. Brain function is often described as a balance between segregation, specialised groups doing their own work, and integration, the groups working together ([Tononi, Sporns & Edelman 1994](https://doi.org/10.1073/pnas.91.11.5033); [Deco et al. 2015](https://doi.org/10.1038/nrn3963)). Researchers have studied some neurological and psychiatric conditions as changes in wiring. In one form of epilepsy, a part of the hippocampus that normally acts as a gate, because its neurons barely connect to one another, gains new connections between them, so activity can reverberate; whether that sprouting drives seizures is still debated ([Nadler 2003](https://doi.org/10.1023/A:1026004904199); [Buckmaster & Lew 2011](https://doi.org/10.1523/JNEUROSCI.4852-10.2011)). A long-standing hypothesis about schizophrenia holds that too many synapses are pruned during adolescence ([Feinberg 1982](https://doi.org/10.1016/0022-3956(82)90038-3)), and genetic work links risk to a gene that helps mark synapses for removal ([Sekar et al. 2016](https://doi.org/10.1038/nature16549)); how that plays out in people is still open. These are very different conditions, far richer than anything in this post, and nothing here models either of them. Still, it is striking that the same two things, which connections get pruned and which groups stay apart, decided what these small networks could keep.
+
+## Caveats
+
+- **MNIST and small networks.** About a thousand hidden neurons and a quarter of a million connections, on digits. The ranking may differ for larger networks and harder tasks.
+- **E knows the number of tasks.** Each task's share of neurons is set in advance. An open-ended stream needs a way to find or free neurons as it goes.
+- **Learning rates at the edge.** For E, its twin and several others, the best of the three learning rates tried was the largest. A wider search might move some of these networks. Every network had the same six tries.
+- **EWC on the long stream** is EWC as tuned for short streams. A version that slowly forgets its penalty might do far better there.
+- **One rewiring rule.** D uses SET's rule, which cuts the smallest weights. Rules that choose by usefulness, such as [continual backpropagation](https://doi.org/10.1038/s41586-024-07711-7), which resets whole neurons that have stopped contributing, were not tested and might keep the ability to learn where SET doesn't.
+- **A short long stream.** 100 tasks of 100 steps each lost only 1 to 3 points of the ability to learn. Studies of that loss run thousands of tasks.
+- **Five seeds.** Intervals over five seeds are rough, and tend to be too narrow rather than too wide.
+
+## Versions
+
+A MacBook Pro (Apple M4 Pro, 24 GB); Python 3.12.16, PyTorch 2.15.0, training on the GPU through `mps`, four runs at a time. Freewire's description read at commit `87d5847`; its code was never opened. Bootstrap: 10,000 resamples, seed 0.
+
+**Next, in part 4:** learning in the scaffold around a frozen model.
