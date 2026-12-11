@@ -68,7 +68,7 @@ Freewire was written for NVIDIA GPUs in 2019. On my laptop's GPU, the rebuilt ve
 - **Permuted MNIST:** ten tasks, each the same digits with their pixels shuffled by a different fixed scramble. Each task is as hard as plain MNIST, but every task needs different features. The network is told the task.
 - **A long stream:** 100 scrambles in a row, a short burst of training on each, and one shared set of ten outputs. It tests something else. As networks learn task after task they can gradually [lose their ability to learn new ones](https://doi.org/10.1038/s41586-024-07711-7). So the measure here is how well each network learns the task it is on, near the end of the stream against near the start.
 
-**The networks.** Eight of them, each with the same number of connections into its hidden neurons: 266,240, as many as an ordinary network with two layers of 256 neurons. Every output reads 256 neurons in every network.
+**The networks.** Eight of them, each with the same number of connections into its hidden neurons: 266,240, as many as an ordinary network with two layers of 256 neurons. Every output reads 256 neurons in every network, except in E's first tasks, which have fewer than 256 to read.
 
 <WiringAnimation caption="A toy network learns ten tasks in a row, with the same 150 connections under every rule. Fixed: the wiring never changes, and every strength changes with every task. Rewiring: the weakest connections are cut (dashed) and regrown at random (orange). Protect and rewire: each task gets two neurons per level of its own (light blue), frozen when the task ends (dark blue). Line width is strength. The network is an illustration; the chart beside it is measured on the real networks." />
 
