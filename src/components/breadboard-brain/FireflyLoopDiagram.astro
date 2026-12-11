@@ -1,0 +1,210 @@
+---
+// The loop of part 4 (original artwork): the game Firefly tells the neuron two things, the height error e and the
+// speed v; the neuron (part 1's leaky integrate-and-fire circuit with a sensory stage in front) adds them into a
+// current, its membrane fills to the threshold, and each spike is a 100 ms pulse; each spike is a flap, an upward kick
+// added to the firefly's speed. The game's look is the spec's: a blue dot for the firefly, walls of grey dots.
+// Schematic: the membrane trace and the pulses are drawn, not simulated. Colours: the site's accent and rail red.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+
+// The two walls of the course picture, as columns of dots: x, then the gap's top and bottom edges (y).
+const dotPitch = 12;
+const walls = [
+	{ x: 232, gapTop: 165, gapBottom: 245 },
+	{ x: 380, gapTop: 118, gapBottom: 198 },
+];
+const wallTop = 86;
+const wallBottom = 314;
+const wallDots = walls.flatMap((w) => {
+	const ys: number[] = [];
+	for (let y = wallTop; y <= wallBottom; y += dotPitch) {
+		if (y < w.gapTop || y > w.gapBottom) ys.push(y);
+	}
+	return ys.map((y) => ({ x: w.x, y }));
+});
+
+// The firefly's recent path: a row of small hops, fading toward the past.
+const trail = [
+	{ x: 48, y: 262, o: 0.18 },
+	{ x: 62, y: 256, o: 0.24 },
+	{ x: 76, y: 261, o: 0.3 },
+	{ x: 90, y: 255, o: 0.38 },
+	{ x: 104, y: 259, o: 0.48 },
+];
+const fly = { x: 122, y: 254 };
+const gapCentre = (walls[0].gapTop + walls[0].gapBottom) / 2;
+
+// The membrane, schematically: four cycles of fill, spike and a flat rest, with the threshold dashed above.
+const m0 = 940;
+const rise = 52;
+const rest = 26;
+const vLow = 214;
+const vTh = 128;
+const cycles = 4;
+let membrane = `M ${m0} ${vLow}`;
+for (let k = 0; k < cycles; k++) {
+	const x = m0 + k * (rise + rest);
+	membrane += ` Q ${x + 12} ${vTh + 18} ${x + rise} ${vTh} L ${x + rise} ${vLow} L ${x + rise + rest} ${vLow}`;
+}
+const pulses = Array.from({ length: cycles }, (_, k) => m0 + k * (rise + rest) + rise);
+const mEnd = m0 + cycles * (rise + rest);
+---
+
+<figure class="diagram">
+	<svg viewBox="0 0 1300 450" role="img" aria-labelledby="ff-title ff-desc" xmlns="http://www.w3.org/2000/svg">
+		<title id="ff-title">The loop: the game feeds the neuron two senses, and each spike is a flap</title>
+		<desc id="ff-desc">
+			Left: the game, a blue dot (the firefly) below the gap in a wall of grey dots. Two arrows carry two senses from the
+			game to the neuron: e, how far below the next gap's centre the firefly is, and v, how fast it is moving up or
+			down. Right: the neuron adds the two senses into a current; its membrane fills to a threshold, it spikes, and it
+			rests for 100 ms. An arrow from the neuron back to the game says that each spike is a flap, an upward kick added
+			to the firefly's speed.
+		</desc>
+		<defs>
+			<marker id="ff-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+				<path d="M0,0 L10,5 L0,10 z" class="ff-head"></path>
+			</marker>
+			<marker id="ff-arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+				<path d="M0,0 L10,5 L0,10 z" class="ff-head-red"></path>
+			</marker>
+		</defs>
+
+		{/* the game */}
+		<text class="ff-title" x="230" y="44" text-anchor="middle">Firefly, the game</text>
+		<rect class="ff-panel" x="20" y="66" width="420" height="280" rx="6"></rect>
+		{wallDots.map((d) => <circle class="ff-wall" cx={d.x} cy={d.y} r="4"></circle>)}
+		{trail.map((t) => <circle class="ff-fly" cx={t.x} cy={t.y} r="3.5" opacity={t.o}></circle>)}
+		<line class="ff-dash" x1={fly.x} y1={gapCentre} x2={walls[0].x - 10} y2={gapCentre}></line>
+		<line class="ff-sense" x1="160" y1={fly.y - 4} x2="160" y2={gapCentre + 4} marker-end="url(#ff-arrow)"></line>
+		<text class="ff-sym" x="170" y={(fly.y + gapCentre) / 2 + 7}>e</text>
+		<line class="ff-sense" x1={fly.x} y1={fly.y + 14} x2={fly.x} y2={fly.y + 48} marker-end="url(#ff-arrow)"></line>
+		<text class="ff-sym" x={fly.x + 10} y={fly.y + 44}>v</text>
+		<circle class="ff-glow" cx={fly.x} cy={fly.y} r="15"></circle>
+		<circle class="ff-fly" cx={fly.x} cy={fly.y} r="7"></circle>
+		<text class="ff-small" x="44" y="232">the firefly</text>
+		<text class="ff-small" x="300" y="338" text-anchor="middle">walls of grey dots, one gap each</text>
+
+		{/* the two senses */}
+		<text class="ff-small" x="610" y="146" text-anchor="middle"><tspan class="ff-sym-inline">e</tspan>: how far below the</text>
+		<text class="ff-small" x="610" y="168" text-anchor="middle">next gap's centre it is</text>
+		<line class="ff-sense" x1="452" y1="186" x2="770" y2="186" marker-end="url(#ff-arrow)"></line>
+		<text class="ff-small" x="610" y="240" text-anchor="middle"><tspan class="ff-sym-inline">v</tspan>: how fast it is</text>
+		<text class="ff-small" x="610" y="262" text-anchor="middle">moving up or down</text>
+		<line class="ff-sense" x1="452" y1="280" x2="770" y2="280" marker-end="url(#ff-arrow)"></line>
+
+		{/* the neuron */}
+		<text class="ff-title" x="1030" y="44" text-anchor="middle">The neuron: part 1's integrate-and-fire</text>
+		<rect class="ff-panel" x="780" y="66" width="500" height="280" rx="6"></rect>
+		<circle class="ff-sum" cx="842" cy="232" r="32"></circle>
+		<text class="ff-sum-sign" x="842" y="244" text-anchor="middle">Σ</text>
+		<text class="ff-small" x="842" y="294" text-anchor="middle">adds the</text>
+		<text class="ff-small" x="842" y="316" text-anchor="middle">senses</text>
+		<line class="ff-sense" x1="876" y1="232" x2="928" y2="232" marker-end="url(#ff-arrow)"></line>
+		<line class="ff-dash" x1={m0 - 6} y1={vTh} x2={mEnd + 4} y2={vTh}></line>
+		<text class="ff-small" x={mEnd + 4} y={vTh - 10} text-anchor="end">threshold</text>
+		<path class="ff-membrane" d={membrane}></path>
+		<text class="ff-small" x={m0} y={vTh - 10}>the membrane fills</text>
+		<line class="ff-base" x1={m0 - 6} y1="300" x2={mEnd + 4} y2="300"></line>
+		{pulses.map((x) => <rect class="ff-pulse" x={x} y="272" width={rest} height="28"></rect>)}
+		<text class="ff-small" x={m0} y="326">spike, then a 100 ms rest</text>
+
+		{/* back to the game */}
+		<path class="ff-flap" d="M 1030 346 V 392 H 80 V 352" marker-end="url(#ff-arrow-red)"></path>
+		<text class="ff-flap-text" x="576" y="428" text-anchor="middle">each spike is a flap: an upward kick, added to the firefly's speed</text>
+	</svg>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+	.diagram svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		font-family: var(--sans);
+	}
+	text {
+		fill: var(--text);
+	}
+	.ff-title {
+		font-size: 19px;
+		font-weight: 600;
+	}
+	.ff-small {
+		fill: var(--ink-2);
+		font-size: 16px;
+	}
+	.ff-sym,
+	.ff-sym-inline {
+		font-family: var(--serif);
+		font-size: 22px;
+		font-style: italic;
+		font-weight: 600;
+		fill: var(--text);
+	}
+	.ff-sym-inline {
+		font-size: 18px;
+	}
+	.ff-panel {
+		fill: none;
+		stroke: var(--rule);
+		stroke-width: 2;
+	}
+	.ff-wall {
+		fill: var(--hole);
+	}
+	.ff-fly {
+		fill: var(--accent);
+	}
+	.ff-glow {
+		fill: var(--accent-wash);
+	}
+	.ff-dash {
+		stroke: var(--ink-4);
+		stroke-width: 1.5;
+		stroke-dasharray: 5 5;
+	}
+	.ff-sense {
+		stroke: var(--ink-2);
+		stroke-width: 2.5;
+	}
+	.ff-head {
+		fill: var(--ink-2);
+	}
+	.ff-head-red {
+		fill: var(--rail-red);
+	}
+	.ff-sum {
+		fill: var(--wash);
+		stroke: var(--ink-2);
+		stroke-width: 2;
+	}
+	.ff-sum-sign {
+		font-size: 30px;
+		font-weight: 600;
+	}
+	.ff-membrane {
+		fill: none;
+		stroke: var(--accent);
+		stroke-width: 3;
+		stroke-linejoin: round;
+	}
+	.ff-base {
+		stroke: var(--rule);
+		stroke-width: 2;
+	}
+	.ff-pulse {
+		fill: var(--rail-red);
+	}
+	.ff-flap {
+		fill: none;
+		stroke: var(--rail-red);
+		stroke-width: 3;
+	}
+	.ff-flap-text {
+		fill: var(--rail-red);
+		font-size: 17px;
+		font-weight: 600;
+	}
+</style>

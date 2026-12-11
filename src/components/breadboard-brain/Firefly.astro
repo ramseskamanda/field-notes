@@ -1,0 +1,655 @@
+---
+// Firefly, live: part 4's one-button game, played by part 1's neuron or by the reader. The neuron here is its model
+// (src/lib/firefly.ts), a port of the Python reference that reproduces every one of its 940 neuron runs on levels 1-3,
+// course for course (scripts/firefly-check.ts; journal 2026-12-11-firefly-game). The circuit sits on that reference
+// flap for flap (journal 2026-12-11-firefly-circuit).
+//
+// Drawn in the site's language of dots: walls of grey dots, the firefly a blue dot that flashes on each flap, a faint
+// dot grid drifting behind. Under the course, on the same time axis, the neuron's membrane: each spike under the hop it
+// made. A dashed hairline from the firefly to the next gap's centre is what the neuron senses.
+//
+//   mode 'hero': the neuron plays by itself, course after course, until the reader takes over (tap, or space).
+//   mode 'lab':  adds the rest (refractory period) and the speed sense, on one course fixed in advance.
+// Readers who ask for reduced motion get a still frame and a play button.
+interface Props {
+	mode?: 'hero' | 'lab';
+	level?: 1 | 2 | 3 | 4;
+	/** Test course, 0-19 (seeds 1000-1019). */
+	course?: number;
+	caption?: string;
+	/** An anchor, so the text can link to the game. */
+	id?: string;
+}
+const { mode = 'hero', level = 1, course = 0, caption, id } = Astro.props;
+const levels = [
+	{ id: 1, label: 'Level 1' },
+	{ id: 2, label: 'Level 2' },
+	{ id: 3, label: 'Level 3' },
+	{ id: 4, label: 'Gusts' },
+];
+---
+
+<figure class="firefly" id={id} data-mode={mode} data-level={level} data-course={course}>
+	<div class="ff-bar">
+		<span class="ff-tag">Live game · Firefly</span>
+		<span class="ff-status" aria-live="polite">Loading</span>
+	</div>
+	<div class="ff-stage">
+		<canvas
+			tabindex="0"
+			role="img"
+			aria-label="Firefly: a blue dot flies right through walls of grey dots, each with one gap. Each flap kicks it up. Under the course, the neuron's membrane voltage fills to a threshold and resets at each spike."
+		></canvas>
+		<button class="ff-play" type="button" hidden>Play</button>
+	</div>
+	<div class="ff-controls">
+		<div class="ff-group" role="group" aria-label="Who plays">
+			<button type="button" data-who="neuron" aria-pressed="true">Neuron plays</button>
+			<button type="button" data-who="you" aria-pressed="false">You play</button>
+		</div>
+		{
+			mode === 'hero' && (
+				<div class="ff-group" role="group" aria-label="Level">
+					{levels.map((l) => (
+						<button type="button" data-level={l.id} aria-pressed={l.id === level ? 'true' : 'false'}>
+							{l.label}
+						</button>
+					))}
+				</div>
+			)
+		}
+		{
+			mode === 'lab' && (
+				<div class="ff-knobs">
+					<label class="ff-slider">
+						<span>Rest</span>
+						<input type="range" min="10" max="250" step="10" value="100" aria-label="Rest after each spike, ms" />
+						<output>100 ms</output>
+					</label>
+					<label class="ff-switch">
+						<input type="checkbox" checked />
+						<span>Senses speed</span>
+					</label>
+				</div>
+			)
+		}
+		<span class="ff-hint">Space, or tap the course, to flap</span>
+	</div>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<script>
+	import { CIRCUIT, COURSES_PER_LEVEL, DT, Neuron, Run, THETA } from '../../lib/firefly';
+
+	type Who = 'neuron' | 'you';
+	type Phase = 'ready' | 'playing' | 'over';
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+	const css = getComputedStyle(document.documentElement);
+	const ink = (name: string) => css.getPropertyValue(name).trim();
+	const COL = {
+		grid: '#ecebe7',
+		wall: ink('--hole') || '#d6d5d0',
+		wallPast: '#e9e8e4',
+		rule: ink('--rule') || '#e4e3df',
+		accent: ink('--accent') || '#1f4ebf',
+		wash: ink('--accent-wash') || '#e3e9f8',
+		red: ink('--rail-red') || '#c8372d',
+		ink3: ink('--ink-3') || '#6b6a66',
+		ink4: ink('--ink-4') || '#8a8984',
+	};
+	const MONO = `500 10px ${ink('--mono') || 'monospace'}`;
+
+	for (const fig of document.querySelectorAll<HTMLElement>('.firefly')) setup(fig);
+
+	function setup(fig: HTMLElement) {
+		const canvas = fig.querySelector('canvas')!;
+		const ctx = canvas.getContext('2d')!;
+		const status = fig.querySelector<HTMLElement>('.ff-status')!;
+		const playButton = fig.querySelector<HTMLButtonElement>('.ff-play')!;
+		const lab = fig.dataset.mode === 'lab';
+		let level = Number(fig.dataset.level);
+		let course = Number(fig.dataset.course);
+		let who: Who = 'neuron';
+		let phase: Phase = 'playing';
+		const neuron = new Neuron(CIRCUIT);
+		let run = new Run(level, course);
+
+		// what has happened, for drawing: the path every 5 ms, the membrane, and the flaps
+		let path: { t: number; y: number; V: number }[] = [];
+		let flaps: number[] = [];
+		let overAt = 0; // real time (ms) the run ended
+		let pending = false; // the reader's flap, taken at the next step
+
+		const restart = (nextCourse = false) => {
+			if (nextCourse) course = (course + 1) % COURSES_PER_LEVEL;
+			run = new Run(level, course, Math.floor(Math.random() * 1e6));
+			neuron.reset();
+			path = [{ t: 0, y: run.y, V: 0 }];
+			flaps = [];
+			pending = false;
+			phase = who === 'you' ? 'ready' : 'playing';
+			report();
+		};
+
+		const step = () => {
+			const e = run.e;
+			const spike = who === 'neuron' ? neuron.step(e, run.v, DT) : pending;
+			if (who === 'you') pending = false;
+			if (spike) flaps.push(run.t);
+			run.step(spike);
+			if (run.i % 25 === 0) path.push({ t: run.t, y: run.y, V: neuron.V });
+		};
+
+		// --- the status line
+		const report = () => {
+			const lvl = level === 4 ? 'Gusts' : `Level ${level}`;
+			const course1 = `course ${course + 1}`;
+			let text = '';
+			if (phase === 'ready') text = `${lvl} · Your turn: flap to start`;
+			else if (phase === 'playing')
+				text = `${who === 'neuron' ? 'Neuron playing' : 'You'} · ${lvl}, ${course1} · gap ${Math.min(run.next + 1, 50)} of 50`;
+			else if (run.ending === 'clean') text = `${who === 'neuron' ? 'Neuron' : 'You'}: all 50 gaps, a clean run`;
+			else {
+				const where = run.ending === 'wall' ? 'a wall' : run.ending === 'top' ? 'the top' : 'the floor';
+				text = `${who === 'neuron' ? 'Neuron' : 'You'}: ${run.score} gaps, then hit ${where}${who === 'you' ? ' · tap to try again' : ''}`;
+			}
+			if (status.textContent !== text) status.textContent = text;
+		};
+
+		// --- drawing
+		let W = 0;
+		let H = 0;
+		let Hc = 0; // the course's height
+		let S = 0; // the membrane strip's height
+		let top = 0;
+		let pps = 0; // pixels per second of travel
+		let xFly = 0;
+		const resize = () => {
+			const ratio = window.devicePixelRatio || 1;
+			W = canvas.clientWidth;
+			Hc = Math.round(Math.min(400, Math.max(200, W * 0.42)));
+			S = Math.round(Hc * 0.3);
+			top = 6;
+			H = top + Hc + 14 + S + 6;
+			canvas.style.height = `${H}px`;
+			canvas.width = Math.round(W * ratio);
+			canvas.height = Math.round(H * ratio);
+			ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+			pps = Hc * 0.6;
+			xFly = Math.round(W * (W < 640 ? 0.3 : 0.26));
+		};
+		const yPx = (y: number) => top + (1 - y) * Hc;
+		const xAt = (t: number, now: number) => xFly + (t - now) * pps;
+
+		const draw = (realNow: number) => {
+			const now = run.t;
+			const p = Hc / 24; // dot pitch
+			ctx.clearRect(0, 0, W, H);
+
+			// the drifting dot grid behind the course
+			ctx.fillStyle = COL.grid;
+			ctx.beginPath();
+			const shift = (now * pps) % p;
+			for (let x = p / 2 - shift; x < W; x += p) {
+				for (let j = 0; j <= 24; j++) {
+					const y = top + j * p;
+					ctx.moveTo(x + 0.9, y);
+					ctx.arc(x, y, 0.9, 0, 2 * Math.PI);
+				}
+			}
+			ctx.fill();
+
+			// floor and top
+			ctx.strokeStyle = COL.rule;
+			ctx.lineWidth = 1;
+			ctx.beginPath();
+			ctx.moveTo(0, top + 0.5);
+			ctx.lineTo(W, top + 0.5);
+			ctx.moveTo(0, top + Hc - 0.5);
+			ctx.lineTo(W, top + Hc - 0.5);
+			ctx.stroke();
+
+			// the walls, as columns of dots
+			const { gap, n_walls } = run.level;
+			const r = p * 0.27;
+			const next = run.next;
+			for (let k = 0; k < n_walls; k++) {
+				const x0 = xAt(run.lead[k], now);
+				const x1 = xAt(run.trail[k], now);
+				if (x1 < -p || x0 > W + p) continue;
+				const c = run.centres[k];
+				ctx.fillStyle = k < next ? COL.wallPast : COL.wall;
+				ctx.beginPath();
+				const cols = Math.max(2, Math.round((x1 - x0) / p) + 1);
+				for (let i = 0; i < cols; i++) {
+					const x = x0 + ((x1 - x0) * i) / (cols - 1);
+					for (let j = 0; j <= 24; j++) {
+						const y = 1 - j / 24;
+						if (Math.abs(y - c) < gap / 2 + 0.012) continue;
+						ctx.moveTo(x + r, yPx(y));
+						ctx.arc(x, yPx(y), r, 0, 2 * Math.PI);
+					}
+				}
+				ctx.fill();
+			}
+
+			// the sense: a dashed hairline from the firefly to the next gap's centre
+			const crashed = phase === 'over' && run.ending !== 'clean';
+			if (phase !== 'over' && next < n_walls) {
+				const xg = xAt(run.lead[next], now);
+				const yg = yPx(run.centres[next]);
+				ctx.strokeStyle = COL.accent;
+				ctx.globalAlpha = 0.35;
+				ctx.setLineDash([3, 4]);
+				ctx.beginPath();
+				ctx.moveTo(xFly, yPx(run.y));
+				ctx.lineTo(xg, yg);
+				ctx.stroke();
+				ctx.setLineDash([]);
+				ctx.beginPath();
+				ctx.arc(xg, yg, 3.5, 0, 2 * Math.PI);
+				ctx.stroke();
+				ctx.globalAlpha = 1;
+			}
+
+			// the path behind the firefly, fading, with a larger dot at each flap
+			const back = xFly / pps;
+			const first = Math.max(0, Math.floor((now - back) / (25 * DT)) - 1); // path holds one point per 25 steps
+			ctx.fillStyle = COL.accent;
+			for (let i = first - (first % 6); i < path.length; i += 6) {
+				const q = path[i];
+				if (q.t < now - back) continue;
+				const age = (now - q.t) / back;
+				ctx.globalAlpha = 0.55 * (1 - age);
+				ctx.beginPath();
+				ctx.arc(xAt(q.t, now), yPx(q.y), 1.4, 0, 2 * Math.PI);
+				ctx.fill();
+			}
+			for (const tf of flaps) {
+				if (tf < now - back) continue;
+				const q = path[Math.min(path.length - 1, Math.round(tf / (25 * DT)))];
+				ctx.globalAlpha = 0.8 * (1 - (now - tf) / back);
+				ctx.beginPath();
+				ctx.arc(xAt(tf, now), yPx(q.y), 2.6, 0, 2 * Math.PI);
+				ctx.fill();
+			}
+			ctx.globalAlpha = 1;
+
+			// the firefly, with a flash ring for 250 ms after each flap
+			const yf = yPx(Math.min(1, Math.max(0, run.y)));
+			const rf = Math.max(4.5, Hc / 40);
+			const last = flaps.length ? flaps[flaps.length - 1] : -1;
+			const since = now - last;
+			if (last >= 0 && since < 0.25 && !crashed) {
+				const k = since / 0.25;
+				ctx.fillStyle = COL.wash;
+				ctx.globalAlpha = 1 - k;
+				ctx.beginPath();
+				ctx.arc(xFly, yf, rf * (1.6 + 1.8 * k), 0, 2 * Math.PI);
+				ctx.fill();
+				ctx.globalAlpha = 1;
+			}
+			ctx.fillStyle = crashed ? COL.red : COL.accent;
+			ctx.beginPath();
+			ctx.arc(xFly, yf, rf, 0, 2 * Math.PI);
+			ctx.fill();
+			if (crashed) {
+				const k = Math.min(1, (realNow - overAt) / 400);
+				ctx.strokeStyle = COL.red;
+				ctx.globalAlpha = 1 - k;
+				ctx.beginPath();
+				ctx.arc(xFly, yf, rf * (1.5 + 3 * k), 0, 2 * Math.PI);
+				ctx.stroke();
+				ctx.globalAlpha = 1;
+			}
+
+			// the membrane strip, on the same time axis: the past to the left of the firefly
+			const s0 = top + Hc + 14;
+			const vy = (V: number) => s0 + S - 1 - (Math.min(V, THETA) / THETA) * (S - 20); // the threshold 19 px below the strip's top
+			ctx.strokeStyle = COL.rule;
+			ctx.beginPath();
+			ctx.moveTo(0, s0 + S - 0.5);
+			ctx.lineTo(W, s0 + S - 0.5);
+			ctx.stroke();
+			ctx.setLineDash([2, 3]);
+			ctx.strokeStyle = COL.ink4;
+			ctx.beginPath();
+			ctx.moveTo(0, vy(THETA));
+			ctx.lineTo(xFly, vy(THETA));
+			ctx.stroke();
+			ctx.setLineDash([]);
+			ctx.strokeStyle = COL.rule;
+			ctx.beginPath();
+			ctx.moveTo(xFly + 0.5, s0);
+			ctx.lineTo(xFly + 0.5, s0 + S);
+			ctx.stroke();
+			for (const tf of flaps) {
+				if (tf < now - back) continue;
+				const x = xAt(tf, now);
+				ctx.fillStyle = COL.red;
+				ctx.fillRect(x - 1, s0 + 2, 2, S - 2);
+			}
+			if (who === 'neuron') {
+				ctx.strokeStyle = COL.accent;
+				ctx.lineWidth = 1.5;
+				ctx.beginPath();
+				let started = false;
+				for (let i = first; i < path.length; i++) {
+					const q = path[i];
+					if (q.t < now - back) continue;
+					const x = xAt(q.t, now);
+					if (!started) ctx.moveTo(x, vy(q.V));
+					else ctx.lineTo(x, vy(q.V));
+					started = true;
+				}
+				ctx.stroke();
+				ctx.lineWidth = 1;
+			}
+			ctx.font = MONO;
+			ctx.textBaseline = 'top';
+			const label = who === 'neuron' ? 'MEMBRANE · SPIKES' : 'YOUR FLAPS';
+			ctx.fillStyle = '#ffffff';
+			ctx.globalAlpha = 0.85;
+			ctx.fillRect(2, s0, ctx.measureText(label).width + 8, 13);
+			ctx.globalAlpha = 1;
+			ctx.fillStyle = COL.ink3;
+			ctx.fillText(label, 6, s0 + 2);
+			ctx.fillText('NOW', xFly + 5, s0 + 2);
+		};
+
+		// --- the loop
+		let visible = false;
+		let running = false;
+		let then = 0;
+		let owed = 0;
+		const frame = (realNow: number) => {
+			if (!visible || reduced && !started) {
+				running = false;
+				return;
+			}
+			const elapsed = Math.min(0.1, (realNow - then) / 1000);
+			then = realNow;
+			if (phase === 'playing') {
+				owed += elapsed / DT;
+				const steps = Math.floor(owed);
+				owed -= steps;
+				for (let i = 0; i < steps && !run.ending; i++) step();
+				if (run.ending) {
+					phase = 'over';
+					overAt = realNow;
+					path.push({ t: run.t, y: run.y, V: neuron.V });
+				}
+				report();
+			} else if (phase === 'over' && who === 'neuron' && realNow - overAt > (run.ending === 'clean' ? 2500 : 1800)) {
+				restart(!lab); // the hero moves on to the next course; the lab replays its own
+			}
+			draw(realNow);
+			requestAnimationFrame(frame);
+		};
+		const go = () => {
+			if (running) return;
+			running = true;
+			then = performance.now();
+			owed = 0;
+			requestAnimationFrame(frame);
+		};
+
+		// --- input
+		const setWho = (w: Who) => {
+			who = w;
+			for (const b of fig.querySelectorAll<HTMLButtonElement>('[data-who]'))
+				b.setAttribute('aria-pressed', String(b.dataset.who === w));
+			restart();
+			draw(performance.now());
+		};
+		const flap = () => {
+			if (reduced && !started) return;
+			if (who === 'neuron') {
+				setWho('you');
+				return;
+			}
+			if (phase === 'over') {
+				restart();
+				return;
+			}
+			if (phase === 'ready') phase = 'playing';
+			pending = true;
+		};
+		canvas.addEventListener('pointerdown', (e) => {
+			e.preventDefault();
+			canvas.focus({ preventScroll: true });
+			flap();
+		});
+		canvas.addEventListener('keydown', (e) => {
+			if (e.key === ' ' || e.key === 'ArrowUp') {
+				e.preventDefault();
+				if (!e.repeat) flap();
+			}
+		});
+		for (const b of fig.querySelectorAll<HTMLButtonElement>('[data-who]'))
+			b.addEventListener('click', () => {
+				setWho(b.dataset.who as Who);
+				if (b.dataset.who === 'you') canvas.focus({ preventScroll: true });
+			});
+		for (const b of fig.querySelectorAll<HTMLButtonElement>('[data-level]'))
+			b.addEventListener('click', () => {
+				level = Number(b.dataset.level);
+				for (const o of fig.querySelectorAll<HTMLButtonElement>('[data-level]'))
+					o.setAttribute('aria-pressed', String(o === b));
+				restart();
+				draw(performance.now());
+			});
+		if (lab) {
+			const slider = fig.querySelector<HTMLInputElement>('input[type=range]')!;
+			const out = fig.querySelector('output')!;
+			const speed = fig.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+			const apply = () => {
+				neuron.knobs.t_ref = Number(slider.value) / 1000;
+				neuron.knobs.gv = speed.checked ? CIRCUIT.gv : 0;
+				out.textContent = `${slider.value} ms`;
+				if (who !== 'neuron') setWho('neuron');
+				else restart();
+				draw(performance.now());
+			};
+			slider.addEventListener('input', apply);
+			speed.addEventListener('change', apply);
+		}
+
+		// reduced motion: a still frame of the neuron 9 s in, and a play button
+		let started = !reduced;
+		restart();
+		if (reduced) {
+			while (run.t < 9 && !run.ending) step();
+			report();
+			playButton.hidden = false;
+			playButton.addEventListener('click', () => {
+				started = true;
+				playButton.hidden = true;
+				restart();
+				go();
+			});
+		}
+
+		resize();
+		draw(performance.now());
+		new ResizeObserver(() => {
+			resize();
+			draw(performance.now());
+		}).observe(canvas);
+		new IntersectionObserver(
+			(entries) => {
+				visible = entries[0].isIntersecting;
+				if (visible) go();
+			},
+			{ rootMargin: '80px' },
+		).observe(canvas);
+	}
+</script>
+
+<style>
+	.firefly {
+		position: relative;
+		margin: 2.25rem 0 2.75rem;
+	}
+
+	@media (min-width: 78rem) {
+		:global(.prose) > .firefly {
+			grid-column: text-start / margin-end;
+		}
+	}
+
+	.ff-bar,
+	.ff-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		text-transform: uppercase;
+		color: var(--ink-3);
+	}
+
+	.ff-bar {
+		justify-content: space-between;
+		margin-bottom: 0.55rem;
+		line-height: 1.3;
+	}
+
+	.ff-status {
+		color: var(--accent);
+		text-align: right;
+	}
+
+	.ff-stage {
+		position: relative;
+		border: 1px solid var(--rule);
+		background: var(--plate);
+	}
+
+	canvas {
+		display: block;
+		width: 100%;
+		cursor: pointer;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	canvas:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+
+	.ff-play {
+		position: absolute;
+		inset: 50% auto auto 50%;
+		translate: -50% -50%;
+	}
+
+	.ff-controls {
+		margin-top: 0.7rem;
+	}
+
+	.ff-group {
+		display: inline-flex;
+		border: 1px solid var(--rule);
+	}
+
+	button {
+		appearance: none;
+		margin: 0;
+		padding: 0.45rem 0.7rem;
+		border: 0;
+		background: var(--paper);
+		color: var(--ink-3);
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: inherit;
+		cursor: pointer;
+	}
+
+	.ff-group button + button {
+		border-left: 1px solid var(--rule);
+	}
+
+	button[aria-pressed='true'] {
+		background: var(--accent);
+		color: var(--paper);
+	}
+
+	button:hover:not([aria-pressed='true']) {
+		color: var(--accent);
+	}
+
+	button:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+
+	.ff-play {
+		border: 1px solid var(--accent);
+		color: var(--accent);
+	}
+
+	.ff-knobs {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1.1rem;
+	}
+
+	.ff-slider,
+	.ff-switch {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		cursor: pointer;
+	}
+
+	.ff-slider input {
+		width: 9rem;
+		accent-color: var(--accent);
+	}
+
+	.ff-slider output {
+		min-width: 4.2em;
+		color: var(--text);
+	}
+
+	.ff-switch input {
+		accent-color: var(--accent);
+	}
+
+	.ff-hint {
+		margin-left: auto;
+		color: var(--ink-4);
+	}
+
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.5;
+	}
+
+	@media (max-width: 47.99rem) {
+		:global(.prose) > .firefly {
+			margin-inline: calc(-1 * var(--gutter));
+		}
+		.ff-bar,
+		.ff-controls,
+		figcaption {
+			padding-inline: var(--gutter);
+		}
+		.ff-stage {
+			border-inline: 0;
+		}
+		.ff-hint {
+			margin-left: 0;
+		}
+	}
+</style>
