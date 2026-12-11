@@ -47,7 +47,8 @@ function componentSource(project: string, name: string, where: string) {
 }
 const staticText = (s: string | undefined) => (s && !/[{}]/.test(s) ? squash(s.replace(/<[^>]+>/g, ' ')) : undefined);
 
-function convert(node: Node, project: string, where: string): Node[] {
+// `found` collects what the post holds ('live', 'figures', 'equations'), for the opening note.
+function convert(node: Node, project: string, where: string, found: Set<string>): Node[] {
 	const name: string | undefined = node.name;
 	const children = node.children ?? [];
 	if (node.type === 'mdxJsxTextElement') return children;
@@ -70,6 +71,7 @@ function convert(node: Node, project: string, where: string): Node[] {
 	}
 	if (name === 'Circuit') {
 		const caption = attribute(node, 'caption');
+		found.add('live');
 		return [
 			paragraph(
 				emphasis('Live circuit (runs on the web page):'),
@@ -89,17 +91,19 @@ function convert(node: Node, project: string, where: string): Node[] {
 	if (paragraphs.length && !desc) {
 		return [{ type: 'blockquote', children: [paragraph(...(title ? [strong(`${title}.`), text(' ')] : []), text(paragraphs.join(' '))), ...children] }];
 	}
+	const live = src.includes('<script');
+	if (live) found.add('live');
 	return [
-		paragraph(emphasis(src.includes('<script') ? 'Live figure (runs on the web page):' : 'Diagram:'), text(` ${caption ?? ''}`.trimEnd())),
+		paragraph(emphasis(live ? 'Live figure (runs on the web page):' : 'Diagram:'), text(` ${caption ?? ''}`.trimEnd())),
 		...(desc ? [paragraph(text(`What it shows: ${desc}`))] : []),
 		...children,
 	];
 }
 
-function transform(tree: Node, project: string, where: string, page: string) {
+function transform(tree: Node, project: string, where: string, page: string, found: Set<string>) {
 	// What a converted element returns can hold elements of its own, such as a <summary>: convert those too.
 	const isElement = (n: Node) => n.type === 'mdxJsxFlowElement' || n.type === 'mdxJsxTextElement';
-	const expand = (n: Node): Node[] => (isElement(n) ? convert(n, project, where).flatMap(expand) : [n]);
+	const expand = (n: Node): Node[] => (isElement(n) ? convert(n, project, where, found).flatMap(expand) : [n]);
 	const walk = (node: Node) => {
 		if (!node.children) return;
 		const out: Node[] = [];
@@ -119,6 +123,8 @@ function transform(tree: Node, project: string, where: string, page: string) {
 				// Markdown would escape a bracket in a link as \( or \); percent-encoding reads cleaner and means the same.
 				child.url = child.url.replace(/\(/g, '%28').replace(/\)/g, '%29');
 			}
+			if (child.type === 'image') found.add('figures');
+			if (child.type === 'math' || child.type === 'inlineMath') found.add('equations');
 			walk(child);
 			out.push(child);
 		}
@@ -134,23 +140,27 @@ export async function postMarkdown(post: Post) {
 	const page = new URL(`${BASE}${project.id}/${slugOf(post)}/`, SITE).href;
 	const vfile = new VFile({ path: file, value: post.body ?? '', data: { astro: { frontmatter: post.data } } });
 
+	const found = new Set<string>();
 	const processor = unified().use(remarkParse);
 	if (file.endsWith('.mdx')) processor.use(remarkMdx);
 	processor
 		.use(remarkMath)
 		.use(remarkGfm)
 		.use(remarkRepoPaths, { root: CONTENT_ROOT, base: BASE, showDrafts })
-		.use(() => (tree: Node) => transform(tree, project.id, where, page))
+		.use(() => (tree: Node) => transform(tree, project.id, where, page, found))
 		.use(remarkStringify, { bullet: '-', emphasis: '*', strong: '*', rule: '-', fences: true });
 	const body = String(await processor.process(vfile)).trim();
 
 	const date = post.data.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+	// Say only what applies: a post with nothing live has no interactive parts to point to.
+	const here = [found.has('figures') && 'figures are links', found.has('equations') && 'equations are TeX'].filter(Boolean).join(' and ');
+	const note = found.has('live') ? `The page has the interactive parts${here ? `; here, ${here}` : ''}.` : here ? `Here, ${here}.` : '';
 	const header = [
 		`# ${post.data.title}`,
 		'',
 		post.data.description,
 		'',
-		`*${project.title}, part ${post.data.part}, by ${AUTHOR}, ${date}. This is the plain-text version of ${page}, made for readers that can't run the page, such as AI agents. The page has the interactive parts; here, figures are links and equations are TeX.*`,
+		`*${project.title}, part ${post.data.part}, by ${AUTHOR}, ${date}. This is the plain-text version of ${page}, made for readers that can't run the page, such as AI agents.${note ? ` ${note}` : ''}*`,
 		'',
 		'---',
 		'',
