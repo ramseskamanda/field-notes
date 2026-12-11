@@ -1,0 +1,231 @@
+---
+// Part 0: six wiring slips in the LIF, each next to the circuit as built, drawn from the saved ngspice runs
+// (sim/faults_00.py) through site/src/lib/part0-figures.json (sim/export_figures_00.py). One tile per run: the
+// membrane, the timer's output (the spike), and a strip that is filled while the LED carries more than 1 mA. Every
+// rate printed here comes from that file.
+import figures from '../../lib/part0-figures.json';
+import { fmt, linePath, scale, ticks } from '../../lib/part0-plot';
+
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+const runs = Object.fromEntries(figures.faults.map((f) => [f.key, f]));
+const good = runs.correct.rate_Hz;
+const pct = (r: number) => `${((r / good - 1) * 100).toFixed(2)}%`;
+
+const TILES = [
+	{ key: 'correct', title: 'As built', note: `fires every ${fmt(1000 / good, 1)} ms; the LED flashes with each spike` },
+	{ key: 'F1', title: 'F1 · pull-up on the ground rail', note: 'timer held on: LED lit, membrane stuck at 0 V' },
+	{ key: 'F2', title: "F2 · comparator's inputs swapped", note: 'from rest: the same as F1' },
+	{ key: 'F2b', title: 'F2 · the same slip, started charged', note: 'its other stable state: membrane at 5 V, LED dark' },
+	{ key: 'F3', title: "F3 · 555's reset pin on the ground rail", note: 'timer switched off: LED dark, membrane climbs to 5 V' },
+	{ key: 'F4', title: 'F4 · LED in backwards', note: `fires as before (rate ${pct(runs.F4.rate_Hz)}), but the LED stays dark` },
+	{ key: 'F5', title: 'F5 · membrane resistor left out, 10 µA', note: `fires at ${fmt(runs.F5.rate_Hz, 2)} Hz, where the neuron should be silent` },
+	{ key: 'F6', title: 'F6 · 2N7000 at its worst threshold', note: `no symptom: the rate moves ${pct(runs.F6.rate_Hz)}` },
+];
+
+const W = 320;
+const H = 164;
+const L = 26;
+const R = 8;
+const T = 46;
+const B = 46; // room for the LED strip and the time axis
+const tiles = TILES.map((tile) => {
+	const f = runs[tile.key];
+	const tr = f.trace;
+	const tEnd = tile.key === 'F5' ? 1200 : 600;
+	const sx = scale(0, tEnd, L, W - R);
+	const sy = scale(0, 5.2, H - B, T);
+	// lit stretches of the LED (current above 1 mA)
+	const lit: [number, number][] = [];
+	let start: number | null = null;
+	tr.t.forEach((t, i) => {
+		const on = tr.led_mA[i] > 1;
+		if (on && start === null) start = t;
+		if (!on && start !== null) {
+			lit.push([start, t]);
+			start = null;
+		}
+	});
+	if (start !== null) lit.push([start, tr.t[tr.t.length - 1]]);
+	return {
+		...tile,
+		start: f.start,
+		sx,
+		sy,
+		tEnd,
+		membrane: linePath(tr.t, tr.membrane_V, sx, sy),
+		spike: linePath(tr.t, tr.output_V, sx, sy),
+		lit,
+		xt: ticks(0, tEnd, tEnd / 2),
+	};
+});
+const ledY = H - B + 10;
+---
+
+<figure class="p0-fig">
+	<div class="p0-bar"><span>Six slips · ngspice</span></div>
+	<div class="p0-plate">
+		<div class="p0-key" aria-hidden="true">
+			<span><i class="k-mem"></i>membrane</span>
+			<span><i class="k-spike"></i>spike (timer's output)</span>
+			<span><i class="k-led"></i>LED lit</span>
+		</div>
+		<div class="p0-grid">
+			{
+				tiles.map((t) => (
+					<svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${t.title}: ${t.note}.`} xmlns="http://www.w3.org/2000/svg">
+						<text class="f-title" x="0" y="14">{t.title}</text>
+						<text class="f-note" x="0" y="32">{t.note}</text>
+						<line class="f-axis" x1={L} x2={W - R} y1={t.sy(0)} y2={t.sy(0)} />
+						<line class="f-guide" x1={L} x2={W - R} y1={t.sy(2.5)} y2={t.sy(2.5)} />
+						<text class="f-tick" x={L - 5} y={t.sy(0) + 4} text-anchor="end">0</text>
+						<text class="f-tick" x={L - 5} y={t.sy(5) + 4} text-anchor="end">5 V</text>
+						<path class="f-mem" d={t.membrane} />
+						<path class="f-spike" d={t.spike} />
+						<rect class="f-led-off" x={L} y={ledY} width={W - R - L} height="6" />
+						{t.lit.map(([a, b]) => (
+							<rect class="f-led-on" x={t.sx(a)} y={ledY} width={Math.max(1.5, t.sx(b) - t.sx(a))} height="6" />
+						))}
+						<text class="f-tick" x={L - 5} y={ledY + 6} text-anchor="end">LED</text>
+						{t.xt.map((v) => (
+							<text class="f-tick" x={t.sx(v)} y={H - 6} text-anchor={v === 0 ? 'start' : v === t.tEnd ? 'end' : 'middle'}>
+								{v === t.tEnd ? `${v} ms` : v}
+							</text>
+						))}
+					</svg>
+				))
+			}
+		</div>
+	</div>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+	.p0-fig {
+		margin: 2.25rem 0 2.75rem;
+	}
+	.p0-bar {
+		margin-bottom: 0.55rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		line-height: 1.3;
+		text-transform: uppercase;
+	}
+	.p0-plate {
+		padding: clamp(0.75rem, 1.6vw, 1.25rem);
+		border: 1px solid var(--rule);
+		background: var(--plate);
+	}
+	.p0-key {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem 1.25rem;
+		margin-bottom: 1rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: 0.8125rem;
+	}
+	.p0-key i {
+		display: inline-block;
+		width: 1.1rem;
+		height: 0;
+		margin-right: 0.4rem;
+		vertical-align: middle;
+		border-top: 2px solid;
+	}
+	.k-mem {
+		border-color: var(--ink-3) !important;
+	}
+	.k-spike {
+		border-color: var(--accent) !important;
+	}
+	.k-led {
+		height: 6px !important;
+		border: 0 !important;
+		background: var(--rail-red);
+	}
+	.p0-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 1.5rem 1.75rem;
+	}
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		overflow: visible;
+	}
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.5;
+	}
+	.f-title {
+		fill: var(--ink);
+		font-family: var(--sans);
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.f-note {
+		fill: var(--ink-2);
+		font-family: var(--sans);
+		font-size: 12px;
+	}
+	.f-tick {
+		fill: var(--ink-3);
+		font-family: var(--mono);
+		font-size: 12px;
+	}
+	.f-axis {
+		stroke: var(--rule);
+	}
+	.f-guide {
+		stroke: var(--ink-4);
+		stroke-dasharray: 2 4;
+	}
+	.f-mem,
+	.f-spike {
+		fill: none;
+		stroke-linejoin: round;
+	}
+	.f-mem {
+		stroke: var(--ink-3);
+		stroke-width: 1.4;
+	}
+	.f-spike {
+		stroke: var(--accent);
+		stroke-width: 1.6;
+	}
+	.f-led-off {
+		fill: var(--wash);
+	}
+	.f-led-on {
+		fill: var(--rail-red);
+	}
+	@media (max-width: 40rem) {
+		.p0-grid {
+			grid-template-columns: minmax(0, 1fr);
+			max-width: 26rem;
+			margin-inline: auto;
+		}
+	}
+	@media (max-width: 47.99rem) {
+		:global(.prose) > .p0-fig {
+			margin-inline: calc(-1 * var(--gutter));
+		}
+		.p0-bar,
+		figcaption {
+			padding-inline: var(--gutter);
+		}
+		.p0-plate {
+			border-inline: 0;
+		}
+	}
+</style>

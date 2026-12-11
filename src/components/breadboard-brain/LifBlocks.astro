@@ -1,0 +1,159 @@
+---
+// Part 0: from the model to the parts. The leaky integrate-and-fire neuron's four jobs, each with the piece of the
+// equation it implements and the documented circuit that does it. Plain HTML, so it reflows: two by two on wide
+// screens, one column on phones. Original artwork; the sources are cited in the post.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+const BLOCKS = [
+	{
+		n: 1,
+		job: 'Fill and leak',
+		term: '<i>τ</i>&thinsp;d<i>V</i>/d<i>t</i> = −<i>V</i> + <i>R</i><i>I</i>',
+		plain: 'current in charges the membrane; the leak drains it',
+		circuit: 'a capacitor and a resistor side by side: the model is this circuit (Lapicque, 1907)',
+	},
+	{
+		n: 2,
+		job: 'Notice the line',
+		term: 'if <i>V</i> ≥ <i>θ</i>',
+		plain: 'compare the membrane with a fixed voltage',
+		circuit: "a comparator chip, with a pull-up on its output, as the LM393's datasheet draws it",
+	},
+	{
+		n: 3,
+		job: 'Make the spike',
+		term: 'spike, then wait <i>t</i><sub>ref</sub>',
+		plain: 'one pulse of a set length, however long the trigger',
+		circuit: "the 555 timer's one-shot, from its datasheet: the pulse lasts 1.1 <i>R</i><i>C</i>",
+	},
+	{
+		n: 4,
+		job: 'Empty and wait',
+		term: '<i>V</i> ← 0 for <i>t</i><sub>ref</sub>',
+		plain: 'short the membrane to ground while the pulse lasts',
+		circuit: 'a small transistor used as a switch (a 2N7000)',
+	},
+];
+---
+
+<figure class="p0-fig">
+	<div class="p0-bar"><span>The model's four jobs, and a circuit for each</span></div>
+	<ol class="b-grid">
+		{
+			BLOCKS.map((b) => (
+				<li class="b-card">
+					<p class="b-head">
+						<span class="b-num">{b.n}</span>
+						{b.job}
+					</p>
+					<p class="b-term" set:html={b.term} />
+					<p class="b-plain">{b.plain}</p>
+					<p class="b-circuit">
+						<span class="b-label">Circuit</span>
+						<span set:html={b.circuit} />
+					</p>
+				</li>
+			))
+		}
+	</ol>
+	<p class="b-loop">4 → 1: the switch lets go, and the membrane starts filling again. That loop is the neuron.</p>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+	.p0-fig {
+		margin: 2.25rem 0 2.75rem;
+	}
+	.p0-bar {
+		margin-bottom: 0.55rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		line-height: 1.3;
+		text-transform: uppercase;
+	}
+	.b-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0;
+		margin: 0;
+		padding: 0;
+		border-top: 1px solid var(--rule);
+		border-left: 1px solid var(--rule);
+		list-style: none;
+		background: var(--plate);
+	}
+	.b-card {
+		margin: 0;
+		padding: 1rem 1.1rem 1.1rem;
+		border-right: 1px solid var(--rule);
+		border-bottom: 1px solid var(--rule);
+	}
+	.b-head {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		margin: 0 0 0.55rem;
+		color: var(--ink);
+		font-family: var(--sans);
+		font-size: 0.9375rem;
+		font-weight: 600;
+	}
+	.b-num {
+		color: var(--accent);
+		font-family: var(--mono);
+	}
+	.b-term {
+		margin: 0 0 0.4rem;
+		color: var(--ink);
+		font-family: var(--serif);
+		font-size: 1.0625rem;
+	}
+	.b-term :global(i) {
+		font-style: italic;
+	}
+	.b-plain,
+	.b-circuit {
+		margin: 0;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: 0.8125rem;
+		line-height: 1.45;
+	}
+	.b-circuit {
+		margin-top: 0.6rem;
+		padding-top: 0.55rem;
+		border-top: 1px dashed var(--rule);
+	}
+	.b-label {
+		display: block;
+		margin-bottom: 0.15rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		letter-spacing: 0.07em;
+		text-transform: uppercase;
+	}
+	.b-loop {
+		margin: 0.7rem 0 0;
+		color: var(--accent);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+	}
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.5;
+	}
+	@media (max-width: 34rem) {
+		.b-grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+</style>

@@ -1,0 +1,295 @@
+---
+title: "From paper to breadboard"
+description: "How a neuron model from a paper becomes wires on a breadboard: list what the model has to do, find a documented circuit for each job, draw the schematic, choose every part, lay it out, and test it one stage at a time. Then six ways to get it wrong, and what each one looks like."
+date: 2026-12-12
+part: 0
+draft: false
+---
+
+import Circuit from '../site/src/components/Circuit.astro';
+import Aside from '../site/src/components/Aside.astro';
+import Details from '../site/src/components/Details.astro';
+import NotBuiltYet from '../site/src/components/NotBuiltYet.astro';
+import LifBlocks from '../site/src/components/LifBlocks.astro';
+import LifSchematic from '../site/src/components/LifSchematic.astro';
+import BreadboardBuild from '../site/src/components/BreadboardBuild.astro';
+import StageTest from '../site/src/components/StageTest.astro';
+import ToleranceDots from '../site/src/components/ToleranceDots.astro';
+import FaultGallery from '../site/src/components/FaultGallery.astro';
+
+# From paper to breadboard
+
+*Breadboard Brain, part 0. December 2026.*
+
+**Short version:** every part of this series ends with a neuron on a breadboard. This one slows down and shows how a model in a paper gets there. It builds [part 1](./01-one-neuron.mdx)'s integrate-and-fire neuron from nothing, in four stages: the membrane, the threshold, the spike and the reset. For each stage it says what every part does, why it has its value, where it goes on the board, and how to check the stage works before adding the next. Then it breaks the circuit six ways, and shows what each mistake looks like from the outside.
+
+The other parts go quickly from a model to its circuit. This one is about the steps in between, and it uses the simplest neuron in the series, the one the others build on. Read it before part 1, or come back to it whenever a later part says "on a breadboard".
+
+<NotBuiltYet>
+Here that means the board below is a virtual one, and its tests run in simulators. What a real bench adds is under [What goes wrong](#what-goes-wrong).
+</NotBuiltYet>
+
+**How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The equations, the part values and the measured numbers sit in blocks marked *Technical*, closed by default.
+
+## What the model asks for
+
+The leaky integrate-and-fire neuron is the oldest neuron model, and still the most used. Louis Lapicque fitted a nerve to a capacitor and a resistor in 1907 ([Brunel & van Rossum 2007](https://doi.org/10.1007/s00422-007-0189-6)). Picture a leaky bucket. Current pours in and the level rises, while some leaks out. If the level reaches a line, the neuron fires a spike, the bucket is emptied, and it is held empty for a moment before it starts filling again.
+
+<Details summary="The model">
+
+$$
+\begin{aligned}
+\tau \frac{dV}{dt} &= -V + R I \\[4pt]
+\text{if } V &\ge \theta: \quad \text{spike, then hold } V = 0 \text{ for } t_{\text{ref}}
+\end{aligned}
+$$
+
+with the voltage $V$ measured from rest, the membrane's time constant $\tau = RC$, the threshold $\theta$ and the refractory time $t_{\text{ref}}$. For a steady input the neuron fires at
+
+$$
+f = \frac{1}{t_{\text{ref}} + \tau \ln\!\dfrac{R I}{R I - \theta}}
+$$
+
+and below $I = \theta / R$, the *rheobase*, it never fires.
+
+</Details>
+
+The first step from a paper to a circuit is to stop reading the equation as maths and read it as a list of jobs. This one has four: fill and leak, notice the line, make the spike, and empty the bucket for a while. Each job is something a familiar circuit already does.
+
+<LifBlocks caption="The model's four jobs and the circuit that does each one. Fill and leak: a capacitor and a resistor side by side, the membrane itself. Notice the line: an LM393 comparator, with a pull-up resistor on its output. Make the spike: a 555 timer wired as a one-shot, whose pulse lasts 1.1 × R × C. Empty and wait: a 2N7000 transistor used as a switch, which shorts the membrane to ground while the pulse lasts; when it lets go, the membrane fills again." />
+
+None of these circuits is new, and that is the point. The membrane *is* a circuit: Lapicque's model is a capacitor and a resistor. The other three jobs are standard circuits that chip makers draw in their *datasheets*, the manuals that come with each chip: a comparator with a pull-up resistor on its output ([TI's LM393 datasheet](https://www.ti.com/lit/ds/symlink/lm393.pdf)), the 555 timer's one-shot ([TI's NE555 datasheet](https://www.ti.com/lit/ds/symlink/ne555.pdf)), and a small transistor used as a switch ([onsemi's 2N7000 datasheet](https://www.onsemi.com/pub/Collateral/NDS7002A-D.PDF)). Building a neuron from a paper is mostly joining documented circuits, so that each one's output is the next one's input.
+
+There is more than one way to fill each slot. Lu.i, a teaching neuron that runs on a coin cell, does the same jobs with op-amps, transistors and comparators, and its threshold has some hysteresis ([Stradmann et al. 2025](https://doi.org/10.1016/j.tine.2025.100248)). This series uses three chips found in any beginner's kit, because each does one job, and each job can then be tested on its own.
+
+<Aside kind="plain">
+A model's equation is a list of jobs. Each job has a standard circuit, drawn in some chip's datasheet. The circuit for the whole model is those circuits, joined.
+</Aside>
+
+## The schematic
+
+A *schematic* is the circuit drawn for reading, not for building. It shows what connects to what, and nothing about where the parts sit. Lines are wires; a dot where lines meet is a join; a line that crosses another without a dot doesn't touch it. The small stack of bars is *ground*, the 0 V that everything is measured from, and "+5 V" is the supply.
+
+Drawn whole, the neuron is a tangle. Drawn as its four stages, it is four small circuits, and the stages talk through three named wires: the membrane voltage **m**, the comparator's output **cmp**, and the **spike**. A tag with a name is joined to every other tag with the same name. That is how large schematics stay readable, too.
+
+<LifSchematic caption="The neuron's schematic, one stage to a tile. Tags with the same name are the same wire: m runs from the membrane into the comparator and to the reset switch; cmp runs from the comparator to the timer; the spike runs from the timer to the LED and the reset switch. Every value is the one in part 1's circuit, checked by script." />
+
+Follow a spike round. Current in charges **m**. The comparator watches **m** against 2.5 V; when **m** passes the line, its output **cmp** drops from 5 V to 0 V. That drop triggers the timer, which puts out one **spike**: a 10 ms pulse that lights the LED and turns on the reset switch, which empties **m**. When the pulse ends, the switch lets go and the membrane fills again.
+
+## Choosing the values
+
+Every value on the schematic was chosen for a reason, and the reasons come in three kinds: the speed we want, the limits of each chip, and the values you can actually buy.
+
+**Speed.** A real membrane's time constant is a few milliseconds. This series runs everything at human speed, so you can watch it: a 1 µF capacitor and a 100 kΩ resistor give 100 ms.
+
+**The line.** Two equal resistors split the 5 V supply in half, so the line sits at 2.5 V. Why not higher, closer to the top of what the membrane can reach? Because the LM393 can only compare voltages up to 1.5 V below its supply; at 4.5 V it would stop working reliably. A datasheet's limits often decide a design before any maths does.
+
+**The pull-up.** The LM393's output can only pull its pin down to 0 V, never push it up, so something else has to lift the pin when the comparator lets go. That is the 10 kΩ pull-up resistor: small enough to lift the line briskly, big enough to waste only half a milliamp while the comparator holds it down.
+
+**The spike.** The 555 datasheet's one-shot lasts 1.1 × R × C. With 100 nF, 10 ms needs 90.9 kΩ, which isn't in a beginner's kit. Resistors come in standard series of values; the usual one for 5% parts, E24, has 91 kΩ, which gives 10.0 ms. The datasheet also gives the timer's control pin a place for a small capacitor, which keeps noise off the timer's internal reference; this board uses 10 nF.
+
+**The LED.** A 555 like this one can't pull its output all the way up to the supply: it sits more than a volt below. The red LED takes about 1.8 V, and the 330 Ω resistor sets the current from what is left: about 5 mA, a clear glow.
+
+**The switch.** The 2N7000 turns on when its gate is a few volts above its source. Its datasheet allows anywhere from 0.8 V to 3 V, and the timer's high output is above that range. A 100 Ω resistor in front of the gate softens the jolt of current each time the timer switches it.
+
+<Details summary="The values, worked">
+
+- **Membrane:** $\tau = R_m C_m$ = 100 kΩ × 1 µF = 100 ms.
+- **Line:** $\theta = 5\text{ V} \times R_{t2} / (R_{t1} + R_{t2})$ = 2.5 V. The divider draws 25 µA. The LM393's input common-mode range is 0 to $V_{CC}$ − 1.5 V at 25 °C, and 0 to $V_{CC}$ − 2 V over its full temperature range (TI, SLCS005, the electrical characteristics of the LM393 without the A suffix).
+- **Rheobase:** $\theta / R_m$ = 25 µA. Below it the neuron never fires.
+- **Pull-up:** 5 V / 10 kΩ = 0.5 mA while the comparator's output is low.
+- **Spike:** $1.1 \times 91\,\text{k}\Omega \times 100\,\text{nF}$ = 10.01 ms (TI, NE555, monostable operation: $t_w = 1.1 R_A C$).
+- **LED:** the NE555's high output at a 5 V supply is typically 3.3 V while it delivers 100 mA (TI, NE555, electrical characteristics). This series' model of it gives 3.5 V at the LED's few milliamps, and in ngspice the LED carries 4.96 mA during each spike.
+- **Switch:** the 2N7000's gate threshold is 0.8 V minimum, 2.1 V typical and 3 V maximum, at 1 mA (onsemi, 2N7000/2N7002/NDS7002A). Its gate is a small capacitor; the 100 Ω limits the peak current that charges it.
+- **Firing rate:** at 50 µA, $f = 1 / (10.01\text{ ms} + 100\text{ ms} \times \ln 2)$ = 12.61 spikes a second, one every 79.32 ms.
+
+</Details>
+
+### What tolerance does
+
+Real parts are not their marked value. A resistor marked 100 kΩ with a gold band can be anywhere from 95 to 105 kΩ, and common ceramic capacitors are sold within 10% of their marking. So no two boards built from this schematic fire at quite the same rate. By how much should they differ?
+
+Before simulating any boards, I worked the answer out from the firing-rate formula alone: let every part wander within its tolerance, and see how much the rate moves. The prediction was a spread of 5.8% (one standard deviation), three quarters of it from one part, the membrane capacitor. Then I built a thousand virtual boards in ngspice, a circuit simulator, each with every resistor and capacitor drawn at random within its tolerance, and measured each one's firing rate at 50 µA.
+
+<ToleranceDots caption="Each dot is one simulated board, at its firing rate with 50 µA in. Top: every resistor anywhere within 5% and every capacitor within 10%. Bottom: the same boards, with the membrane capacitor held at exactly 1 µF. The shaded band is the spread predicted from the formula before any board ran (the nominal rate, plus and minus one predicted standard deviation); the dashed line is the nominal rate. The bar below splits the predicted spread by part." />
+
+The boards spread by 5.70%, against the 5.83% predicted, and 95% of them fire between 11.3 and 14.0 spikes a second. With the membrane capacitor held exact, the spread halves, to 2.95%, against 2.92% predicted. If you want two boards to agree, the capacitor is the part to spend on.
+
+<Details summary="How the thousand boards were made">
+
+- **The prediction,** made and saved before any board ran: first-order propagation through the formula above, each part uniform within its tolerance (a relative standard deviation of tolerance/√3). The rate's sensitivity to the capacitor is 0.87, to each divider resistor 0.63, to the membrane resistor 0.39 and to each timer part 0.13. The membrane resistor's is small: a bigger resistor lets the capacitor charge more slowly, but also raises the level the membrane heads for, so the line comes sooner. The two nearly cancel.
+- **The criteria,** fixed with the prediction: each simulated spread within 20% of its prediction. Both pass.
+- **The boards:** 1000, seed 20261212, every resistor uniform within ±5% and every capacitor within ±10%, independently. The chips, the current source and the transistor are kept as part 1's circuit has them, so chip-to-chip differences are not included. Rate = 1 / the mean interval between spikes from 0.2 to 1.2 s.
+- **All parts:** mean 12.645 Hz (nominal 12.606), spread 5.70% (predicted 5.83%), 95% of boards between 11.33 and 13.99 Hz, all between 10.98 and 14.77 Hz.
+- **Membrane capacitor exact:** spread 2.95% (predicted 2.92%), 95% between 11.88 and 13.32 Hz.
+
+</Details>
+
+## On the breadboard
+
+A breadboard is a plastic block of holes with metal clips underneath. In the middle, each numbered strip of five holes (a to e, or f to j) is one clip: anything plugged into the same strip is joined. A channel runs down the centre, and nothing crosses it, so a chip sits astride the channel with each of its pins in a strip of its own. Along the long edges run the *rails*, two on each side: one for +5 V and one for ground, so every part can reach the supply with a short wire. On this board each rail runs the whole length; on some real boards the rails are split halfway, which is worth checking with a meter.
+
+A chip's pins are numbered from the notch at one end: pin 1 sits beside the notch (often marked with a dot), and the numbers run down one side and back up the other, anticlockwise seen from above. Putting a chip in the wrong way round is the classic first mistake.
+
+The board below is part 1's neuron as it was laid out in de:volt, a breadboard simulator, and checked hole by hole against the circuit in ngspice. It is built here in the order a person would build it: the supply on the rails first, then one stage at a time, each wired completely before the next goes in. Wire colours follow a common habit: black for ground, red for +5 V, and blue for every signal.
+
+<BreadboardBuild caption="Part 1's neuron on an 830-hole breadboard, as saved in de:volt. Step through the stages; each one's new parts are numbered, and listed below the board with what to check before going on. Tap a hole to light its strip of five and everything joined to it at that stage. On a phone the board is turned a quarter, with strip 1 at the top." />
+
+Some habits that show on this board:
+
+- **Power first.** The supply goes on the rails before any part does, and the top and bottom rails are joined at the far end, so both sides of the board have power.
+- **Each part near the chip it serves.** The divider and the pull-up sit next to the comparator; the timer's resistor and capacitors next to the 555.
+- **Spare inputs tied down.** The LM393 holds two comparators. The second one isn't used, but its inputs still go to ground: an input left unconnected picks up noise and can make the chip misbehave.
+- **Short wires, flat on the board.** They are easier to check by eye, and harder to knock loose.
+
+<Details summary="The board, by numbers">
+
+- **16 parts and 36 wires:** 4 parts and 9 wires for the supply and the membrane; 4 and 11 for the threshold; 6 and 11 for the timer; 2 and 5 for the reset. The supply and the current source sit off the board.
+- **Every stage, drawn alone, is wired completely.** A wire belongs to the first stage at which it joins two parts on the board, and the wires that only power the rails come first. Each stage was checked, net by net, against its own circuit file.
+- **One spare.** A ground wire on the saved board runs to an empty strip, left over from importing the circuit into de:volt. It does nothing, and it appears only on the whole board.
+- **Where the holes are:** the layout comes from de:volt's saved file, with the rail holes measured from de:volt's own picture of the board. The script that draws it here places nothing by hand.
+
+</Details>
+
+![Part 1's neuron on a breadboard](../journal/2026-12-06-devolt-lif-tidy/lif-3d.webp "The same board in de:volt's 3D view, lit mid-spike: the membrane capacitor and resistor on the left, the comparator and the 555 right of centre. Rendered in de:volt; 3D part models adapted from the KiCad library, CC BY-SA 4.0.")
+
+## Testing it stage by stage
+
+Build one stage, test it, and only then add the next. If something stops working, the fault is almost certainly in the last thing you added, and that stage is small enough to check part by part. Each test below was fixed, with its numbers, before it ran.
+
+### Stage 1: the membrane
+
+With only the capacitor, the resistor and the input current in place, a meter on the membrane should climb toward current × resistance and settle there, two thirds of the way after one time constant.
+
+<StageTest panel="membrane" caption="Stage 1 alone in ngspice: 20 µA switched on at 100 ms. The membrane gets two thirds of the way to 2 V after 100 ms, and settles at 2 V." />
+
+<Circuit
+	file="circuits/01-one-neuron/membrane-rc.txt"
+	title="Stage 1: the membrane alone, a capacitor and a resistor"
+	caption="Stage 1, live (part 1's membrane circuit). Slide the current: the voltage settles at current × resistance. On a phone, the sliders open with the ‖ button at the top right."
+/>
+
+### Stage 2: the threshold
+
+Add the divider, the comparator and its pull-up. Now push the membrane above 2.5 V and let it fall back. The comparator's output should drop to 0 V as the membrane crosses the line, and rise again as it falls back.
+
+<StageTest panel="threshold" caption="Stages 1 and 2 in ngspice: 50 µA in from 100 to 400 ms, then none. The comparator's output drops as the membrane passes 2.5 V on the way up, and rises as it passes 2.5 V on the way down." />
+
+<Circuit
+	file="circuits/00-paper-to-breadboard/stage2-threshold.txt"
+	title="Stage 2: the membrane and the comparator"
+	caption="Stage 2, live. It starts at 30 µA, above the 25 µA the membrane needs to reach the line: watch cmp drop. Slide the current below 25 µA and cmp rises again."
+	height={520}
+/>
+
+### Stage 3: the timer
+
+Add the 555, its resistor and capacitors, and the LED. To test the timer without the rest of the loop, take the input current away and briefly touch a wire from the trigger strip to ground: a temporary test button. Each brief touch should give one 10 ms flash.
+
+<StageTest panel="press" caption="Stages 1 to 3 in ngspice, with no input current: one 1 ms press of the test button at 300 ms gives one pulse, 9.99 ms long." />
+
+Then turn the current back on. The LED lights and *stays* lit. Nothing is broken: the membrane passes the line, the comparator holds the trigger down, and nothing empties the membrane yet. The loop is still open, and the next stage closes it.
+
+<StageTest panel="open" caption="Stages 1 to 3 in ngspice, with 50 µA in and no reset yet: once the membrane passes 2.5 V, the timer's output goes high and stays high." />
+
+<Circuit
+	file="circuits/00-paper-to-breadboard/stage3-timer.txt"
+	title="Stage 3: the timer, with a test button and no reset yet"
+	caption="Stage 3, live. It starts at 10 µA, too little to reach the line. Press Trigger: one short flash. Then slide the current above 25 µA: the LED stays lit, because nothing empties the membrane yet."
+	height={560}
+/>
+
+### Stage 4: the reset closes the loop
+
+Add the 2N7000 and its gate resistor, and take the test wire out. Now each spike empties the membrane, the switch lets go, and the cycle repeats: fill, trip, spike, empty, wait. At 50 µA the neuron should fire every 79.3 ms, as the formula says.
+
+<StageTest panel="loop" caption="The whole neuron in ngspice at 50 µA: a spike every 79.3 ms, against 79.32 ms from the formula. The reset holds the membrane at 0 V through each 10 ms spike." />
+
+<Circuit
+	file="circuits/01-one-neuron/lif.txt"
+	title="Stage 4: the whole neuron"
+	caption="Stage 4, live (part 1's neuron). Slide the input current: below 25 µA nothing happens; above it, the LED blinks faster the harder you push."
+	height={480}
+/>
+
+<Details summary="The stage tests: criteria and results">
+
+All run in ngspice with the parts and values of part 1's circuit; all pass.
+
+| Stage | Criterion, fixed before running | Result |
+|---|---|---|
+| 1 | with 20 µA switched in, a fitted time constant within 2% of 100 ms; settles within 1% of 2.0 V | 100.0 ms; 2.000 V |
+| 2 | the comparator flips within 10 mV of 2.5 V, both ways | at 2.5005 V going up, 2.4995 V coming down |
+| 3 | one 1 ms press gives exactly one pulse, 10.0 ms within 2%, and the LED carries current only during it | one pulse of 9.99 ms; 4.96 mA during it, none outside |
+| 3, open loop | with 50 µA in, the output goes high as the membrane passes 2.5 V and stays high | high within 0.02 ms of the crossing, to the end of the run |
+| 4 | after each spike starts, the membrane falls below 50 mV within 1 ms; the interval within 1% of 79.32 ms | 0.025 ms; 79.34 ms |
+
+**Why the current switches on after the start.** A simulator has to start somewhere. Given a steady current from time zero, ngspice first solves for a resting state, and for the whole neuron it finds one with the membrane already at 1.73 V. So the first spike comes after 27 ms instead of 70. Switched on 1 ms in, from an empty membrane, the first spike comes at 70.3 ms, as the formula says. The tests above either switch the current on after the start or ignore the first 0.2 s, as part 1's did.
+
+</Details>
+
+## What goes wrong
+
+Knowing what a working stage looks like is half of debugging. The other half is knowing what the common mistakes look like. Before running anything, I wrote down six slips and the symptom I expected from each, then put each one into the circuit.
+
+<FaultGallery caption="Each slip in ngspice, 50 µA in (F5 at 10 µA), switched on from rest as a real board is; the fourth tile is F2 started with its membrane already charged. Each tile shows the membrane, the timer's output, and a strip that fills while the LED is lit." />
+
+- **Two slips, one symptom.** With the pull-up wired to ground instead of +5 V (F1), the timer's trigger is held down for good: the LED stays lit and the membrane stays empty. With the comparator's two inputs swapped (F2), the board looks exactly the same. From the outside you can't tell them apart, but stage 2's test can: swapped inputs give an output that flips the wrong way, while a grounded pull-up gives one that never rises at all.
+- **The slip that surprised me.** I expected F2 to have only that one symptom. In the run the spec asked for, it didn't, and that test failed. Swapped inputs turn the neuron into a latch with two stable states. Start from an empty membrane, as a real board powers up, and the LED stays lit. Start with the membrane already above the line, where the simulator's starting point put it, and it sits dark at 5 V for good. Run from rest, it shows the predicted symptom. A latch is worth knowing about: a circuit that misbehaves only sometimes may have two ways to settle.
+- **A dark LED isn't a dead neuron.** With the LED in backwards (F4), it never lights, but the neuron fires on as before. A meter on the membrane tells you; the LED alone doesn't.
+- **A slip that switches a chip off.** With the 555's reset pin on ground instead of +5 V (F3), the timer never fires: the membrane climbs past the line to 5 V and stays there, and the LED stays dark. The datasheet says to tie the reset pin to the supply when it isn't used.
+- **A missing part can still "work".** Leave the membrane resistor out (F5) and the neuron still fires, faster. But it has lost its leak, so it never forgets: at 10 µA, well below the 25 µA the real neuron needs, it fires anyway, about 3.8 times a second. Its spikes look fine; its behaviour has quietly become a different model.
+- **Outside the typical range isn't always broken.** A 2N7000 at the worst threshold its datasheet allows (F6) empties the membrane more slowly, in 0.28 ms instead of 0.03 ms, and the neuron doesn't notice.
+
+Two more slips happened for real, on the virtual board, while it was being wired. The comparator's spare input was left unconnected for a while; de:volt's checker flagged it, and a short wire to ground fixed it. And an LED dropped onto the board landed with both legs in the same rail, shorted, until it was moved. The importer had also brought the LED in as a plain diode, which conducts but never lights.
+
+<Details summary="The slips: criteria and results">
+
+Each slip is one change to part 1's circuit, run in ngspice at 50 µA for 1.5 s (F5 also at 10 µA for 2.5 s) and judged after 0.2 s. The criteria were fixed before running. The spec's runs use the circuit file as written, so they start from ngspice's solved resting state; every slip was also run switched on from rest, as an extra.
+
+| Slip | Predicted symptom (the criterion) | As specified | From rest (extra) |
+|---|---|---|---|
+| F1, pull-up to ground | LED lit throughout; membrane below 50 mV | pass | pass |
+| F2, comparator's inputs swapped | the same as F1 | **fail:** membrane at 5 V, LED dark | pass |
+| F3, 555's reset pin to ground | LED dark throughout; membrane within 2% of 5 V at 1.5 s | pass | pass |
+| F4, LED in backwards | LED current below 1 µA; rate within 1% of the circuit as built | pass (+0.01%) | pass |
+| F5, membrane resistor left out | 16.66 Hz at 50 µA, within 3%; 3.85 Hz at 10 µA, within 5%, while the circuit as built is silent | pass: 16.67 and 3.85 Hz | pass |
+| F6, 2N7000 with a 3 V threshold | no symptom: the membrane below 50 mV within 1 ms of each spike; rate within 1% | pass (0.28 ms, +0.04%) | pass |
+
+**Changed before running.** The plan listed two slips that leave a pin unconnected: the pull-up missing, and the 555's reset pin floating. What an unconnected pin does depends on the chip's insides, which the series' chip models don't include, so neither result would have meant anything. Both became wrong-rail slips, whose symptoms the models do settle.
+
+</Details>
+
+### On a real bench
+
+None of the series' circuits has been built with real parts yet. Here is what the datasheets and common practice say a real board needs that the simulators leave out:
+
+- **A capacitor across the 555's supply.** A 555 like this one draws a burst of current each time it switches, which can upset its neighbours through the supply. Its datasheet recommends a 0.1 µF ceramic capacitor from its supply pin to ground.
+- **A real current source.** The virtual board's 50 µA comes from a perfect source. A resistor from +5 V is not the same: the current it gives falls as the membrane rises, which changes the leak. A transistor current source, like the one in front of [part 4](./04-game.mdx)'s neuron, or a bench supply set to limit its current, does the job.
+- **A steadier membrane capacitor.** Many small 1 µF ceramic capacitors lose some of their capacitance when a voltage is across them; a film capacitor doesn't. The capacitor sets most of the timing, as the thousand boards showed.
+- **Chips that differ.** The thousand boards varied only the resistors and capacitors. Real comparators and timers each add small errors of their own.
+
+## The same steps, bigger
+
+[Part 1](./01-one-neuron.mdx)'s Pavlov's neuron uses these steps on two boards. The neuron board is this one. The learning board below it adds three more jobs: a memory (a film capacitor holding the synapse's weight), a synapse that reads it, and a learning rule that nudges it. Each comes from a documented circuit, and each can be tested alone before it is joined to the neuron.
+
+## How I checked all this
+
+Every criterion was written down before the run it judges, in a spec saved before anything was simulated.
+
+- **The stage tests:** all five pass.
+- **The tolerance prediction:** both checks pass, each spread within 3% of its prediction.
+- **The slips:** five of six pass as specified. F2 misses, because its prediction missed a second stable state; run from rest, it passes.
+- **The board:** the one drawn here is de:volt's saved board, part for part and wire for wire, and each of its stages matches its own circuit file.
+- **The live circuits:** the two new ones match their circuit files, part for part and net for net.
+
+## What's next
+
+[Part 1](./01-one-neuron.mdx) puts this neuron among the other neuron models, and every later part builds on it.
+
+## Sources
+
+- **The model:** Lapicque 1907, in the English translation by Brunel & van Rossum 2007, [Biol Cybern 97:341–349](https://doi.org/10.1007/s00422-007-0189-6). Lu.i: Stradmann et al. 2025, [Trends Neurosci Educ 38:100248](https://doi.org/10.1016/j.tine.2025.100248).
+- **Datasheets:** Texas Instruments, [LM393](https://www.ti.com/lit/ds/symlink/lm393.pdf) (SLCS005) and [NE555](https://www.ti.com/lit/ds/symlink/ne555.pdf) (SLFS022); onsemi, [2N7000, 2N7002, NDS7002A](https://www.onsemi.com/pub/Collateral/NDS7002A-D.PDF).
+- **Standard values:** IEC 60063, the E series of preferred numbers (E24 for 5% parts).
+- **Tools:** [ngspice](https://ngspice.sourceforge.io/), [Falstad CircuitJS](https://www.falstad.com/circuit/) (GPL-2.0), [de:volt](https://sim.devoltapp.com/).

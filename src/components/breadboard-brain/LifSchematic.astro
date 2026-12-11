@@ -1,0 +1,379 @@
+---
+// Part 0: the schematic of Part 1's leaky integrate-and-fire neuron (circuits/01-one-neuron/lif.cir), drawn as four
+// tiles, one per stage, joined by named nets (m, cmp, spike): wires that carry the same name are the same wire. Original
+// artwork. Every part value printed here is in VALUES, which sim/check_schematic_00.py compares with lif.cir.
+// The tiles sit two by two on wide screens and in one column on phones, so labels stay at 11 px or more.
+interface Props {
+	caption?: string;
+	/** Draw one stage in the accent and fade the others (1 to 4); leave out to draw all four alike. */
+	highlight?: number;
+}
+const { caption, highlight } = Astro.props;
+
+const VALUES = {
+	Iin: '50 µA',
+	Cm: '1 µF',
+	Rm: '100 kΩ',
+	Rt1: '100 kΩ',
+	Rt2: '100 kΩ',
+	Rpu: '10 kΩ',
+	Rt: '91 kΩ',
+	Ct: '100 nF',
+	Cc: '10 nF',
+	Rled: '330 Ω',
+	Rg: '100 Ω',
+};
+
+type El = { d: string; cls?: string };
+type Tx = { x: number; y: number; t: string; a?: 'start' | 'middle' | 'end'; cls?: string };
+
+// ---- symbols (paths)
+const zigV = (x: number, y1: number, y2: number) => {
+	const lead = (y2 - y1) * 0.2;
+	const a = y1 + lead;
+	const b = y2 - lead;
+	const n = 6;
+	const step = (b - a) / n;
+	let d = `M${x},${y1}V${a}`;
+	for (let i = 0; i < n; i++) d += `L${x + (i % 2 ? -7 : 7)},${a + step * (i + 0.5)}`;
+	return d + `L${x},${b}V${y2}`;
+};
+const zigH = (y: number, x1: number, x2: number) => {
+	const lead = (x2 - x1) * 0.2;
+	const a = x1 + lead;
+	const b = x2 - lead;
+	const n = 6;
+	const step = (b - a) / n;
+	let d = `M${x1},${y}H${a}`;
+	for (let i = 0; i < n; i++) d += `L${a + step * (i + 0.5)},${y + (i % 2 ? -7 : 7)}`;
+	return d + `L${b},${y}H${x2}`;
+};
+const capV = (x: number, y1: number, y2: number) => {
+	const m = (y1 + y2) / 2;
+	return `M${x},${y1}V${m - 4}M${x - 13},${m - 4}H${x + 13}M${x - 13},${m + 4}H${x + 13}M${x},${m + 4}V${y2}`;
+};
+const ground = (x: number, y: number) => `M${x},${y}V${y + 7}M${x - 11},${y + 7}H${x + 11}M${x - 7},${y + 11}H${x + 7}M${x - 3},${y + 15}H${x + 3}`;
+const supply = (x: number, y: number) => `M${x - 10},${y}H${x + 10}M${x},${y}V${y + 6}`;
+const dot = (x: number, y: number) => `M${x - 0.01},${y}a3,3 0 1,0 0.02,0Z`;
+
+// ---- the four tiles: (title, job, paths, texts); 300 x 264 units each
+const T1 = {
+	n: 1,
+	title: 'Membrane',
+	job: 'fill and leak',
+	els: [
+		{ d: 'M60,96V60H250' }, // source to the m net
+		{ d: 'M60,132V190H210' }, // bottom wire
+		{ d: 'M60,96a18,18 0 1,0 0.01,0', cls: 'part' },
+		{ d: 'M60,124V104M54,110L60,103L66,110', cls: 'part' }, // arrow: current flows up, into the membrane
+		{ d: capV(140, 60, 190), cls: 'part' },
+		{ d: zigV(210, 60, 190), cls: 'part' },
+		{ d: ground(140, 190) },
+		{ d: dot(140, 60) + dot(210, 60) + dot(140, 190), cls: 'dot' },
+	] as El[],
+	texts: [
+		{ x: 34, y: 120, t: VALUES.Iin, a: 'end', cls: 'val' },
+		{ x: 34, y: 104, t: 'in', a: 'end', cls: 'name' },
+		{ x: 158, y: 112, t: 'Cm', cls: 'name' },
+		{ x: 158, y: 128, t: VALUES.Cm, cls: 'val' },
+		{ x: 224, y: 112, t: 'Rm', cls: 'name' },
+		{ x: 224, y: 128, t: VALUES.Rm, cls: 'val' },
+	] as Tx[],
+	nets: [{ x: 250, y: 60, name: 'm', dir: 'right' as const }],
+};
+
+const T2 = {
+	n: 2,
+	title: 'Threshold',
+	job: 'notice the line',
+	els: [
+		{ d: supply(46, 40) },
+		{ d: zigV(46, 46, 108), cls: 'part' },
+		{ d: zigV(46, 122, 184), cls: 'part' },
+		{ d: ground(46, 184) },
+		{ d: 'M46,115H90V140H132' }, // th to the + input
+		{ d: 'M104,100H132' }, // m to the - input
+		{ d: 'M132,80V160L206,120Z', cls: 'part' }, // comparator
+		{ d: 'M206,120H262' }, // output to cmp
+		{ d: supply(236, 40) },
+		{ d: zigV(236, 46, 120), cls: 'part' },
+		{ d: dot(46, 115) + dot(236, 120), cls: 'dot' },
+	] as El[],
+	texts: [
+		{ x: 46, y: 32, t: '+5 V', a: 'middle', cls: 'val' },
+		{ x: 236, y: 32, t: '+5 V', a: 'middle', cls: 'val' },
+		{ x: 60, y: 70, t: 'Rt1', cls: 'name' },
+		{ x: 60, y: 86, t: VALUES.Rt1, cls: 'val' },
+		{ x: 60, y: 160, t: 'Rt2', cls: 'name' },
+		{ x: 60, y: 176, t: VALUES.Rt2, cls: 'val' },
+		{ x: 38, y: 119, t: '2.5 V', a: 'end', cls: 'val' },
+		{ x: 138, y: 105, t: '−', cls: 'pin' },
+		{ x: 138, y: 145, t: '+', cls: 'pin' },
+		{ x: 166, y: 180, t: 'LM393', a: 'middle', cls: 'name' },
+		{ x: 250, y: 72, t: 'Rpu', cls: 'name' },
+		{ x: 250, y: 88, t: VALUES.Rpu, cls: 'val' },
+	] as Tx[],
+	nets: [
+		{ x: 104, y: 100, name: 'm', dir: 'left' as const },
+		{ x: 262, y: 120, name: 'cmp', dir: 'right' as const },
+	],
+};
+
+// the 555: box from x 140 to 230, y 64 to 196; pins named inside
+const T3 = {
+	n: 3,
+	title: 'Timer',
+	job: 'make the spike',
+	els: [
+		{ d: 'M140,64H230V196H140Z', cls: 'part' },
+		{ d: supply(44, 26) },
+		{ d: zigV(44, 32, 82), cls: 'part' }, // Rt
+		{ d: 'M44,82V122M44,92H140M44,122H140' }, // tim to DIS (92) and THR (122)
+		{ d: capV(44, 122, 172), cls: 'part' }, // Ct
+		{ d: ground(44, 172) },
+		{ d: 'M98,170H140' }, // cmp to TRIG
+		{ d: 'M164,64V40H208V64M186,40V32' }, // VCC and RST up to +5 V
+		{ d: supply(186, 26) },
+		{ d: 'M164,196V214' }, // GND
+		{ d: ground(164, 214) },
+		{ d: capV(208, 196, 222), cls: 'part' }, // Cc
+		{ d: ground(208, 222) },
+		{ d: 'M230,110H256' }, // OUT
+		{ d: zigV(256, 110, 158), cls: 'part' }, // Rled
+		{ d: 'M248,166H264L256,180ZM248,180H264M256,158V166M256,180V196', cls: 'part' }, // LED
+		{ d: 'M266,170l8,-6M270,164h4v4M268,178l8,-6M272,172h4v4', cls: 'thin' }, // light
+		{ d: ground(256, 196) },
+		{ d: dot(44, 92) + dot(44, 122) + dot(186, 40) + dot(256, 110), cls: 'dot' },
+	] as El[],
+	texts: [
+		{ x: 44, y: 18, t: '+5 V', a: 'middle', cls: 'val' },
+		{ x: 186, y: 18, t: '+5 V', a: 'middle', cls: 'val' },
+		{ x: 56, y: 54, t: 'Rt', cls: 'name' },
+		{ x: 56, y: 70, t: VALUES.Rt, cls: 'val' },
+		{ x: 58, y: 136, t: 'Ct', cls: 'name' },
+		{ x: 58, y: 152, t: VALUES.Ct, cls: 'val' },
+		{ x: 146, y: 96, t: 'DIS', cls: 'pin' },
+		{ x: 146, y: 126, t: 'THR', cls: 'pin' },
+		{ x: 146, y: 174, t: 'TRIG', cls: 'pin' },
+		{ x: 224, y: 114, t: 'OUT', a: 'end', cls: 'pin' },
+		{ x: 164, y: 78, t: 'VCC', a: 'middle', cls: 'pin' },
+		{ x: 208, y: 78, t: 'RST', a: 'middle', cls: 'pin' },
+		{ x: 164, y: 190, t: 'GND', a: 'middle', cls: 'pin' },
+		{ x: 208, y: 190, t: 'CTL', a: 'middle', cls: 'pin' },
+		{ x: 185, y: 150, t: 'NE555', a: 'middle', cls: 'name' },
+		{ x: 208, y: 258, t: `Cc ${VALUES.Cc}`, a: 'middle', cls: 'val' },
+		{ x: 268, y: 132, t: 'Rled', cls: 'name' },
+		{ x: 268, y: 148, t: VALUES.Rled, cls: 'val' },
+		{ x: 280, y: 190, t: 'LED', cls: 'name' },
+	] as Tx[],
+	nets: [
+		{ x: 98, y: 170, name: 'cmp', dir: 'left' as const },
+		{ x: 256, y: 110, name: 'spike', dir: 'up' as const },
+	],
+};
+
+// n-channel MOSFET: gate plate at x 178, channel at x 186 (three segments), drain up, source down with the arrow
+const T4 = {
+	n: 4,
+	title: 'Reset',
+	job: 'empty and wait',
+	els: [
+		{ d: 'M206,72V100H186M206,152V124H186M186,112H206', cls: 'part' }, // drain, source and body leads
+		{ d: 'M186,94V106M186,106M186,118V106M186,118V130', cls: 'thick' }, // channel
+		{ d: 'M178,96V128', cls: 'part' }, // gate plate
+		{ d: 'M194,108L186,112L194,116', cls: 'part' }, // arrow into the channel (n-channel)
+		{ d: 'M206,112V124', cls: 'part' },
+		{ d: zigH(112, 96, 156), cls: 'part' }, // Rg
+		{ d: 'M156,112H178' },
+		{ d: ground(206, 152) },
+	] as El[],
+	texts: [
+		{ x: 126, y: 98, t: 'Rg', a: 'middle', cls: 'name' },
+		{ x: 126, y: 140, t: VALUES.Rg, a: 'middle', cls: 'val' },
+		{ x: 218, y: 108, t: '2N7000', cls: 'name' },
+		{ x: 218, y: 124, t: 'drain to m,', cls: 'val' },
+		{ x: 218, y: 140, t: 'source to 0 V', cls: 'val' },
+	] as Tx[],
+	nets: [
+		{ x: 206, y: 72, name: 'm', dir: 'up' as const },
+		{ x: 96, y: 112, name: 'spike', dir: 'left' as const },
+	],
+};
+
+// net flags: a small tag with the net's name, pointing along the wire it ends
+const flag = (f: { x: number; y: number; name: string; dir: 'left' | 'right' | 'up' }) => {
+	const w = 12 + f.name.length * 8;
+	if (f.dir === 'right') return { d: `M${f.x},${f.y}l8,-9h${w}v18h${-w}Z`, tx: f.x + 8 + w / 2, ty: f.y + 4 };
+	if (f.dir === 'left') return { d: `M${f.x},${f.y}l-8,-9h${-w}v18h${w}Z`, tx: f.x - 8 - w / 2, ty: f.y + 4 };
+	return { d: `M${f.x},${f.y}l-9,-8h${9 - w / 2}v-18h${w}v18h${9 - w / 2}Z`, tx: f.x, ty: f.y - 13 };
+};
+const tiles = [T1, T2, T3, T4].map((t) => ({ ...t, flags: t.nets.map((f) => ({ ...f, ...flag(f) })) }));
+---
+
+<figure class="p0-fig">
+	<div class="p0-bar"><span>The schematic · four stages, joined by named wires</span></div>
+	<div class="p0-plate">
+		<div class="s-grid">
+			{
+				tiles.map((t) => (
+					<div class:list={['s-tile', highlight && (highlight === t.n ? 's-on' : 's-off')]}>
+						<p class="s-head">
+							<span class="s-num">{t.n}</span> {t.title} <span class="s-job">· {t.job}</span>
+						</p>
+						<svg viewBox="0 0 300 264" role="img" aria-label={`Stage ${t.n}, ${t.title.toLowerCase()}: ${t.job}.`} xmlns="http://www.w3.org/2000/svg">
+							{t.els.map((e) => (
+								<path class={e.cls ?? 'wire'} d={e.d} />
+							))}
+							{t.flags.map((f) => (
+								<g class="s-flag">
+									<path d={f.d} />
+									<text x={f.tx} y={f.ty} text-anchor="middle">{f.name}</text>
+								</g>
+							))}
+							{t.texts.map((x) => (
+								<text class={`s-${x.cls ?? 'val'}`} x={x.x} y={x.y} text-anchor={x.a ?? 'start'}>{x.t}</text>
+							))}
+						</svg>
+					</div>
+				))
+			}
+		</div>
+	</div>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+	.p0-fig {
+		margin: 2.25rem 0 2.75rem;
+	}
+	.p0-bar {
+		margin-bottom: 0.55rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		line-height: 1.3;
+		text-transform: uppercase;
+	}
+	.p0-plate {
+		padding: clamp(0.75rem, 1.6vw, 1.25rem);
+		border: 1px solid var(--rule);
+		background: var(--plate);
+	}
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.5;
+	}
+	.s-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 1.5rem 2rem;
+	}
+	.s-tile {
+		transition: opacity 160ms ease;
+	}
+	.s-off {
+		opacity: 0.35;
+	}
+	.s-head {
+		margin: 0 0 0.35rem;
+		padding-bottom: 0.4rem;
+		border-bottom: 1px solid var(--rule);
+		color: var(--ink);
+		font-family: var(--sans);
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+	.s-num {
+		display: inline-block;
+		min-width: 1.35em;
+		color: var(--accent);
+		font-family: var(--mono);
+	}
+	.s-job {
+		color: var(--ink-3);
+		font-weight: 400;
+	}
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		overflow: visible;
+	}
+	.wire,
+	.part,
+	.thin,
+	.thick {
+		fill: none;
+		stroke: var(--ink);
+		stroke-width: 1.6;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+	.part {
+		stroke-width: 2;
+	}
+	.thick {
+		stroke-width: 3;
+	}
+	.thin {
+		stroke-width: 1.2;
+	}
+	.s-on .part,
+	.s-on .thick {
+		stroke: var(--accent);
+	}
+	.dot {
+		fill: var(--ink);
+	}
+	.s-flag path {
+		fill: var(--accent-wash);
+		stroke: var(--accent);
+		stroke-width: 1.2;
+	}
+	.s-flag text {
+		fill: var(--accent);
+		font-family: var(--mono);
+		font-size: 12px;
+		font-weight: 600;
+	}
+	.s-name {
+		fill: var(--ink);
+		font-family: var(--sans);
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.s-val {
+		fill: var(--ink-2);
+		font-family: var(--sans);
+		font-size: 12px;
+	}
+	.s-pin {
+		fill: var(--ink-3);
+		font-family: var(--mono);
+		font-size: 11.5px;
+	}
+	@media (max-width: 40rem) {
+		.s-grid {
+			grid-template-columns: minmax(0, 1fr);
+			max-width: 24rem;
+			margin-inline: auto;
+		}
+	}
+	@media (max-width: 47.99rem) {
+		:global(.prose) > .p0-fig {
+			margin-inline: calc(-1 * var(--gutter));
+		}
+		.p0-bar,
+		figcaption {
+			padding-inline: var(--gutter);
+		}
+		.p0-plate {
+			border-inline: 0;
+		}
+	}
+</style>

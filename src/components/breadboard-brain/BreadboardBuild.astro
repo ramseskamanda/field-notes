@@ -1,0 +1,699 @@
+---
+// Part 0: Part 1's integrate-and-fire neuron on its breadboard, built up stage by stage. The board is the one saved in
+// de:volt and checked net by net against its SPICE deck (devolt/01-one-neuron/lif.link): sim/export_board_00.py
+// exports every part, wire and hole from that link, gives each a stage, and checks each stage alone against its own
+// deck (site/src/lib/lif-board.json). Nothing here is placed by hand. Holes are dots; tap one to light its strip of
+// five, and everything joined to it at this stage. Drawn twice: across (wide screens) and turned a quarter clockwise
+// (phones), so holes stay about 13 px apart on a 375 px screen.
+import board from '../../lib/lif-board.json';
+
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+const G = board.geometry;
+const BX = G.board.x;
+const BY = G.board.y;
+
+// ---- holes
+type Hole = { x: number; y: number; k: string };
+const holes: Hole[] = [];
+for (const half of ['top', 'bottom'] as const)
+	for (let r = 0; r < 5; r++)
+		for (let c = 0; c < G.board.columns; c++)
+			holes.push({ x: BX + G.strip_x0 + G.pitch * c, y: BY + (half === 'top' ? G.top_y0 : G.bottom_y0) + G.pitch * r, k: `${half}-${c}` });
+const railY = G.rail_y as Record<string, number>;
+for (const key of ['top-0', 'top-1', 'bottom-0', 'bottom-1'])
+	for (let c = 0; c < 50; c++)
+		holes.push({ x: BX + G.rail_x0 + G.pitch * (c % 5) + G.rail_group * Math.floor(c / 5), y: BY + railY[key], k: `rail-${key}` });
+
+// ---- parts and wires
+type Part = (typeof board.parts)[number];
+const pin = (p: Part, id: string) => p.pins.find((q) => q.id === id)!;
+const strips = (p: Part) => {
+	const cols = [...new Set(p.pins.filter((q) => q.hole).map((q) => (q.hole as unknown as [string, number, number])[2] + 1))].sort((a, b) => a - b);
+	return cols.length ? (cols.length > 2 && cols[cols.length - 1] - cols[0] === cols.length - 1 ? `strips ${cols[0]}–${cols[cols.length - 1]}` : `strip${cols.length > 1 ? 's' : ''} ${cols.join(' and ')}`) : 'off the board';
+};
+const roleColor = { ground: 'w-gnd', supply: 'w-vcc', signal: 'w-sig' } as const;
+const wirePath = (pts: number[][]) => pts.map((q, i) => `${i ? 'L' : 'M'}${q[0]},${q[1]}`).join('');
+
+// badges: the new parts of each stage, numbered in board order (left to right)
+const badgeOf = new Map<string, number>();
+for (let s = 1; s <= 4; s++) {
+	const news = board.parts.filter((p) => p.stage === s).sort((a, b) => a.x - b.x || a.y - b.y);
+	news.forEach((p, i) => badgeOf.set(p.id, i + 1));
+}
+const center = (p: Part) => {
+	if (p.kind === 'bench_psu' || p.kind === 'current_source') return { x: p.x + 2, y: p.y + 2 }; // the box's corner, clear of its name
+	const xs = p.pins.map((q) => q.x);
+	const ys = p.pins.map((q) => q.y);
+	const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+	const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+	if (p.kind === 'lm393' || p.kind === 'ne555') return { x: Math.min(...xs) - 9, y: p.y - 4 }; // the chip's top-left corner
+	// beside the part, not on it: above parts in the top half, below parts in the bottom half
+	return cy < BY + 300 ? { x: cx, y: cy - (p.kind === 'nmos' ? 44 : 28) } : { x: cx, y: cy + 30 };
+};
+
+const STAGE_CHECK: Record<number, string> = {
+	1: 'Check: switch the current on, and a meter on the membrane climbs toward current × resistance, two thirds of the way in 100 ms.',
+	2: "Check: as the membrane passes 2.5 V, the comparator's output drops from 5 V to 0 V; it rises again when the membrane falls back below the line.",
+	3: 'Check: with no current in, touch the test wire to ground for a moment: one 10 ms flash. With the current on, the LED stays lit: the loop is still open.',
+	4: 'Check: take the test wire out. The LED now blinks, faster as the current goes up: about 12.6 times a second at 50 µA.',
+};
+const steps = [1, 2, 3, 4].map((s) => ({
+	s,
+	name: (board.stages as Record<string, string>)[String(s)],
+	parts: board.parts
+		.filter((p) => p.stage === s)
+		.sort((a, b) => badgeOf.get(a.id)! - badgeOf.get(b.id)!)
+		.map((p) => ({ n: badgeOf.get(p.id)!, label: p.label, where: strips(p), role: p.role })),
+	wires: board.wires.filter((w) => w.stage === s).length,
+	check: STAGE_CHECK[s],
+}));
+
+// what the page script needs: nets per stage, part notes, net names
+const clientData = {
+	nets: board.nets_by_stage,
+	names: board.nets,
+	parts: Object.fromEntries(board.parts.map((p) => [p.id, { label: p.label, role: p.role, where: strips(p), stage: p.stage, keys: p.pins.filter((q) => q.hole).map((q) => { const h = q.hole as unknown as [string, number, number]; return `${h[0]}-${h[2]}`; }) }])),
+	steps,
+};
+
+const SHORT: Record<string, string> = { bench_psu: '5 V', current_source: '50 µA' }; // names that fit the turned boxes
+const N = 530; // the narrow layout turns the board a quarter clockwise: (x, y) -> (N - y, x)
+const layouts = [
+	{ cls: 'bb-wide', narrow: false, viewBox: '0 0 1272 524' },
+	{ cls: 'bb-narrow', narrow: true, viewBox: `0 0 ${N} 1280` },
+];
+const up = (narrow: boolean, x: number, y: number) => (narrow ? `rotate(-90 ${x} ${y})` : undefined);
+---
+
+<figure class="bb" data-stage="1">
+	<div class="bb-bar">
+		<span>Live · the board, stage by stage</span>
+		<span class="bb-src">de:volt board, checked against its deck</span>
+	</div>
+	<div class="bb-controls" role="group" aria-label="Stage">
+		{
+			steps.map((st) => (
+				<button type="button" data-go={st.s} aria-pressed={st.s === 1 ? 'true' : 'false'}>
+					{st.s} · {st.name}
+				</button>
+			))
+		}
+		<button type="button" data-go="5" aria-pressed="false">Whole board</button>
+	</div>
+	<div class="bb-plate">
+		{
+			layouts.map((L) => (
+				<svg class={L.cls} viewBox={L.viewBox} role="img" aria-label="A breadboard, drawn as rows of dots, with the neuron's parts and wires for the chosen stage." xmlns="http://www.w3.org/2000/svg">
+					<g class="bb-board" transform={L.narrow ? `translate(${N},0) rotate(90)` : undefined}>
+						<rect class="bb-base" x={BX} y={BY} width="1222" height="389" rx="10" />
+						<rect class="bb-groove" x={BX + 8} y={BY + 186} width="1206" height="23" rx="3" />
+						{(['top-0', 'top-1', 'bottom-0', 'bottom-1'] as const).map((key) => (
+							<g>
+								<line class={key.endsWith('0') ? 'bb-rail-vcc' : 'bb-rail-gnd'} x1={BX + 54} x2={BX + 1204} y1={BY + railY[key]} y2={BY + railY[key]} />
+								<text class="bb-sign" x={BX + 28} y={BY + railY[key] + 7} transform={up(L.narrow, BX + 28, BY + railY[key])} text-anchor="middle">
+									{key.endsWith('0') ? '+' : '−'}
+								</text>
+							</g>
+						))}
+						{[1, 10, 20, 30, 60].map((n) => (
+							<text class="bb-num" x={BX + G.strip_x0 + G.pitch * (n - 1)} y={BY + 205} transform={up(L.narrow, BX + G.strip_x0 + G.pitch * (n - 1), BY + 198)} dy="0" text-anchor="middle">
+								{n}
+							</text>
+						))}
+						{['a', 'b', 'c', 'd', 'e'].map((ch, r) => (
+							<text class="bb-num" x={BX + 4} y={BY + G.top_y0 + G.pitch * r + 7} transform={up(L.narrow, BX + 4, BY + G.top_y0 + G.pitch * r)} text-anchor="middle">{ch}</text>
+						))}
+						{['f', 'g', 'h', 'i', 'j'].map((ch, r) => (
+							<text class="bb-num" x={BX + 4} y={BY + G.bottom_y0 + G.pitch * r + 7} transform={up(L.narrow, BX + 4, BY + G.bottom_y0 + G.pitch * r)} text-anchor="middle">{ch}</text>
+						))}
+						<g class="bb-holes">
+							{holes.map((h) => (
+								<circle cx={h.x} cy={h.y} r="4" data-k={h.k} />
+							))}
+						</g>
+						{board.wires.map((w) => (
+							<g class="bb-wire" data-s={w.stage}>
+								<path class="bb-halo" d={wirePath(w.points)} />
+								<path class={roleColor[w.role as keyof typeof roleColor]} d={wirePath(w.points)} />
+							</g>
+						))}
+						<g class="bb-wire bb-test" data-s="3" data-only="3">
+							<path class="bb-halo" d={wirePath(board.test_wire.points)} />
+							<path class="w-test" d={wirePath(board.test_wire.points)} />
+							<text class="bb-tag" x={board.test_wire.points[1][0] + 12} y={board.test_wire.points[1][1] + 2} transform={up(L.narrow, board.test_wire.points[1][0] + 12, board.test_wire.points[1][1] - 6)}>
+								test wire
+							</text>
+						</g>
+						{board.parts.map((p) => {
+							const c = center(p);
+							let body;
+							if (p.kind === 'resistor') {
+								const a = pin(p, 'a');
+								const b = pin(p, 'b');
+								body = (
+									<g>
+										<path class="bb-lead" d={`M${a.x},${a.y}H${b.x}`} />
+										<rect class="bb-body" x={c.x - 17} y={c.y - 6.5} width="34" height="13" rx="6.5" />
+									</g>
+								);
+							} else if (p.kind === 'capacitor') {
+								const a = pin(p, 'a');
+								const b = pin(p, 'b');
+								body = (
+									<g>
+										<path class="bb-lead" d={`M${a.x},${a.y}H${b.x}`} />
+										<circle class="bb-disc" cx={c.x} cy={c.y} r="11" />
+									</g>
+								);
+							} else if (p.kind === 'led') {
+								const a = pin(p, 'a');
+								const k = pin(p, 'k');
+								body = (
+									<g>
+										<path class="bb-lead" d={`M${a.x},${a.y}H${k.x}`} />
+										<circle class="bb-led" cx={c.x} cy={c.y} r="12" />
+									</g>
+								);
+							} else if (p.kind === 'nmos') {
+								const xs = p.pins.map((q) => q.x);
+								const y = p.pins[0].y;
+								body = (
+									<g>
+										{p.pins.map((q) => <path class="bb-lead" d={`M${q.x},${q.y}V${q.y - 8}`} />)}
+										<path class="bb-body" d={`M${Math.min(...xs) - 9},${y - 8}V${y - 18}A${(Math.max(...xs) - Math.min(...xs)) / 2 + 9},14 0 0 1 ${Math.max(...xs) + 9},${y - 18}V${y - 8}Z`} />
+									</g>
+								);
+							} else if (p.kind === 'lm393' || p.kind === 'ne555') {
+								const xs = p.pins.map((q) => q.x);
+								const x1 = Math.min(...xs) - 9;
+								const x2 = Math.max(...xs) + 9;
+								const y1 = p.y + 6;
+								const y2 = p.y + 49;
+								body = (
+									<g>
+										<path class="bb-chip" d={`M${x1},${y1}H${x2}V${y2}H${x1}V${(y1 + y2) / 2 + 7}A7,7 0 0 0 ${x1},${(y1 + y2) / 2 - 7}Z`} />
+										<circle class="bb-pin1" cx={x1 + 9} cy={y2 - 8} r="2.6" />
+										<text class="bb-chipname" x={(x1 + x2) / 2} y={(y1 + y2) / 2 + 6} text-anchor="middle">
+											{p.label}
+										</text>
+									</g>
+								);
+							} else {
+								const pos = pin(p, 'pos');
+								const neg = pin(p, 'neg');
+								const x1 = p.x;
+								const x2 = pos.x + 12;
+								body = (
+									<g>
+										<rect class="bb-box" x={x1} y={p.y} width={x2 - x1} height={neg.y - p.y + 12} rx="6" />
+										<text class="bb-boxname" x={(x1 + pos.x) / 2 - 4} y={p.y + 44} transform={up(L.narrow, (x1 + pos.x) / 2 - 4, p.y + 40)} text-anchor="middle">
+											{L.narrow ? SHORT[p.kind] : p.label}
+										</text>
+										<circle class="bb-term-vcc" cx={pos.x} cy={pos.y} r="6" />
+										<circle class={p.kind === 'bench_psu' ? 'bb-term-gnd' : 'bb-term-sig'} cx={neg.x} cy={neg.y} r="6" />
+									</g>
+								);
+							}
+							return (
+								<g class="bb-part" data-s={p.stage} data-part={p.id} tabindex="-1">
+									{body}
+									<g class="bb-badge">
+										<circle cx={c.x} cy={c.y} r="17" />
+										<text x={c.x} y={c.y + 8} transform={up(L.narrow, c.x, c.y)} text-anchor="middle">
+											{badgeOf.get(p.id)}
+										</text>
+									</g>
+								</g>
+							);
+						})}
+					</g>
+				</svg>
+			))
+		}
+	</div>
+	<div class="bb-step" aria-live="polite">
+		{
+			steps.map((st) => (
+				<div class="bb-stepnote" data-note={st.s} hidden={st.s !== 1}>
+					<p class="bb-steptitle">
+						Stage {st.s} · {st.name}: {st.parts.length} part{st.parts.length > 1 ? 's' : ''} and {st.wires} wire{st.wires > 1 ? 's' : ''}
+						{st.s === 3 ? ', plus a test wire' : ''}
+					</p>
+					<ol>
+						{st.parts.map((p) => (
+							<li>
+								<span class="bb-n">{p.n}</span>
+								<span>
+									<b>{p.label}</b>, {p.where}: {p.role}
+								</span>
+							</li>
+						))}
+					</ol>
+					<p class="bb-check">{st.check}</p>
+				</div>
+			))
+		}
+		<div class="bb-stepnote" data-note="5" hidden>
+			<p class="bb-steptitle">The whole board: {board.parts.length} parts and {board.wires.length} wires, as saved in de:volt</p>
+			<p class="bb-check">Tap any hole to see which others are joined to it, inside the board and through the wires.</p>
+		</div>
+		<p class="bb-tap" data-tap>Tap a hole: its strip of five lights up, and so does everything joined to it at this stage.</p>
+	</div>
+	{caption && <figcaption>{caption}</figcaption>}
+	<script type="application/json" class="bb-data" set:html={JSON.stringify(clientData)} />
+</figure>
+
+<script>
+	type Data = {
+		nets: Record<string, Record<string, string>>;
+		names: Record<string, string>;
+		parts: Record<string, { label: string; role: string; where: string; stage: number; keys: string[] }>;
+	};
+	const GEOM = { x0: 61, y0top: 214, y0bot: 345, pitch: 19 };
+
+	for (const fig of document.querySelectorAll<HTMLElement>('figure.bb')) {
+		const data: Data = JSON.parse(fig.querySelector('.bb-data')!.textContent!);
+		const tap = fig.querySelector<HTMLElement>('[data-tap]')!;
+		const defaultTap = tap.textContent;
+		let stage = 1;
+
+		const clear = () => fig.querySelectorAll('.lit, .net, .picked').forEach((e) => e.classList.remove('lit', 'net', 'picked'));
+
+		const go = (s: number) => {
+			stage = s;
+			fig.dataset.stage = String(s);
+			fig.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.go) === s)));
+			fig.querySelectorAll<HTMLElement>('[data-note]').forEach((n) => (n.hidden = Number(n.dataset.note) !== s));
+			clear();
+			tap.textContent = defaultTap;
+		};
+		fig.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => b.addEventListener('click', () => go(Number(b.dataset.go))));
+
+		const netsNow = () => data.nets[String(Math.min(stage, 4))] ?? {};
+		const describe = (k: string) => {
+			if (k.startsWith('rail-')) {
+				const [, half, r] = k.split('-');
+				return `the ${half} ${r === '0' ? '+' : '−'} rail, joined along its whole length`;
+			}
+			const [half, c] = k.split('-');
+			return `strip ${Number(c) + 1}, holes ${half === 'top' ? 'a to e' : 'f to j'}, joined inside the board`;
+		};
+		const light = (k: string) => {
+			clear();
+			const net = netsNow()[k];
+			fig.querySelectorAll<SVGCircleElement>(`circle[data-k="${k}"]`).forEach((c) => c.classList.add('lit'));
+			if (net && net !== '?') {
+				const same = Object.entries(netsNow()).filter(([kk, n]) => n === net && kk !== k).map(([kk]) => kk);
+				same.forEach((kk) => fig.querySelectorAll(`circle[data-k="${kk}"]`).forEach((c) => c.classList.add('net')));
+				tap.textContent = `${describe(k)}. At this stage it is on the ${data.names[net] ?? net} net, with ${same.length} other strip${same.length === 1 ? '' : 's'} or rails joined to it by wires.`;
+			} else {
+				tap.textContent = `${describe(k)}. Nothing is plugged into it at this stage${net === '?' ? ' except one unused pin' : ''}.`;
+			}
+		};
+
+		const nearest = (x: number, y: number) => {
+			// strips
+			const c = Math.round((x - GEOM.x0) / GEOM.pitch);
+			for (const [half, y0] of [['top', GEOM.y0top], ['bottom', GEOM.y0bot]] as const) {
+				const r = Math.round((y - y0) / GEOM.pitch);
+				if (c >= 0 && c < 63 && r >= 0 && r < 5 && Math.hypot(x - (GEOM.x0 + c * GEOM.pitch), y - (y0 + r * GEOM.pitch)) < 12) return `${half}-${c}`;
+			}
+			// rails: find the circle under the point
+			let best: string | null = null;
+			let d = 12;
+			fig.querySelectorAll<SVGCircleElement>('.bb-wide circle[data-k^="rail-"]').forEach((el) => {
+				const dd = Math.hypot(x - Number(el.getAttribute('cx')), y - Number(el.getAttribute('cy')));
+				if (dd < d) {
+					d = dd;
+					best = el.dataset.k!;
+				}
+			});
+			return best;
+		};
+
+		fig.querySelectorAll<SVGSVGElement>('svg').forEach((svg) => {
+			const g = svg.querySelector<SVGGElement>('.bb-board')!;
+			svg.addEventListener('click', (e) => {
+				const part = (e.target as Element).closest<SVGGElement>('[data-part]');
+				if (part && Number(part.dataset.s) <= Math.min(stage, 4)) {
+					clear();
+					const p = data.parts[part.dataset.part!];
+					fig.querySelectorAll(`[data-part="${part.dataset.part}"]`).forEach((el) => el.classList.add('picked'));
+					p.keys.forEach((k) => fig.querySelectorAll(`circle[data-k="${k}"]`).forEach((c) => c.classList.add('lit')));
+					tap.textContent = `${p.label}, ${p.where}: ${p.role}.`;
+					return;
+				}
+				const pt = svg.createSVGPoint();
+				pt.x = e.clientX;
+				pt.y = e.clientY;
+				const q = pt.matrixTransform(g.getScreenCTM()!.inverse());
+				const k = nearest(q.x, q.y);
+				if (k) light(k);
+				else {
+					clear();
+					tap.textContent = defaultTap;
+				}
+			});
+		});
+	}
+</script>
+
+<style>
+	.bb {
+		margin: 2.25rem 0 2.75rem;
+	}
+	@media (min-width: 78rem) {
+		.bb {
+			margin-right: calc(-1 * (var(--gap) + var(--rail)) * 0.85);
+		}
+	}
+	.bb-bar,
+	.bb-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1.1rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		line-height: 1.3;
+		text-transform: uppercase;
+	}
+	.bb-bar {
+		justify-content: space-between;
+		margin-bottom: 0.55rem;
+	}
+	.bb-src {
+		text-transform: none;
+		letter-spacing: 0.02em;
+	}
+	.bb-controls {
+		gap: 0;
+		margin-bottom: 0.6rem;
+		border: 1px solid var(--rule);
+		width: fit-content;
+		max-width: 100%;
+	}
+	button {
+		appearance: none;
+		margin: 0;
+		padding: 0.5rem 0.75rem;
+		border: 0;
+		background: var(--paper);
+		color: var(--ink-3);
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: inherit;
+		cursor: pointer;
+	}
+	button + button {
+		border-left: 1px solid var(--rule);
+	}
+	button[aria-pressed='true'] {
+		background: var(--accent);
+		color: var(--paper);
+	}
+	button:hover:not([aria-pressed='true']) {
+		color: var(--accent);
+	}
+	button:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.bb-plate {
+		padding: clamp(0.5rem, 1.2vw, 1rem);
+		border: 1px solid var(--rule);
+		background: var(--plate);
+	}
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+	}
+	.bb-narrow {
+		display: none;
+	}
+
+	/* the board */
+	.bb-base {
+		fill: var(--plate);
+		stroke: var(--rule);
+		stroke-width: 2;
+	}
+	.bb-groove {
+		fill: var(--wash);
+	}
+	.bb-rail-vcc,
+	.bb-rail-gnd {
+		stroke-width: 1.5;
+		opacity: 0.55;
+	}
+	.bb-rail-vcc {
+		stroke: var(--rail-red);
+	}
+	.bb-rail-gnd {
+		stroke: var(--rail-blue);
+	}
+	.bb-sign,
+	.bb-num {
+		fill: var(--ink-3);
+		font-family: var(--mono);
+		font-size: 20px;
+	}
+	.bb-sign {
+		font-size: 24px;
+	}
+	.bb-holes circle {
+		fill: var(--hole);
+		transition: fill 120ms ease;
+	}
+	.bb-holes circle.net {
+		fill: var(--accent);
+		opacity: 0.45;
+	}
+	.bb-holes circle.lit {
+		fill: var(--accent);
+		r: 6;
+	}
+
+	/* wires: black ground, red supply, blue signal, as on the de:volt boards */
+	.bb-wire path {
+		fill: none;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+	.bb-halo {
+		stroke: var(--plate);
+		stroke-width: 9;
+	}
+	.w-gnd,
+	.w-vcc,
+	.w-sig,
+	.w-test {
+		stroke-width: 4.5;
+	}
+	.w-gnd {
+		stroke: var(--ink);
+	}
+	.w-vcc {
+		stroke: var(--rail-red);
+	}
+	.w-sig {
+		stroke: var(--accent);
+	}
+	.w-test {
+		stroke: var(--accent);
+		stroke-dasharray: 9 7;
+	}
+	.bb-tag {
+		fill: var(--accent);
+		font-family: var(--sans);
+		font-size: 20px;
+		font-weight: 600;
+	}
+
+	/* parts */
+	.bb-lead {
+		fill: none;
+		stroke: var(--ink-3);
+		stroke-width: 2.4;
+	}
+	.bb-body {
+		fill: var(--plate);
+		stroke: var(--ink);
+		stroke-width: 2.2;
+	}
+	.bb-disc {
+		fill: var(--wash);
+		stroke: var(--ink);
+		stroke-width: 2.2;
+	}
+	.bb-led {
+		fill: var(--rail-red);
+		stroke: var(--ink);
+		stroke-width: 2;
+	}
+	.bb-chip {
+		fill: var(--ink);
+	}
+	.bb-pin1 {
+		fill: var(--ink-3);
+	}
+	.bb-chipname,
+	.bb-boxname {
+		fill: var(--paper);
+		font-family: var(--mono);
+		font-size: 20px;
+		font-weight: 600;
+	}
+	.bb-box {
+		fill: var(--ink);
+	}
+	.bb-term-vcc {
+		fill: var(--rail-red);
+	}
+	.bb-term-gnd {
+		fill: var(--paper);
+		stroke: var(--ink-3);
+		stroke-width: 2;
+	}
+	.bb-term-sig {
+		fill: var(--paper);
+		stroke: var(--ink-3);
+		stroke-width: 2;
+	}
+	.bb-badge {
+		display: none;
+	}
+	.bb-badge circle {
+		fill: var(--accent);
+		stroke: var(--plate);
+		stroke-width: 3;
+	}
+	.bb-badge text {
+		fill: var(--paper);
+		font-family: var(--mono);
+		font-size: 23px;
+		font-weight: 600;
+	}
+	.bb-part.picked .bb-body,
+	.bb-part.picked .bb-disc,
+	.bb-part.picked .bb-chip {
+		stroke: var(--accent);
+		stroke-width: 4;
+	}
+
+	/* stages: hide what comes later, fade what came before, number what is new */
+	.bb[data-stage='1'] [data-s='2'],
+	.bb[data-stage='1'] [data-s='3'],
+	.bb[data-stage='1'] [data-s='4'],
+	.bb[data-stage='2'] [data-s='3'],
+	.bb[data-stage='2'] [data-s='4'],
+	.bb[data-stage='3'] [data-s='4'],
+	.bb:not([data-stage='3']) [data-only='3'] {
+		display: none;
+	}
+	.bb[data-stage='2'] [data-s='1'],
+	.bb[data-stage='3'] [data-s='1'],
+	.bb[data-stage='3'] [data-s='2'],
+	.bb[data-stage='4'] [data-s='1'],
+	.bb[data-stage='4'] [data-s='2'],
+	.bb[data-stage='4'] [data-s='3']:not([data-only]) {
+		opacity: 0.4;
+	}
+	.bb[data-stage='1'] .bb-part[data-s='1'] .bb-badge,
+	.bb[data-stage='2'] .bb-part[data-s='2'] .bb-badge,
+	.bb[data-stage='3'] .bb-part[data-s='3'] .bb-badge,
+	.bb[data-stage='4'] .bb-part[data-s='4'] .bb-badge {
+		display: inline;
+	}
+
+	/* the notes under the board */
+	.bb-step {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.5;
+	}
+	.bb-steptitle {
+		margin: 0 0 0.4rem;
+		color: var(--ink);
+		font-weight: 600;
+	}
+	.bb-step ol {
+		margin: 0 0 0.5rem;
+		padding: 0;
+		list-style: none;
+	}
+	.bb-step li {
+		display: flex;
+		gap: 0.55rem;
+		margin: 0.2rem 0;
+	}
+	.bb-step b {
+		color: var(--ink);
+		font-weight: 600;
+	}
+	.bb-n {
+		flex: none;
+		display: inline-grid;
+		place-items: center;
+		width: 1.35rem;
+		height: 1.35rem;
+		border-radius: 50%;
+		background: var(--accent);
+		color: var(--paper);
+		font-family: var(--mono);
+		font-size: 0.75rem;
+		font-weight: 600;
+	}
+	.bb-check {
+		margin: 0.35rem 0 0;
+	}
+	.bb-tap {
+		margin: 0.6rem 0 0;
+		padding-top: 0.6rem;
+		border-top: 1px solid var(--rule);
+		color: var(--accent);
+	}
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.5;
+	}
+
+	@media (max-width: 39.99rem) {
+		.bb-wide {
+			display: none;
+		}
+		.bb-narrow {
+			display: block;
+			max-width: 26rem;
+			margin-inline: auto;
+		}
+	}
+	@media (max-width: 47.99rem) {
+		:global(.prose) > .bb {
+			margin-inline: calc(-1 * var(--gutter));
+		}
+		.bb-bar,
+		.bb-controls,
+		.bb-step,
+		figcaption {
+			margin-inline: var(--gutter);
+		}
+		.bb-plate {
+			border-inline: 0;
+		}
+	}
+</style>

@@ -1,0 +1,2269 @@
+{
+ "source": {
+  "link": "devolt/01-one-neuron/lif.link",
+  "sha256": "206c7ecac932bf037c7442134fa69661edf46800bb4bf5b361e60e270a4e3295",
+  "deck": "devolt/01-one-neuron/lif.cir"
+ },
+ "geometry": {
+  "board": {
+   "x": 40,
+   "y": 120,
+   "columns": 63
+  },
+  "strip_x0": 21,
+  "pitch": 19,
+  "top_y0": 94,
+  "bottom_y0": 225,
+  "rail_x0": 64.8,
+  "rail_group": 113,
+  "rail_y": {
+   "top-0": 27.8,
+   "top-1": 46.8,
+   "bottom-0": 346.8,
+   "bottom-1": 365.8
+  }
+ },
+ "stages": {
+  "1": "Membrane",
+  "2": "Threshold",
+  "3": "Timer",
+  "4": "Reset"
+ },
+ "nets": {
+  "vcc": "+5 V",
+  "0": "ground",
+  "m": "membrane",
+  "th": "2.5 V reference",
+  "cmp": "comparator's output",
+  "tim": "timer's capacitor",
+  "ctrl": "timer's control pin",
+  "out": "spike (timer output)",
+  "gate": "reset switch's gate",
+  "led": "LED"
+ },
+ "strip_net": {
+  "top-0": "out",
+  "top-1": null,
+  "top-2": null,
+  "top-3": "gate",
+  "top-4": null,
+  "top-5": null,
+  "top-6": null,
+  "top-7": "m",
+  "top-8": "gate",
+  "top-9": "0",
+  "top-10": "m",
+  "top-11": null,
+  "top-12": "0",
+  "top-13": null,
+  "top-14": null,
+  "top-15": null,
+  "top-16": "m",
+  "top-17": null,
+  "top-18": null,
+  "top-19": "0",
+  "top-20": null,
+  "top-21": null,
+  "top-22": "0",
+  "top-23": "vcc",
+  "top-24": null,
+  "top-25": null,
+  "top-26": "th",
+  "top-27": null,
+  "top-28": null,
+  "top-29": null,
+  "top-30": "th",
+  "top-31": null,
+  "top-32": null,
+  "top-33": "0",
+  "top-34": null,
+  "top-35": null,
+  "top-36": null,
+  "top-37": "cmp",
+  "top-38": null,
+  "top-39": null,
+  "top-40": "vcc",
+  "top-41": null,
+  "top-42": "0",
+  "top-43": "0",
+  "top-44": "vcc",
+  "top-45": "vcc",
+  "top-46": "tim",
+  "top-47": "tim",
+  "top-48": "ctrl",
+  "top-49": null,
+  "top-50": null,
+  "top-51": "tim",
+  "top-52": null,
+  "top-53": "0",
+  "top-54": null,
+  "top-55": null,
+  "top-56": null,
+  "top-57": "ctrl",
+  "top-58": null,
+  "top-59": "0",
+  "top-60": null,
+  "top-61": null,
+  "top-62": null,
+  "bottom-0": null,
+  "bottom-1": null,
+  "bottom-2": null,
+  "bottom-3": null,
+  "bottom-4": null,
+  "bottom-5": null,
+  "bottom-6": null,
+  "bottom-7": null,
+  "bottom-8": null,
+  "bottom-9": null,
+  "bottom-10": null,
+  "bottom-11": null,
+  "bottom-12": null,
+  "bottom-13": "out",
+  "bottom-14": null,
+  "bottom-15": null,
+  "bottom-16": "led",
+  "bottom-17": null,
+  "bottom-18": null,
+  "bottom-19": null,
+  "bottom-20": "0",
+  "bottom-21": null,
+  "bottom-22": null,
+  "bottom-23": null,
+  "bottom-24": null,
+  "bottom-25": null,
+  "bottom-26": null,
+  "bottom-27": null,
+  "bottom-28": null,
+  "bottom-29": null,
+  "bottom-30": null,
+  "bottom-31": null,
+  "bottom-32": null,
+  "bottom-33": null,
+  "bottom-34": null,
+  "bottom-35": null,
+  "bottom-36": null,
+  "bottom-37": null,
+  "bottom-38": null,
+  "bottom-39": null,
+  "bottom-40": "cmp",
+  "bottom-41": "m",
+  "bottom-42": "th",
+  "bottom-43": "0",
+  "bottom-44": null,
+  "bottom-45": "0",
+  "bottom-46": "cmp",
+  "bottom-47": "out",
+  "bottom-48": "vcc",
+  "bottom-49": null,
+  "bottom-50": null,
+  "bottom-51": null,
+  "bottom-52": null,
+  "bottom-53": null,
+  "bottom-54": null,
+  "bottom-55": null,
+  "bottom-56": null,
+  "bottom-57": null,
+  "bottom-58": null,
+  "bottom-59": null,
+  "bottom-60": null,
+  "bottom-61": null,
+  "bottom-62": null,
+  "rail-top-0": "vcc",
+  "rail-top-1": "0",
+  "rail-bottom-0": "vcc",
+  "rail-bottom-1": "0"
+ },
+ "nets_by_stage": {
+  "1": {
+   "top-10": "m",
+   "top-12": "0",
+   "top-16": "m",
+   "top-19": "0",
+   "rail-top-0": "vcc",
+   "rail-top-1": "0",
+   "rail-bottom-0": "vcc",
+   "rail-bottom-1": "0"
+  },
+  "2": {
+   "top-10": "m",
+   "top-12": "0",
+   "top-16": "m",
+   "top-19": "0",
+   "top-23": "vcc",
+   "top-26": "th",
+   "top-30": "th",
+   "top-33": "0",
+   "top-37": "cmp",
+   "top-40": "vcc",
+   "bottom-40": "cmp",
+   "bottom-41": "m",
+   "bottom-42": "th",
+   "bottom-43": "0",
+   "top-43": "0",
+   "top-42": "0",
+   "top-41": "?",
+   "rail-top-0": "vcc",
+   "rail-top-1": "0",
+   "rail-bottom-0": "vcc",
+   "rail-bottom-1": "0",
+   "top-44": "vcc"
+  },
+  "3": {
+   "top-10": "m",
+   "top-12": "0",
+   "top-16": "m",
+   "top-19": "0",
+   "top-23": "vcc",
+   "top-26": "th",
+   "top-30": "th",
+   "top-33": "0",
+   "top-37": "cmp",
+   "top-40": "vcc",
+   "top-44": "vcc",
+   "top-47": "tim",
+   "top-51": "tim",
+   "top-53": "0",
+   "top-57": "ctrl",
+   "top-59": "0",
+   "bottom-13": "out",
+   "bottom-16": "led",
+   "bottom-40": "cmp",
+   "bottom-41": "m",
+   "bottom-42": "th",
+   "bottom-43": "0",
+   "top-43": "0",
+   "top-42": "0",
+   "top-41": "?",
+   "bottom-45": "0",
+   "bottom-46": "cmp",
+   "bottom-47": "out",
+   "bottom-48": "vcc",
+   "top-48": "ctrl",
+   "top-46": "tim",
+   "top-45": "vcc",
+   "bottom-20": "0",
+   "rail-top-0": "vcc",
+   "rail-top-1": "0",
+   "rail-bottom-0": "vcc",
+   "rail-bottom-1": "0"
+  },
+  "4": {
+   "top-10": "m",
+   "top-12": "0",
+   "top-16": "m",
+   "top-19": "0",
+   "top-23": "vcc",
+   "top-26": "th",
+   "top-30": "th",
+   "top-33": "0",
+   "top-37": "cmp",
+   "top-40": "vcc",
+   "top-44": "vcc",
+   "top-47": "tim",
+   "top-51": "tim",
+   "top-53": "0",
+   "top-57": "ctrl",
+   "top-59": "0",
+   "top-0": "out",
+   "top-3": "gate",
+   "top-7": "m",
+   "top-8": "gate",
+   "top-9": "0",
+   "bottom-13": "out",
+   "bottom-16": "led",
+   "bottom-40": "cmp",
+   "bottom-41": "m",
+   "bottom-42": "th",
+   "bottom-43": "0",
+   "top-43": "0",
+   "top-42": "0",
+   "top-41": "?",
+   "bottom-45": "0",
+   "bottom-46": "cmp",
+   "bottom-47": "out",
+   "bottom-48": "vcc",
+   "top-48": "ctrl",
+   "top-46": "tim",
+   "top-45": "vcc",
+   "bottom-20": "0",
+   "rail-top-0": "vcc",
+   "rail-top-1": "0",
+   "rail-bottom-0": "vcc",
+   "rail-bottom-1": "0"
+  }
+ },
+ "parts": [
+  {
+   "id": "v1",
+   "key": "v1",
+   "kind": "bench_psu",
+   "stage": 1,
+   "label": "5 V supply",
+   "role": "the supply, on the rails",
+   "x": 40,
+   "y": 20,
+   "pins": [
+    {
+     "id": "pos",
+     "x": 170,
+     "y": 75,
+     "hole": null,
+     "net": "vcc"
+    },
+    {
+     "id": "neg",
+     "x": 170,
+     "y": 95,
+     "hole": null,
+     "net": "0"
+    }
+   ]
+  },
+  {
+   "id": "cm",
+   "key": "cm",
+   "kind": "capacitor",
+   "stage": 1,
+   "label": "Cm 1 µF",
+   "role": "the membrane: stores charge",
+   "x": 251,
+   "y": 199,
+   "pins": [
+    {
+     "id": "a",
+     "x": 251,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      10
+     ],
+     "net": "m"
+    },
+    {
+     "id": "b",
+     "x": 289,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      12
+     ],
+     "net": "0"
+    }
+   ]
+  },
+  {
+   "id": "rm",
+   "key": "rm",
+   "kind": "resistor",
+   "stage": 1,
+   "label": "Rm 100k",
+   "role": "the leak",
+   "x": 365,
+   "y": 204,
+   "pins": [
+    {
+     "id": "a",
+     "x": 365,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      16
+     ],
+     "net": "m"
+    },
+    {
+     "id": "b",
+     "x": 422,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      19
+     ],
+     "net": "0"
+    }
+   ]
+  },
+  {
+   "id": "rt1",
+   "key": "rt1",
+   "kind": "resistor",
+   "stage": 2,
+   "label": "Rt1 100k",
+   "role": "top of the 2.5 V divider",
+   "x": 498,
+   "y": 204,
+   "pins": [
+    {
+     "id": "a",
+     "x": 498,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      23
+     ],
+     "net": "vcc"
+    },
+    {
+     "id": "b",
+     "x": 555,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      26
+     ],
+     "net": "th"
+    }
+   ]
+  },
+  {
+   "id": "rt2",
+   "key": "rt2",
+   "kind": "resistor",
+   "stage": 2,
+   "label": "Rt2 100k",
+   "role": "bottom of the 2.5 V divider",
+   "x": 631,
+   "y": 204,
+   "pins": [
+    {
+     "id": "a",
+     "x": 631,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      30
+     ],
+     "net": "th"
+    },
+    {
+     "id": "b",
+     "x": 688,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      33
+     ],
+     "net": "0"
+    }
+   ]
+  },
+  {
+   "id": "rpu",
+   "key": "rpu",
+   "kind": "resistor",
+   "stage": 2,
+   "label": "Rpu 10k",
+   "role": "pull-up for the comparator's output",
+   "x": 764,
+   "y": 204,
+   "pins": [
+    {
+     "id": "a",
+     "x": 764,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      37
+     ],
+     "net": "cmp"
+    },
+    {
+     "id": "b",
+     "x": 821,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      40
+     ],
+     "net": "vcc"
+    }
+   ]
+  },
+  {
+   "id": "rt",
+   "key": "rt",
+   "kind": "resistor",
+   "stage": 3,
+   "label": "Rt 91k",
+   "role": "timer's resistor",
+   "x": 897,
+   "y": 204,
+   "pins": [
+    {
+     "id": "a",
+     "x": 897,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      44
+     ],
+     "net": "vcc"
+    },
+    {
+     "id": "b",
+     "x": 954,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      47
+     ],
+     "net": "tim"
+    }
+   ]
+  },
+  {
+   "id": "ct",
+   "key": "ct",
+   "kind": "capacitor",
+   "stage": 3,
+   "label": "Ct 100 nF",
+   "role": "timer's capacitor: 1.1 Rt Ct = 10 ms",
+   "x": 1030,
+   "y": 199,
+   "pins": [
+    {
+     "id": "a",
+     "x": 1030,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      51
+     ],
+     "net": "tim"
+    },
+    {
+     "id": "b",
+     "x": 1068,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      53
+     ],
+     "net": "0"
+    }
+   ]
+  },
+  {
+   "id": "cc",
+   "key": "cc",
+   "kind": "capacitor",
+   "stage": 3,
+   "label": "Cc 10 nF",
+   "role": "steadies the timer's control pin",
+   "x": 1144,
+   "y": 199,
+   "pins": [
+    {
+     "id": "a",
+     "x": 1144,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      57
+     ],
+     "net": "ctrl"
+    },
+    {
+     "id": "b",
+     "x": 1182,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      59
+     ],
+     "net": "0"
+    }
+   ]
+  },
+  {
+   "id": "rg",
+   "key": "rg",
+   "kind": "resistor",
+   "stage": 4,
+   "label": "Rg 100",
+   "role": "gate resistor",
+   "x": 61,
+   "y": 204,
+   "pins": [
+    {
+     "id": "a",
+     "x": 61,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      0
+     ],
+     "net": "out"
+    },
+    {
+     "id": "b",
+     "x": 118,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      3
+     ],
+     "net": "gate"
+    }
+   ]
+  },
+  {
+   "id": "m1",
+   "key": "m1",
+   "kind": "nmos",
+   "stage": 4,
+   "label": "2N7000",
+   "role": "the reset switch: empties the membrane",
+   "x": 194,
+   "y": 214,
+   "pins": [
+    {
+     "id": "d",
+     "x": 194,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      7
+     ],
+     "net": "m"
+    },
+    {
+     "id": "g",
+     "x": 213,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      8
+     ],
+     "net": "gate"
+    },
+    {
+     "id": "s",
+     "x": 232,
+     "y": 214,
+     "hole": [
+      "top",
+      0,
+      9
+     ],
+     "net": "0"
+    }
+   ]
+  },
+  {
+   "id": "rled",
+   "key": "rled",
+   "kind": "resistor",
+   "stage": 3,
+   "label": "Rled 330",
+   "role": "limits the LED's current",
+   "x": 308,
+   "y": 335,
+   "pins": [
+    {
+     "id": "a",
+     "x": 308,
+     "y": 345,
+     "hole": [
+      "bottom",
+      0,
+      13
+     ],
+     "net": "out"
+    },
+    {
+     "id": "b",
+     "x": 365,
+     "y": 345,
+     "hole": [
+      "bottom",
+      0,
+      16
+     ],
+     "net": "led"
+    }
+   ]
+  },
+  {
+   "id": "lm393-41503f1b",
+   "key": "lm393",
+   "kind": "lm393",
+   "stage": 2,
+   "label": "LM393",
+   "role": "the comparator: trips at 2.5 V",
+   "x": 813,
+   "y": 290,
+   "pins": [
+    {
+     "id": "1",
+     "x": 821,
+     "y": 345,
+     "hole": [
+      "bottom",
+      0,
+      40
+     ],
+     "net": "cmp"
+    },
+    {
+     "id": "2",
+     "x": 840,
+     "y": 345,
+     "hole": [
+      "bottom",
+      0,
+      41
+     ],
+     "net": "m"
+    },
+    {
+     "id": "3",
+     "x": 859,
+     "y": 345,
+     "hole": [
+      "bottom",
+      0,
+      42
+     ],
+     "net": "th"
+    },
+    {
+     "id": "4",
+     "x": 878,
+     "y": 345,
+     "hole": [
+      "bottom",
+      0,
+      43
+     ],
+     "net": "0"
+    },
+    {
+     "id": "5",
+     "x": 878,
+     "y": 290,
+     "hole": [
+      "top",
+      4,
+      43
+     ],
+     "net": "0"
+    },
+    {
+     "id": "6",
+     "x": 859,
+     "y": 290,
+     "hole": [
+      "top",
+      4,
+      42
+     ],
+     "net": "0"
+    },
+    {
+     "id": "7",
+     "x": 840,
+     "y": 290,
+     "hole": [
+      "top",
+      4,
+      41
+     ],
+     "net": "?"
+    },
+    {
+     "id": "8",
+     "x": 821,
+     "y": 290,
+     "hole": [
+      "top",
+      4,
+      40
+     ],
+     "net": "vcc"
+    }
+   ]
+  },
+  {
+   "id": "ne555-452715f3",
+   "key": "ne555",
+   "kind": "ne555",
+   "stage": 3,
+   "label": "NE555",
+   "role": "the one-shot timer: the spike",
+   "x": 908,
+   "y": 290,
+   "pins": [
+    {
+     "id": "1",
+     "x": 916,
+     "y": 345,
+     "hole": [
+      "bottom",
+      0,
+      45
+     ],
+     "net": "0"
+    },
+    {
+     "id": "2",
+     "x": 935,
+     "y": 345,
+     "hole": [
+      "bottom",
+      0,
+      46
+     ],
+     "net": "cmp"
+    },
+    {
+     "id": "3",
+     "x": 954,
+     "y": 345,
+     "hole": [
+      "bottom",
+      0,
+      47
+     ],
+     "net": "out"
+    },
+    {
+     "id": "4",
+     "x": 973,
+     "y": 345,
+     "hole": [
+      "bottom",
+      0,
+      48
+     ],
+     "net": "vcc"
+    },
+    {
+     "id": "5",
+     "x": 973,
+     "y": 290,
+     "hole": [
+      "top",
+      4,
+      48
+     ],
+     "net": "ctrl"
+    },
+    {
+     "id": "6",
+     "x": 954,
+     "y": 290,
+     "hole": [
+      "top",
+      4,
+      47
+     ],
+     "net": "tim"
+    },
+    {
+     "id": "7",
+     "x": 935,
+     "y": 290,
+     "hole": [
+      "top",
+      4,
+      46
+     ],
+     "net": "tim"
+    },
+    {
+     "id": "8",
+     "x": 916,
+     "y": 290,
+     "hole": [
+      "top",
+      4,
+      45
+     ],
+     "net": "vcc"
+    }
+   ]
+  },
+  {
+   "id": "current_source-3abb1809",
+   "key": "current_source",
+   "kind": "current_source",
+   "stage": 1,
+   "label": "50 µA in",
+   "role": "the input current",
+   "x": 240,
+   "y": 20,
+   "pins": [
+    {
+     "id": "pos",
+     "x": 370,
+     "y": 75,
+     "hole": null,
+     "net": "m"
+    },
+    {
+     "id": "neg",
+     "x": 370,
+     "y": 95,
+     "hole": null,
+     "net": "0"
+    }
+   ]
+  },
+  {
+   "id": "led-b3c0d922",
+   "key": "led",
+   "kind": "led",
+   "stage": 3,
+   "label": "LED",
+   "role": "lights during each spike",
+   "x": 365,
+   "y": 349,
+   "pins": [
+    {
+     "id": "a",
+     "x": 365,
+     "y": 364,
+     "hole": [
+      "bottom",
+      1,
+      16
+     ],
+     "net": "led"
+    },
+    {
+     "id": "k",
+     "x": 440,
+     "y": 364,
+     "hole": [
+      "bottom",
+      1,
+      20
+     ],
+     "net": "0"
+    }
+   ]
+  }
+ ],
+ "wires": [
+  {
+   "id": "w-v1-pos-rail",
+   "stage": 1,
+   "role": "supply",
+   "net": "vcc",
+   "from_hole": [
+    "off-board",
+    "v1",
+    "pos"
+   ],
+   "to_hole": [
+    "rail",
+    "top",
+    0,
+    5
+   ],
+   "points": [
+    [
+     170,
+     75
+    ],
+    [
+     218,
+     75
+    ],
+    [
+     217.8,
+     147.8
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-v1-neg-rail",
+   "stage": 1,
+   "role": "ground",
+   "net": "0",
+   "from_hole": [
+    "off-board",
+    "v1",
+    "neg"
+   ],
+   "to_hole": [
+    "rail",
+    "top",
+    1,
+    5
+   ],
+   "points": [
+    [
+     170,
+     95
+    ],
+    [
+     208,
+     95
+    ],
+    [
+     208,
+     167
+    ],
+    [
+     217.8,
+     166.8
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-rail-vcc-bridge",
+   "stage": 1,
+   "role": "supply",
+   "net": "vcc",
+   "from_hole": [
+    "rail",
+    "top",
+    0,
+    49
+   ],
+   "to_hole": [
+    "rail",
+    "bottom",
+    0,
+    49
+   ],
+   "points": [
+    [
+     1197.8,
+     147.8
+    ],
+    [
+     1197.8,
+     466.8
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-rail-gnd-bridge",
+   "stage": 1,
+   "role": "ground",
+   "net": "0",
+   "from_hole": [
+    "rail",
+    "top",
+    1,
+    48
+   ],
+   "to_hole": [
+    "rail",
+    "bottom",
+    1,
+    48
+   ],
+   "points": [
+    [
+     1178.8,
+     166.8
+    ],
+    [
+     1236.52,
+     167
+    ],
+    [
+     1237.01,
+     309.63
+    ],
+    [
+     1236.54,
+     486
+    ],
+    [
+     1178.8,
+     485.8
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-n0-rt-a--rpu-b-chain",
+   "stage": 2,
+   "role": "supply",
+   "net": "vcc",
+   "from_hole": [
+    "strip",
+    "top",
+    2,
+    44
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    1,
+    40
+   ],
+   "points": [
+    [
+     897,
+     252
+    ],
+    [
+     880.47,
+     252
+    ],
+    [
+     821,
+     252
+    ],
+    [
+     821,
+     233
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-gnd-rm-b--d1-k-chain",
+   "stage": 4,
+   "role": "ground",
+   "net": "0",
+   "from_hole": [
+    "strip",
+    "top",
+    2,
+    19
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    1,
+    22
+   ],
+   "points": [
+    [
+     422,
+     252
+    ],
+    [
+     441,
+     252
+    ],
+    [
+     479,
+     252
+    ],
+    [
+     479,
+     233
+    ]
+   ],
+   "spare": true
+  },
+  {
+   "id": "w-gnd-rm-b--cm-b-chain",
+   "stage": 1,
+   "role": "ground",
+   "net": "0",
+   "from_hole": [
+    "strip",
+    "top",
+    3,
+    19
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    1,
+    12
+   ],
+   "points": [
+    [
+     422,
+     271
+    ],
+    [
+     422,
+     260.88
+    ],
+    [
+     289,
+     261.06
+    ],
+    [
+     289,
+     233
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-gnd-cm-b--m1-s-chain",
+   "stage": 4,
+   "role": "ground",
+   "net": "0",
+   "from_hole": [
+    "strip",
+    "top",
+    2,
+    12
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    1,
+    9
+   ],
+   "points": [
+    [
+     289,
+     252
+    ],
+    [
+     289,
+     233
+    ],
+    [
+     232,
+     233
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-gnd-cc-b-tap",
+   "stage": 3,
+   "role": "ground",
+   "net": "0",
+   "from_hole": [
+    "strip",
+    "top",
+    1,
+    59
+   ],
+   "to_hole": [
+    "rail",
+    "top",
+    1,
+    49
+   ],
+   "points": [
+    [
+     1182,
+     233
+    ],
+    [
+     1208,
+     233
+    ],
+    [
+     1208,
+     167
+    ],
+    [
+     1197.8,
+     166.8
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-gnd-cc-b--ct-b-chain",
+   "stage": 3,
+   "role": "ground",
+   "net": "0",
+   "from_hole": [
+    "strip",
+    "top",
+    2,
+    59
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    1,
+    53
+   ],
+   "points": [
+    [
+     1182,
+     252
+    ],
+    [
+     1182,
+     245
+    ],
+    [
+     1068,
+     245
+    ],
+    [
+     1068,
+     233
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-n2-1",
+   "stage": 2,
+   "role": "signal",
+   "net": "th",
+   "from_hole": [
+    "strip",
+    "top",
+    1,
+    26
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    1,
+    30
+   ],
+   "points": [
+    [
+     555,
+     233
+    ],
+    [
+     576.63,
+     233
+    ],
+    [
+     593.89,
+     233
+    ],
+    [
+     612.96,
+     233
+    ],
+    [
+     631,
+     233
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-n3-1",
+   "stage": 3,
+   "role": "signal",
+   "net": "tim",
+   "from_hole": [
+    "strip",
+    "top",
+    1,
+    47
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    1,
+    51
+   ],
+   "points": [
+    [
+     954,
+     233
+    ],
+    [
+     1030,
+     233
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-n4-1",
+   "stage": 4,
+   "role": "signal",
+   "net": "out",
+   "from_hole": [
+    "strip",
+    "top",
+    1,
+    0
+   ],
+   "to_hole": [
+    "strip",
+    "bottom",
+    4,
+    13
+   ],
+   "points": [
+    [
+     61,
+     233
+    ],
+    [
+     61,
+     317.5
+    ],
+    [
+     292,
+     317.5
+    ],
+    [
+     292,
+     421
+    ],
+    [
+     308,
+     421
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-n5-1",
+   "stage": 4,
+   "role": "signal",
+   "net": "gate",
+   "from_hole": [
+    "strip",
+    "top",
+    1,
+    3
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    1,
+    8
+   ],
+   "points": [
+    [
+     118,
+     233
+    ],
+    [
+     213,
+     233
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-955a15a8",
+   "stage": 2,
+   "role": "ground",
+   "net": "0",
+   "from_hole": [
+    "strip",
+    "bottom",
+    4,
+    43
+   ],
+   "to_hole": [
+    "rail",
+    "bottom",
+    1,
+    34
+   ],
+   "points": [
+    [
+     878,
+     421
+    ],
+    [
+     878,
+     444
+    ],
+    [
+     859,
+     444
+    ],
+    [
+     858.8,
+     485.8
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-0d6ac7a0",
+   "stage": 2,
+   "role": "signal",
+   "net": "th",
+   "from_hole": [
+    "strip",
+    "bottom",
+    3,
+    42
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    3,
+    30
+   ],
+   "points": [
+    [
+     859,
+     402
+    ],
+    [
+     859,
+     412
+    ],
+    [
+     624,
+     412
+    ],
+    [
+     624,
+     271
+    ],
+    [
+     631,
+     271
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-0cb3b6d6",
+   "stage": 3,
+   "role": "supply",
+   "net": "vcc",
+   "from_hole": [
+    "strip",
+    "top",
+    3,
+    45
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    3,
+    44
+   ],
+   "points": [
+    [
+     916,
+     271
+    ],
+    [
+     897,
+     271
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-dde45066",
+   "stage": 3,
+   "role": "signal",
+   "net": "tim",
+   "from_hole": [
+    "strip",
+    "top",
+    2,
+    46
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    2,
+    47
+   ],
+   "points": [
+    [
+     935,
+     252
+    ],
+    [
+     954,
+     252
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-859a7f6d",
+   "stage": 3,
+   "role": "signal",
+   "net": "ctrl",
+   "from_hole": [
+    "strip",
+    "top",
+    2,
+    48
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    2,
+    57
+   ],
+   "points": [
+    [
+     973,
+     252
+    ],
+    [
+     973,
+     259
+    ],
+    [
+     1144,
+     259
+    ],
+    [
+     1144,
+     252
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-4928d147",
+   "stage": 3,
+   "role": "signal",
+   "net": "out",
+   "from_hole": [
+    "strip",
+    "bottom",
+    3,
+    47
+   ],
+   "to_hole": [
+    "strip",
+    "bottom",
+    2,
+    13
+   ],
+   "points": [
+    [
+     954,
+     402
+    ],
+    [
+     954,
+     444
+    ],
+    [
+     308,
+     444
+    ],
+    [
+     308,
+     383
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-4cf15028",
+   "stage": 3,
+   "role": "ground",
+   "net": "0",
+   "from_hole": [
+    "strip",
+    "bottom",
+    1,
+    43
+   ],
+   "to_hole": [
+    "strip",
+    "bottom",
+    1,
+    45
+   ],
+   "points": [
+    [
+     878,
+     364
+    ],
+    [
+     916,
+     364
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-f1989a9d",
+   "stage": 3,
+   "role": "signal",
+   "net": "cmp",
+   "from_hole": [
+    "strip",
+    "bottom",
+    2,
+    40
+   ],
+   "to_hole": [
+    "strip",
+    "bottom",
+    2,
+    46
+   ],
+   "points": [
+    [
+     821,
+     383
+    ],
+    [
+     859.03,
+     383
+    ],
+    [
+     899.93,
+     383
+    ],
+    [
+     935,
+     383
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-986f3143",
+   "stage": 3,
+   "role": "ground",
+   "net": "0",
+   "from_hole": [
+    "strip",
+    "bottom",
+    4,
+    20
+   ],
+   "to_hole": [
+    "rail",
+    "bottom",
+    1,
+    16
+   ],
+   "points": [
+    [
+     441,
+     421
+    ],
+    [
+     441,
+     433.54
+    ],
+    [
+     463,
+     433.92
+    ],
+    [
+     462.8,
+     485.8
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-44e1d133",
+   "stage": 1,
+   "role": "ground",
+   "net": "0",
+   "from_hole": [
+    "off-board",
+    "current_source-3abb1809",
+    "neg"
+   ],
+   "to_hole": [
+    "rail",
+    "top",
+    1,
+    13
+   ],
+   "points": [
+    [
+     370,
+     95
+    ],
+    [
+     388,
+     95
+    ],
+    [
+     387.8,
+     166.8
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-4c840a49",
+   "stage": 1,
+   "role": "signal",
+   "net": "m",
+   "from_hole": [
+    "strip",
+    "top",
+    2,
+    16
+   ],
+   "to_hole": [
+    "off-board",
+    "current_source-3abb1809",
+    "pos"
+   ],
+   "points": [
+    [
+     365,
+     252
+    ],
+    [
+     346,
+     252
+    ],
+    [
+     346,
+     185.68
+    ],
+    [
+     405.99,
+     185.68
+    ],
+    [
+     405.4,
+     75
+    ],
+    [
+     370,
+     75
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-b9d5446d",
+   "stage": 2,
+   "role": "signal",
+   "net": "cmp",
+   "from_hole": [
+    "strip",
+    "top",
+    4,
+    37
+   ],
+   "to_hole": [
+    "strip",
+    "bottom",
+    1,
+    40
+   ],
+   "points": [
+    [
+     764,
+     290
+    ],
+    [
+     764,
+     302.15
+    ],
+    [
+     764,
+     364
+    ],
+    [
+     821,
+     364
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-dcabfb90",
+   "stage": 2,
+   "role": "signal",
+   "net": "m",
+   "from_hole": [
+    "strip",
+    "top",
+    4,
+    16
+   ],
+   "to_hole": [
+    "strip",
+    "bottom",
+    4,
+    41
+   ],
+   "points": [
+    [
+     365,
+     290
+    ],
+    [
+     365,
+     317.09
+    ],
+    [
+     609.86,
+     317.09
+    ],
+    [
+     609.73,
+     421
+    ],
+    [
+     840,
+     421
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-10cf870f",
+   "stage": 1,
+   "role": "signal",
+   "net": "m",
+   "from_hole": [
+    "strip",
+    "top",
+    3,
+    16
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    3,
+    10
+   ],
+   "points": [
+    [
+     365,
+     271
+    ],
+    [
+     251,
+     271
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-7201317e",
+   "stage": 4,
+   "role": "signal",
+   "net": "m",
+   "from_hole": [
+    "strip",
+    "top",
+    2,
+    7
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    2,
+    10
+   ],
+   "points": [
+    [
+     194,
+     252
+    ],
+    [
+     207.13,
+     252
+    ],
+    [
+     224.34,
+     252
+    ],
+    [
+     242.13,
+     252
+    ],
+    [
+     251,
+     252
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-355bcb40",
+   "stage": 1,
+   "role": "ground",
+   "net": "0",
+   "from_hole": [
+    "rail",
+    "top",
+    1,
+    15
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    1,
+    19
+   ],
+   "points": [
+    [
+     443.8,
+     166.8
+    ],
+    [
+     444,
+     233
+    ],
+    [
+     422,
+     233
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-38cce416",
+   "stage": 2,
+   "role": "supply",
+   "net": "vcc",
+   "from_hole": [
+    "rail",
+    "top",
+    0,
+    18
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    1,
+    23
+   ],
+   "points": [
+    [
+     500.8,
+     147.8
+    ],
+    [
+     490.23,
+     148
+    ],
+    [
+     490.34,
+     233
+    ],
+    [
+     498,
+     233
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-d353eca0",
+   "stage": 2,
+   "role": "ground",
+   "net": "0",
+   "from_hole": [
+    "rail",
+    "top",
+    1,
+    27
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    1,
+    33
+   ],
+   "points": [
+    [
+     707.8,
+     166.8
+    ],
+    [
+     708,
+     233
+    ],
+    [
+     688,
+     233
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-7b4edf5c",
+   "stage": 2,
+   "role": "ground",
+   "net": "0",
+   "from_hole": [
+    "rail",
+    "top",
+    1,
+    34
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    0,
+    42
+   ],
+   "points": [
+    [
+     858.8,
+     166.8
+    ],
+    [
+     859,
+     214
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-7b443104",
+   "stage": 2,
+   "role": "supply",
+   "net": "vcc",
+   "from_hole": [
+    "rail",
+    "top",
+    0,
+    35
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    1,
+    44
+   ],
+   "points": [
+    [
+     895.8,
+     147.8
+    ],
+    [
+     881,
+     148
+    ],
+    [
+     881,
+     233
+    ],
+    [
+     897,
+     233
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-bb3de6fe",
+   "stage": 3,
+   "role": "supply",
+   "net": "vcc",
+   "from_hole": [
+    "strip",
+    "bottom",
+    4,
+    48
+   ],
+   "to_hole": [
+    "rail",
+    "bottom",
+    0,
+    38
+   ],
+   "points": [
+    [
+     973,
+     421
+    ],
+    [
+     973,
+     449.22
+    ],
+    [
+     953.48,
+     449.22
+    ],
+    [
+     952.8,
+     466.8
+    ]
+   ],
+   "spare": false
+  },
+  {
+   "id": "w-73e0a67a",
+   "stage": 2,
+   "role": "ground",
+   "net": "0",
+   "from_hole": [
+    "strip",
+    "top",
+    1,
+    42
+   ],
+   "to_hole": [
+    "strip",
+    "top",
+    1,
+    43
+   ],
+   "points": [
+    [
+     859,
+     233
+    ],
+    [
+     878,
+     233
+    ]
+   ],
+   "spare": false
+  }
+ ],
+ "test_wire": {
+  "stage": 3,
+  "temporary": true,
+  "net": "cmp",
+  "from_hole": [
+   "strip",
+   "bottom",
+   4,
+   46
+  ],
+  "to_hole": [
+   "rail",
+   "bottom",
+   1,
+   37
+  ],
+  "points": [
+   [
+    935,
+    421
+   ],
+   [
+    935,
+    471.8
+   ],
+   [
+    933.8,
+    485.8
+   ]
+  ]
+ }
+}

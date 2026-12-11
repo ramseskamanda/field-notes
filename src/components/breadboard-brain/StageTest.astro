@@ -1,0 +1,319 @@
+---
+// Part 0: one stage of the LIF, tested on its own in ngspice (sim/circuit_stages_00.py), drawn from the saved runs
+// through site/src/lib/part0-figures.json (sim/export_figures_00.py). Every number printed on the figure comes from that
+// file. Drawn twice, wide and narrow; the page shows one, so labels stay legible on a phone.
+import figures from '../../lib/part0-figures.json';
+import { fmt, linePath, scale, ticks } from '../../lib/part0-plot';
+
+type PanelKey = 'membrane' | 'threshold' | 'press' | 'open' | 'loop';
+interface Props {
+	panel: PanelKey;
+	caption?: string;
+}
+const { panel, caption } = Astro.props;
+const S = figures.stages;
+const N = S.numbers;
+
+interface Series {
+	key: string;
+	cls: 'ink' | 'accent';
+	label: string;
+	at: number; // x (ms) where the direct label sits
+	dy: number; // label offset from the line, in px
+}
+interface Config {
+	tag: string;
+	title: string;
+	data: Record<string, number[]>;
+	x: [number, number, number]; // from, to, tick step (ms)
+	y: [number, number, number]; // from, to, tick step (V)
+	series: Series[];
+	guides: { v: number; label: string; left?: boolean }[];
+	notes: (sx: (v: number) => number, sy: (v: number) => number, narrow: boolean) => { x: number; y: number; text: string; anchor?: string }[];
+	marks?: (sx: (v: number) => number, sy: (v: number) => number) => string[]; // extra paths (brackets)
+	desc: string;
+}
+
+// rising edges of a trace, in ms (for the loop's interval bracket)
+const edges = (t: number[], v: number[], level: number) => {
+	const out: number[] = [];
+	for (let i = 1; i < t.length; i++) if (v[i - 1] < level && v[i] >= level) out.push(t[i - 1] + ((level - v[i - 1]) / (v[i] - v[i - 1])) * (t[i] - t[i - 1]));
+	return out;
+};
+const loopEdges = edges(S.loop.t, S.loop.output_V, 1.75);
+const pressEdges = edges(S.press.t, S.press.output_V, 1.75);
+
+const CONFIG: Record<PanelKey, Config> = {
+	membrane: {
+		tag: 'Stage 1 alone · ngspice',
+		title: 'The membrane: 20 µA switched on at 100 ms',
+		data: S.membrane,
+		x: [0, 1000, 200],
+		y: [0, 2.5, 0.5],
+		series: [{ key: 'membrane_V', cls: 'accent', label: 'membrane', at: 520, dy: -10 }],
+		guides: [{ v: 2, label: `I × R = ${fmt(N.settled_V, 2)} V` }],
+		notes: (sx, sy) => [{ x: sx(200) + 8, y: sy(2 * (1 - Math.exp(-1))) + 18, text: `63% after ${fmt(N.tau_ms, 1)} ms` }],
+		marks: (sx, sy) => [`M${sx(200)},${sy(0)}V${sy(2 * (1 - Math.exp(-1)))}H${sx(0)}`],
+		desc: `The membrane voltage climbs from 0 toward 2 volts after the current switches on at 100 milliseconds, reaching 63 percent of the way ${fmt(N.tau_ms, 1)} milliseconds later, and settles at ${fmt(N.settled_V, 2)} volts.`,
+	},
+	threshold: {
+		tag: 'Stages 1 and 2 · ngspice',
+		title: '50 µA in from 100 to 400 ms, then none',
+		data: S.threshold,
+		x: [0, 700, 100],
+		y: [0, 5.5, 1],
+		series: [
+			{ key: 'membrane_V', cls: 'ink', label: 'membrane', at: 300, dy: 16 },
+			{ key: 'comparator_V', cls: 'accent', label: "comparator's output", at: 560, dy: -10 },
+		],
+		guides: [{ v: 2.5, label: 'the line, 2.5 V' }],
+		notes: (sx, sy, narrow) => [
+			{ x: sx(N.flip_down_ms) + 6, y: sy(0) - 8, text: `drops at ${fmt(N.flip_down_ms, 0)} ms` },
+			{ x: sx(N.flip_up_ms) + 6, y: sy(5) + (narrow ? 34 : 18), text: `rises at ${fmt(N.flip_up_ms, 0)} ms` },
+		],
+		desc: `The membrane climbs and crosses 2.5 volts at ${fmt(N.flip_down_ms, 0)} milliseconds, when the comparator's output drops from 5 volts to 0; after the current stops, the membrane falls back through 2.5 volts at ${fmt(N.flip_up_ms, 0)} milliseconds and the output rises again.`,
+	},
+	press: {
+		tag: 'Stages 1 to 3 · no input · ngspice',
+		title: 'One 1 ms press of the test button at 300 ms',
+		data: S.press,
+		x: [295, 315, 5],
+		y: [0, 5.5, 1],
+		series: [
+			{ key: 'trigger_V', cls: 'ink', label: 'trigger line', at: 297, dy: -10 },
+			{ key: 'output_V', cls: 'accent', label: "timer's output", at: 306, dy: -10 },
+		],
+		guides: [],
+		notes: (sx, sy) => [{ x: (sx(pressEdges[0]) + sx(pressEdges[0] + N.pulse_ms)) / 2, y: sy(3.45) + 34, text: `${N.pulse_ms.toFixed(2)} ms`, anchor: 'middle' }],
+		marks: (sx, sy) => {
+			const y = sy(3.45) + 18;
+			const a = sx(pressEdges[0]);
+			const b = sx(pressEdges[0] + N.pulse_ms);
+			return [`M${a},${y - 5}V${y + 5}M${a},${y}H${b}M${b},${y - 5}V${y + 5}`];
+		},
+		desc: `The trigger line drops to 0 volts for the 1 millisecond press; the timer's output goes high and stays high for ${N.pulse_ms.toFixed(2)} milliseconds, then falls: one pulse, one flash.`,
+	},
+	open: {
+		tag: 'Stages 1 to 3 · input on · ngspice',
+		title: 'The loop still open: nothing empties the membrane',
+		data: S.open,
+		x: [0, 400, 100],
+		y: [0, 5.5, 1],
+		series: [
+			{ key: 'membrane_V', cls: 'ink', label: 'membrane', at: 300, dy: 16 },
+			{ key: 'output_V', cls: 'accent', label: "timer's output: stays high", at: 210, dy: 18 },
+		],
+		guides: [{ v: 2.5, label: '2.5 V', left: true }],
+		notes: (sx, sy) => [{ x: sx(N.open_cross_ms) + 6, y: sy(0) - 8, text: `crosses at ${fmt(N.open_cross_ms, 0)} ms` }],
+		desc: `With 50 microamps in and no reset yet, the membrane crosses 2.5 volts at ${fmt(N.open_cross_ms, 0)} milliseconds and keeps climbing toward 5 volts; the timer's output goes high at the crossing and stays high, so the LED stays lit.`,
+	},
+	loop: {
+		tag: 'The whole neuron · ngspice',
+		title: 'The loop closed: fill, trip, spike, empty, wait',
+		data: S.loop,
+		x: [200, 600, 100],
+		y: [0, 4.5, 1],
+		series: [
+			{ key: 'membrane_V', cls: 'ink', label: 'membrane', at: loopEdges[1] - 30, dy: 30 },
+			{ key: 'output_V', cls: 'accent', label: 'spike', at: loopEdges[2] + 5, dy: -10 },
+		],
+		guides: [{ v: 2.5, label: '2.5 V', left: true }],
+		notes: (sx, sy) => [{ x: (sx(loopEdges[3]) + sx(loopEdges[4])) / 2, y: sy(4.1) - 8, text: `${fmt(N.interval_ms, 1)} ms`, anchor: 'middle' }],
+		marks: (sx, sy) => {
+			const y = sy(4.1);
+			const a = sx(loopEdges[3]);
+			const b = sx(loopEdges[4]);
+			return [`M${a},${y - 5}V${y + 5}M${a},${y}H${b}M${b},${y - 5}V${y + 5}`];
+		},
+		desc: `The membrane charges to 2.5 volts, the timer fires a 10 millisecond spike, and the reset holds the membrane at 0 for its length; this repeats every ${fmt(N.interval_ms, 1)} milliseconds, against ${fmt(N.formula_ms, 1)} from the formula.`,
+	},
+};
+
+const c = CONFIG[panel];
+const layouts = [
+	{ cls: 'wide', W: 640, H: 252, L: 50, R: 18, T: 40, B: 40 },
+	{ cls: 'narrow', W: 360, H: 252, L: 40, R: 12, T: 40, B: 40 },
+].map((g) => {
+	const sx = scale(c.x[0], c.x[1], g.L, g.W - g.R);
+	const sy = scale(c.y[0], c.y[1], g.H - g.B, g.T);
+	const narrow = g.cls === 'narrow';
+	const xt = ticks(c.x[0], c.x[1], narrow && c.x[1] - c.x[0] >= 600 ? c.x[2] * 2 : c.x[2]);
+	const yt = ticks(c.y[0], c.y[1], c.y[2]);
+	const t = c.data.t;
+	const paths = c.series.map((s) => ({ ...s, d: linePath(t, c.data[s.key], sx, sy) }));
+	const labelY = (s: Series) => {
+		const xs = t;
+		let i = xs.findIndex((x) => x >= s.at);
+		if (i < 0) i = xs.length - 1;
+		return sy(c.data[s.key][i]) + s.dy;
+	};
+	const CHAR = 6.9; // px per character of 13 px Inter, a slight overestimate
+	const labelX = (s: Series) => {
+		const x = sx(s.at);
+		return x + s.label.length * CHAR > g.W - g.R ? { x: g.W - g.R, anchor: 'end' } : { x, anchor: 'start' };
+	};
+	return { ...g, sx, sy, xt, yt, paths, labelY, labelX, narrow };
+});
+const id = `st-${panel}`;
+---
+
+<figure class="p0-fig" aria-labelledby={`${id}-cap`}>
+	<div class="p0-bar"><span>{c.tag}</span></div>
+	<div class="p0-plate">
+		{
+			layouts.map((g) => (
+				<svg class={g.cls} viewBox={`0 0 ${g.W} ${g.H}`} role="img" aria-label={`${c.title}. ${c.desc}`} xmlns="http://www.w3.org/2000/svg">
+					<text class="p0-title" x="0" y="13">{c.title}</text>
+					{g.yt.map((v) => (
+						<g>
+							<line class="p0-grid" x1={g.L} x2={g.W - g.R} y1={g.sy(v)} y2={g.sy(v)} />
+							<text class="p0-tick" x={g.L - 6} y={g.sy(v) + 4} text-anchor="end">{fmt(v, 1)}</text>
+						</g>
+					))}
+					{g.xt.map((v) => (
+						<text class="p0-tick" x={g.sx(v)} y={g.H - g.B + 16} text-anchor="middle">{fmt(v, 0)}</text>
+					))}
+					<text class="p0-tick" x={g.W - g.R} y={g.H - 4} text-anchor="end">ms</text>
+					<text class="p0-tick" x={g.L - 6} y={g.T - 12} text-anchor="end">V</text>
+					{c.guides.map((gd) => (
+						<g>
+							<line class="p0-guide" x1={g.L} x2={g.W - g.R} y1={g.sy(gd.v)} y2={g.sy(gd.v)} />
+							<text class="p0-note" x={gd.left ? g.L + 4 : g.W - g.R} y={g.sy(gd.v) - 5} text-anchor={gd.left ? 'start' : 'end'}>{gd.label}</text>
+						</g>
+					))}
+					{(c.marks ? c.marks(g.sx, g.sy) : []).map((d) => <path class="p0-mark" d={d} />)}
+					{g.paths.map((p) => <path class={`p0-line p0-${p.cls}`} d={p.d} />)}
+					{g.paths.map((p) => (
+						<text class={`p0-label p0-${p.cls}-text`} x={g.labelX(p).x} y={g.labelY(p)} text-anchor={g.labelX(p).anchor}>{p.label}</text>
+					))}
+					{c.notes(g.sx, g.sy, g.narrow).map((n) => (
+						<text class="p0-note" x={n.x} y={n.y} text-anchor={n.anchor ?? 'start'}>{n.text}</text>
+					))}
+				</svg>
+			))
+		}
+	</div>
+	{caption && <figcaption id={`${id}-cap`}>{caption}</figcaption>}
+</figure>
+
+<style>
+	.p0-fig {
+		margin: 2.25rem 0 2.75rem;
+	}
+	.p0-bar {
+		margin-bottom: 0.55rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		line-height: 1.3;
+		text-transform: uppercase;
+	}
+	.p0-plate {
+		padding: clamp(0.5rem, 1.2vw, 1rem);
+		border: 1px solid var(--rule);
+		background: var(--plate);
+	}
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		overflow: visible;
+	}
+	.narrow {
+		display: none;
+	}
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.5;
+	}
+	.p0-title {
+		fill: var(--ink-2);
+		font-family: var(--sans);
+		font-size: 13px;
+		font-weight: 500;
+	}
+	.p0-tick {
+		fill: var(--ink-3);
+		font-family: var(--mono);
+		font-size: 12px;
+		font-variant-numeric: tabular-nums;
+	}
+	.p0-grid {
+		stroke: var(--rule);
+		stroke-width: 1;
+	}
+	.p0-guide {
+		stroke: var(--ink-3);
+		stroke-width: 1;
+		stroke-dasharray: 3 4;
+	}
+	.p0-mark {
+		fill: none;
+		stroke: var(--ink-2);
+		stroke-width: 1;
+	}
+	.p0-line {
+		fill: none;
+		stroke-width: 1.8;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+	.p0-ink {
+		stroke: var(--ink-2);
+	}
+	.p0-accent {
+		stroke: var(--accent);
+	}
+	.p0-label,
+	.p0-note {
+		font-family: var(--sans);
+		font-size: 13px;
+	}
+	.p0-label {
+		paint-order: stroke;
+		stroke: var(--plate);
+		stroke-width: 4px;
+		stroke-linejoin: round;
+	}
+	.p0-note {
+		fill: var(--ink-2);
+		paint-order: stroke;
+		stroke: var(--plate);
+		stroke-width: 4px;
+		stroke-linejoin: round;
+	}
+	.p0-ink-text {
+		fill: var(--ink-2);
+	}
+	.p0-accent-text {
+		fill: var(--accent);
+		font-weight: 500;
+	}
+	@media (max-width: 35.99rem) {
+		.wide {
+			display: none;
+		}
+		.narrow {
+			display: block;
+			max-width: 27.5rem;
+			margin-inline: auto;
+		}
+	}
+	@media (max-width: 47.99rem) {
+		:global(.prose) > .p0-fig {
+			margin-inline: calc(-1 * var(--gutter));
+		}
+		.p0-bar,
+		figcaption {
+			padding-inline: var(--gutter);
+		}
+		.p0-plate {
+			border-inline: 0;
+		}
+	}
+</style>

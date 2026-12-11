@@ -232,7 +232,7 @@ In the measurements, the game is a test bench wrapped around the circuit, in ngs
 - **The current:** the other half of the MCP6002, a 2N3906 and 10 kΩ make a current source, (5 V − the adder's output)/10 kΩ, into the membrane through a 1N4148. When the drive would fall below zero, the adder's output stops at the 5 V rail and the source turns off: that is the $\max(0, \cdot)$.
 - **From the part values:** $D_0$ = 2.25 V, $g_e$ = 16.1 V/H, $g_v$ = 4.03 V·s/H, against the model's 2.25, 16 and 4.
 
-**The test bench in ngspice.** Two 1 F capacitors integrate the firefly's speed and height, driven by behavioural sources for gravity and drag. An ideal one-shot turns each rising edge of the 555's output into one kick, and a piecewise-linear source holds the next gap's centre. Python scores the saved height against the course with the model's own rules. The 555 fires once at power-up, so the bench holds the membrane at rest and the firefly still for the first 0.5 s, then starts the game.
+**The test bench in ngspice.** Two 1 F capacitors integrate the firefly's speed and height, driven by behavioural sources for gravity and drag. An ideal one-shot turns each rising edge of the 555's output into one kick, and a piecewise-linear source holds the next gap's centre. Python scores the saved height against the course with the model's own rules. ngspice starts each run from a steady state it works out first, with the membrane already part-charged, so the neuron would fire early; the reference starts from an empty membrane. So the bench holds the membrane at rest and the firefly still for the first 0.5 s, then starts the game.
 
 </Details>
 

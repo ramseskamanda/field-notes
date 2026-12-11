@@ -1,0 +1,209 @@
+---
+// Part 0: 1000 simulated boards, each a dot at its firing rate (ngspice, sim/tolerance_00.py), stacked into columns
+// 0.05 Hz wide; above, every part within its tolerance; below, the same boards with the membrane capacitor exact. The
+// shaded band is the spread predicted from the LIF formula before any board ran (sim/predict_tolerance_00.py): the
+// nominal rate plus and minus one predicted standard deviation. The bar under them is the prediction's split of that
+// spread by part. Data: site/src/lib/part0-figures.json (sim/export_figures_00.py).
+import figures from '../../lib/part0-figures.json';
+import { fmt, scale, ticks } from '../../lib/part0-plot';
+
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+const T = figures.tolerance;
+const BIN = 0.05;
+const X0 = 10.9;
+const X1 = 14.9;
+const ROW_LABEL = { 'all parts': 'Every part anywhere in its tolerance', 'Cm exact': 'The same boards, Cm exactly 1 µF' };
+
+const rows = T.sets.map((set) => {
+	const counts = new Map<number, number>();
+	const dots = set.rates.map((r) => {
+		const b = Math.floor((r - X0) / BIN);
+		const k = counts.get(b) ?? 0;
+		counts.set(b, k + 1);
+		return { b, k };
+	});
+	return { ...set, dots, max: Math.max(...counts.values()) };
+});
+const shares = [
+	{ name: 'Cm', v: T.shares.Cm },
+	{ name: 'divider', v: T.shares.divider },
+	{ name: 'Rm', v: T.shares.Rm },
+	{ name: 'timer', v: T.shares.timer },
+];
+
+const layouts = [
+	{ cls: 'wide', W: 640, L: 8, R: 8, r: 2.1, pitchY: 4.4 },
+	{ cls: 'narrow', W: 360, L: 6, R: 6, r: 1.5, pitchY: 3.2 },
+].map((g) => {
+	const sx = scale(X0, X1, g.L, g.W - g.R);
+	// each row as tall as its own tallest column, at the same dot pitch, so a dot is a board in both
+	const heights = rows.map((r) => r.max * g.pitchY + 88);
+	const tops = heights.map((_, i) => heights.slice(0, i).reduce((a, b) => a + b, 0));
+	const H = heights.reduce((a, b) => a + b, 0) + 96;
+	const xt = ticks(11, 15, g.cls === 'narrow' ? 1 : 0.5);
+	return { ...g, sx, heights, tops, H, xt };
+});
+---
+
+<figure class="p0-fig">
+	<div class="p0-bar"><span>1000 boards · ngspice</span></div>
+	<div class="p0-plate">
+		{
+			layouts.map((g) => (
+				<svg
+					class={g.cls}
+					viewBox={`0 0 ${g.W} ${g.H}`}
+					role="img"
+					aria-label={`Firing rates of 1000 simulated boards. With every part within its tolerance, they spread by ${(rows[0].sd * 100).toFixed(1)} percent (one standard deviation), against ${(rows[0].predicted_sd * 100).toFixed(1)} percent predicted; with the membrane capacitor exact, by ${(rows[1].sd * 100).toFixed(1)} percent, against ${(rows[1].predicted_sd * 100).toFixed(1)} percent predicted.`}
+					xmlns="http://www.w3.org/2000/svg"
+				>
+					{rows.map((row, i) => {
+						const top = g.tops[i];
+						const base = top + 40 + row.max * g.pitchY;
+						const band = [g.sx(T.nominal_Hz * (1 - row.predicted_sd)), g.sx(T.nominal_Hz * (1 + row.predicted_sd))];
+						return (
+							<g>
+								<text class="t-row" x="0" y={top + 14}>{ROW_LABEL[row.label as keyof typeof ROW_LABEL]}</text>
+								<text class="t-note" x="0" y={top + 32}>
+									spread {(row.sd * 100).toFixed(2)}% · predicted {(row.predicted_sd * 100).toFixed(2)}%
+								</text>
+								<rect class="t-band" x={band[0]} y={top + 40} width={band[1] - band[0]} height={row.max * g.pitchY + 4} />
+								<line class="t-nominal" x1={g.sx(T.nominal_Hz)} x2={g.sx(T.nominal_Hz)} y1={top + 40} y2={base + 4} />
+								{row.dots.map((d) => (
+									<circle class={i === 0 ? 't-dot' : 't-dot t-dot-2'} cx={g.sx(X0 + (d.b + 0.5) * BIN)} cy={base - g.pitchY * (d.k + 0.5)} r={g.r} />
+								))}
+								<line class="t-axis" x1={g.L} x2={g.W - g.R} y1={base + 4} y2={base + 4} />
+								{g.xt.map((v) => (
+									<text class="t-tick" x={g.sx(v)} y={base + 20} text-anchor="middle">{fmt(v, 1)}</text>
+								))}
+								<text class="t-tick" x={g.W - g.R} y={base + 36} text-anchor="end">spikes a second</text>
+							</g>
+						);
+					})}
+					{(() => {
+						const y = g.H - 88;
+						let x = 0;
+						const w = g.W;
+						return (
+							<g>
+								<text class="t-row" x="0" y={y + 14}>Where the spread comes from (predicted)</text>
+								{shares.map((s, k) => {
+									const seg = (
+										<rect class={k === 0 ? 't-share t-share-1' : 't-share'} x={x} y={y + 24} width={Math.max(1, s.v * w - 2)} height="10" />
+									);
+									x += s.v * w;
+									return seg;
+								})}
+								<text class="t-note" x="0" y={y + 54}>
+									{shares.map((s) => `${s.name} ${(s.v * 100).toFixed(0)}%`).join(' · ')}
+								</text>
+							</g>
+						);
+					})()}
+				</svg>
+			))
+		}
+	</div>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+	.p0-fig {
+		margin: 2.25rem 0 2.75rem;
+	}
+	.p0-bar {
+		margin-bottom: 0.55rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		line-height: 1.3;
+		text-transform: uppercase;
+	}
+	.p0-plate {
+		padding: clamp(0.75rem, 1.6vw, 1.25rem);
+		border: 1px solid var(--rule);
+		background: var(--plate);
+	}
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		overflow: visible;
+	}
+	.narrow {
+		display: none;
+	}
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.5;
+	}
+	.t-row {
+		fill: var(--ink);
+		font-family: var(--sans);
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.t-note {
+		fill: var(--ink-2);
+		font-family: var(--sans);
+		font-size: 12px;
+		font-variant-numeric: tabular-nums;
+	}
+	.t-tick {
+		fill: var(--ink-3);
+		font-family: var(--mono);
+		font-size: 12px;
+	}
+	.t-axis {
+		stroke: var(--rule);
+	}
+	.t-band {
+		fill: var(--accent-wash);
+	}
+	.t-nominal {
+		stroke: var(--ink-3);
+		stroke-dasharray: 3 4;
+	}
+	.t-dot {
+		fill: var(--accent);
+	}
+	.t-dot-2 {
+		fill: var(--ink-2);
+	}
+	.t-share {
+		fill: var(--hole);
+	}
+	.t-share-1 {
+		fill: var(--accent);
+	}
+	@media (max-width: 35.99rem) {
+		.wide {
+			display: none;
+		}
+		.narrow {
+			display: block;
+			max-width: 27.5rem;
+			margin-inline: auto;
+		}
+	}
+	@media (max-width: 47.99rem) {
+		:global(.prose) > .p0-fig {
+			margin-inline: calc(-1 * var(--gutter));
+		}
+		.p0-bar,
+		figcaption {
+			padding-inline: var(--gutter);
+		}
+		.p0-plate {
+			border-inline: 0;
+		}
+	}
+</style>
