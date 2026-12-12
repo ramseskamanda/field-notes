@@ -1,0 +1,329 @@
+---
+// Every Bit Counts' card figure: sixteen real weights of Qwen3-1.7B-Base, sixteen bits each, as a square of dots
+// streaming upwards. Pressed (or, at rest, on its own now and then) each weight's exponent is replaced by its Huffman
+// code, Part 1's best lossless scheme, and the square narrows to two thirds. Every number comes from the post's data
+// module, bit-lights-data.ts, generated in the series' repository from Part 1's saved runs.
+import { DATA } from './every-bit-counts/bit-lights-data';
+
+interface Props {
+	compact?: boolean;
+}
+const { compact = false } = Astro.props;
+const gb = (bytes: number) => (bytes / 1e9).toFixed(2);
+const stored = `16 bits a weight · ${gb(DATA.bytesBF16)} GB`;
+const zipped = `${DATA.bpwZipped.toFixed(2)} bits a weight · ${gb(DATA.bytesZipped)} GB`;
+---
+
+<figure class="squeeze" data-squeeze data-compact={compact ? '' : undefined} data-stored={stored} data-zipped={zipped}>
+	<button class="squeeze-press" type="button" aria-pressed="false" aria-label="Zip the weights" aria-describedby="squeeze-drawn squeeze-status">
+		<canvas class="squeeze-canvas" aria-hidden="true"></canvas>
+	</button>
+	<span class="sr-only" id="squeeze-drawn">
+		A square of dots: sixteen real weights of {DATA.source.model}, one per row, each drawn as its sixteen bits, streaming
+		upwards: a sign, eight blue exponent bits, seven mantissa bits. The exponent's first four columns never change; the
+		mantissa flickers. Zipped, each exponent shrinks to its Huffman code, usually two dots, and the square narrows by a
+		third.
+	</span>
+	<figcaption>
+		<span class="squeeze-meta">
+			<span class="label">Live · {DATA.source.model}</span>
+			<span class="label squeeze-status" id="squeeze-status" role="status" aria-live="polite" data-status>{stored}</span>
+		</span>
+		<span class="squeeze-caption">
+			{
+				compact
+					? 'Real weights, one per row, as the 16 bits each one stores. Press to zip: each exponent (blue) becomes its Huffman code, and every bit still comes back.'
+					: 'Real weights, one per row, as the 16 bits each one stores: a sign, eight exponent bits (blue) and seven of mantissa. Press, or hold, to zip: each exponent becomes its Huffman code, the scheme that compressed best in part 1, and the model shrinks by a third. Let go, and every bit comes back.'
+			}
+		</span>
+	</figcaption>
+</figure>
+
+<script>
+	import { DATA } from './every-bit-counts/bit-lights-data';
+
+	const N = 16; // bits a weight, and rows shown
+	const ROW_S = 0.65; // seconds for a new weight to scroll in
+	const SQUEEZE_S = 0.55; // time constant of the squeeze
+	const STAGGER = 0.35; // rows lower down squeeze a little later
+	const TAP_MS = 260; // a press shorter than this toggles; a longer one holds
+	const BREATH = { rest: 3.2, held: 2.4 }; // at rest: seconds as stored, then zipped
+	const IDLE_S = 9; // after the reader lets go, seconds before it breathes on its own again
+	const HUFF = DATA.huffman as Record<string, string>;
+
+	const css = getComputedStyle(document.documentElement);
+	const colour = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+	const C = {
+		ink: colour('--text', '#1b1b19'),
+		accent: colour('--accent', '#1f4ebf'),
+		hole: colour('--hole', '#d6d5d0'),
+		faded: '#a0b5ec', // a light accent blue, as in the neuron field
+		rule: colour('--ink-4', '#8a8984'),
+	};
+	const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+	const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+
+	type Row = { sign: number; exp: number[]; mant: number[]; code: number[] };
+	const bits = (v: number, n: number) => Array.from({ length: n }, (_, i) => (v >> (n - 1 - i)) & 1);
+	const ROWS: Row[] = DATA.weights.map((u) => {
+		const e = (u >> 7) & 0xff;
+		return { sign: (u >> 15) & 1, exp: bits(e, 8), mant: bits(u & 0x7f, 7), code: [...(HUFF[String(e)] ?? '')].map(Number) };
+	});
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-squeeze]')) {
+		const press = root.querySelector<HTMLButtonElement>('.squeeze-press')!;
+		const canvas = root.querySelector('canvas')!;
+		const ctx = canvas.getContext('2d')!;
+		const status = root.querySelector<HTMLElement>('[data-status]')!;
+		const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		let size = 0;
+		let p = 0; // pitch: one bit
+		const resize = () => {
+			const ratio = window.devicePixelRatio || 1;
+			size = canvas.clientWidth;
+			p = size / N;
+			canvas.width = Math.round(size * ratio);
+			canvas.height = Math.round(size * ratio);
+			ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+		};
+
+		// --- state ---------------------------------------------------------------------------------------------------
+		let start = 0; // index of the top row's weight
+		let offset = 0; // how far the rows have scrolled past it, in rows
+		let z = 0; // 0 as stored, 1 zipped
+		let target = 0;
+		let latched = false; // zipped by a tap (or a key), not a hold
+		let downAt = 0;
+		let breathing = !reduced;
+		let breathClock = 0;
+		let idle = 0;
+
+		const say = () => {
+			const text = target > 0.5 ? root.dataset.zipped! : root.dataset.stored!;
+			if (status.textContent !== text) status.textContent = text;
+			press.setAttribute('aria-pressed', String(target > 0.5));
+		};
+		const set = (t: number) => {
+			target = t;
+			if (reduced) z = t;
+			say();
+		};
+
+		// --- drawing -------------------------------------------------------------------------------------------------
+		const dot = (x: number, y: number, r: number) => {
+			if (r <= 0.05) return;
+			ctx.moveTo(x + r, y);
+			ctx.arc(x, y, r, 0, 2 * Math.PI);
+		};
+		const ON = 0.29;
+		const OFF = 0.11;
+		const draw = () => {
+			ctx.clearRect(0, 0, size, size);
+			// Batched by style: [colour, alpha] -> dots.
+			const layers = new Map<string, [number, number, number][]>();
+			const add = (style: string, x: number, y: number, r: number) => {
+				let l = layers.get(style);
+				if (!l) layers.set(style, (l = []));
+				l.push([x, y, r]);
+			};
+			for (let r = 0; r <= N; r++) {
+				const row = ROWS[(start + r) % ROWS.length];
+				const yc = (r - offset + 0.5) * p;
+				const fade = clamp01(Math.min(yc, size - yc) / (0.5 * p)); // rows leaving and entering fade
+				if (fade <= 0) continue;
+				const zr = ease(z * (1 + STAGGER) - STAGGER * (yc / size));
+				const k = row.code.length;
+				const a = Math.round(fade * 20) / 20;
+				const cx = (col: number) => (col + 0.5) * p;
+				// sign
+				add(`${row.sign ? C.ink : C.hole}|${a}`, cx(0), yc, (row.sign ? ON : OFF) * p);
+				// exponent, closing up into the code's slots and fading
+				row.exp.forEach((b, i) => {
+					const x = cx(1 + i + ((k - 1) * (i / 7) - i) * zr);
+					add(`${b ? C.accent : C.faded}|${a}`, x, yc, (b ? ON : OFF) * p * (1 - zr));
+				});
+				// the Huffman code, growing in
+				row.code.forEach((b, j) => add(`${b ? C.accent : C.faded}|${a}`, cx(1 + j), yc, (b ? ON : OFF) * p * zr));
+				// mantissa, sliding left
+				row.mant.forEach((b, j) => add(`${b ? C.ink : C.hole}|${a}`, cx(9 + j + (k - 8) * zr), yc, (b ? ON : OFF) * p));
+			}
+			for (const [style, dots] of layers) {
+				const [fill, alpha] = style.split('|');
+				ctx.globalAlpha = Number(alpha);
+				ctx.fillStyle = fill;
+				ctx.beginPath();
+				for (const [x, y, r] of dots) dot(x, y, r);
+				ctx.fill();
+			}
+			ctx.globalAlpha = 1;
+			// The model's average when zipped: a hairline at its bits per weight.
+			const line = ease(z);
+			if (line > 0.01) {
+				const x = Math.round(DATA.bpwZipped * p) + 0.5;
+				ctx.globalAlpha = line;
+				ctx.strokeStyle = C.rule;
+				ctx.lineWidth = 1;
+				ctx.setLineDash([2, 3]);
+				ctx.beginPath();
+				ctx.moveTo(x, 0);
+				ctx.lineTo(x, size);
+				ctx.stroke();
+				ctx.setLineDash([]);
+				ctx.globalAlpha = 1;
+			}
+		};
+
+		// --- the reader's hand ---------------------------------------------------------------------------------------
+		const touch = () => {
+			breathing = false;
+			idle = 0;
+		};
+		press.addEventListener('pointerdown', (e) => {
+			if (e.button !== 0) return;
+			touch();
+			downAt = performance.now();
+			set(1);
+		});
+		const lift = () => {
+			if (!downAt) return;
+			const tap = performance.now() - downAt < TAP_MS;
+			downAt = 0;
+			if (tap) latched = !latched; // a tap toggles
+			else latched = false; // a hold lets go
+			set(latched ? 1 : 0);
+		};
+		press.addEventListener('pointerup', lift);
+		press.addEventListener('pointerleave', lift);
+		press.addEventListener('pointercancel', () => {
+			// The page took the gesture (a scroll that started here): not a tap, so nothing toggles.
+			downAt = 0;
+			set(latched ? 1 : 0);
+		});
+		press.addEventListener('contextmenu', (e) => e.preventDefault());
+		press.addEventListener('click', (e) => {
+			if (e.detail !== 0) return; // pointer clicks are handled above; this is a key
+			touch();
+			latched = !latched;
+			set(latched ? 1 : 0);
+		});
+
+		resize();
+		say();
+		draw();
+		new ResizeObserver(() => {
+			resize();
+			draw();
+		}).observe(canvas);
+		if (reduced) {
+			press.addEventListener('click', () => requestAnimationFrame(draw));
+			press.addEventListener('pointerup', () => requestAnimationFrame(draw));
+			continue;
+		}
+
+		// --- time ----------------------------------------------------------------------------------------------------
+		let visible = true;
+		let running = false;
+		let then = 0;
+		const frame = (now: number) => {
+			if (!visible) {
+				running = false;
+				return;
+			}
+			const dt = Math.min(0.1, (now - then) / 1000); // a long gap (a background tab) is not caught up
+			then = now;
+			offset += dt / ROW_S;
+			while (offset >= 1) {
+				offset -= 1;
+				start = (start + 1) % ROWS.length;
+			}
+			if (!breathing && !downAt && !latched) {
+				idle += dt;
+				if (idle > IDLE_S) {
+					breathing = true;
+					breathClock = 0;
+				}
+			}
+			if (breathing) {
+				breathClock = (breathClock + dt) % (BREATH.rest + BREATH.held);
+				const want = breathClock > BREATH.rest ? 1 : 0;
+				if (want !== target) set(want);
+			}
+			z += (target - z) * (1 - Math.exp(-dt / (SQUEEZE_S / 3)));
+			if (Math.abs(target - z) < 0.001) z = target;
+			draw();
+			requestAnimationFrame(frame);
+		};
+		new IntersectionObserver(([entry]) => {
+			visible = entry.isIntersecting;
+			if (visible && !running) {
+				running = true;
+				then = performance.now();
+				requestAnimationFrame(frame);
+			}
+		}).observe(canvas);
+	}
+</script>
+
+<style>
+	.squeeze {
+		width: min(100%, 26rem);
+		margin: 0;
+	}
+	@media (min-width: 60rem) {
+		.squeeze {
+			width: clamp(17rem, 29vw, 26rem);
+		}
+	}
+	.squeeze[data-compact] {
+		width: min(100%, 23.5rem);
+	}
+	.squeeze-press {
+		display: block;
+		width: 100%;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+		touch-action: pan-y;
+		user-select: none;
+		-webkit-user-select: none;
+		-webkit-touch-callout: none;
+		-webkit-tap-highlight-color: transparent;
+	}
+	.squeeze-press:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 6px;
+	}
+	.squeeze-canvas {
+		display: block;
+		width: 100%;
+		aspect-ratio: 1;
+	}
+	figcaption {
+		display: grid;
+		gap: 0.4rem;
+		margin-top: 1.25rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule);
+		color: var(--ink-3);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.45;
+		text-wrap: pretty;
+	}
+	.squeeze-meta {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.25rem 1rem;
+	}
+	.squeeze .label {
+		margin: 0;
+	}
+	.squeeze-status {
+		color: var(--accent);
+		font-variant-numeric: tabular-nums;
+	}
+</style>

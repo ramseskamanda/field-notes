@@ -1,5 +1,6 @@
 ---
 // Each project's live figure: on its own page, and compact on its Projects card.
+import BitSqueeze from './BitSqueeze.astro';
 import ExcitableField from './ExcitableField.astro';
 import PlayBoard from './PlayBoard.astro';
 import RewiringNet from './RewiringNet.astro';
@@ -15,3 +16,4 @@ const { figure, compact = false } = Astro.props;
 {figure === 'board' && <PlayBoard compact={compact} />}
 {figure === 'field' && <ExcitableField compact={compact} />}
 {figure === 'wiring' && <RewiringNet compact={compact} />}
+{figure === 'squeeze' && <BitSqueeze compact={compact} />}

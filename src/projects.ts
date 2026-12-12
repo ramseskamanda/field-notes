@@ -9,8 +9,8 @@ export interface Project {
 	about: string;
 	/** The project's repository, relative to this one; read only by `bun run sync`. */
 	source: string;
-	mark: 'spike' | 'pieces' | 'loop';
-	figure: 'board' | 'field' | 'wiring';
+	mark: 'spike' | 'pieces' | 'loop' | 'bits';
+	figure: 'board' | 'field' | 'wiring' | 'squeeze';
 }
 
 export const PROJECTS: Project[] = [
@@ -48,6 +48,18 @@ export const PROJECTS: Project[] = [
 		source: '../continuous-learning',
 		mark: 'loop',
 		figure: 'wiring',
+	},
+	{
+		id: 'every-bit-counts',
+		title: 'Every Bit Counts',
+		tagline: 'How models are made smaller, one technique at a time',
+		description:
+			'How are language models made smaller? One technique at a time, from “why not just gzip it?” to models stored below one bit per weight, each measured on the same small open model and added to one chart of accuracy against bytes.',
+		about:
+			'How are language models made smaller? This series takes the techniques one at a time, from “why not just gzip it?” to models stored below one bit per weight. Each part explains one technique in plain words and with its maths, measures it on the same small open model and the same test, and adds its points to one shared chart: accuracy against bytes. Side questions get short posts of their own.',
+		source: '../every-bit-counts',
+		mark: 'bits',
+		figure: 'squeeze',
 	},
 ];
 

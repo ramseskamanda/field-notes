@@ -24,7 +24,7 @@ interface Props {
 const { title, description, type = 'website', project, section = project ? 'projects' : undefined, markdown } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const pageTitle = !title ? AUTHOR : `${title} · ${project && title !== project.title ? project.title : AUTHOR}`;
-const favicon = url({ pieces: 'favicon-system-zero.svg', loop: 'favicon-continuous-learning.svg' }[project?.mark ?? ''] ?? 'favicon.svg');
+const favicon = url({ pieces: 'favicon-system-zero.svg', loop: 'favicon-continuous-learning.svg', bits: 'favicon-every-bit-counts.svg' }[project?.mark ?? ''] ?? 'favicon.svg');
 const year = new Date().getUTCFullYear();
 ---
 

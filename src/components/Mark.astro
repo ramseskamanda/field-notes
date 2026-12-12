@@ -1,7 +1,8 @@
 ---
-// The header marks: the site's spike, System Zero's two pieces and Continuous Learning's loop, each on its own pages.
+// The header marks: the site's spike, System Zero's two pieces, Continuous Learning's loop and Every Bit Counts' dots
+// getting smaller, each on its own pages.
 interface Props {
-	kind: 'spike' | 'pieces' | 'loop';
+	kind: 'spike' | 'pieces' | 'loop' | 'bits';
 }
 const { kind } = Astro.props;
 ---
@@ -25,6 +26,12 @@ const { kind } = Astro.props;
 				stroke-width="1.6"
 				stroke-linejoin="round"
 			/>
+		) : kind === 'bits' ? (
+			<>
+				<circle cx="6" cy="6" r="5.25" fill="currentColor" />
+				<circle cx="16.5" cy="6" r="3.25" fill="currentColor" />
+				<circle cx="23.5" cy="6" r="1.75" fill="currentColor" />
+			</>
 		) : (
 			<>
 				<circle cx="6" cy="6" r="5.5" fill="currentColor" />

@@ -1,0 +1,560 @@
+---
+// Bit lights: real weights of Qwen3-1.7B-Base streaming past as their 16 bits, then zipped (the exponent replaced by
+// its Huffman code, as Part 1's best lossless scheme does), then a race between reading the weights and unzipping them.
+// Every number comes from bit-lights-data.ts, generated from Part 1's saved runs. Its rows and lights are built in
+// script, so its styles are global (Astro's scoped styles skip script-built elements); every class is prefixed bl-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="bitlights" data-bitlights>
+	<div class="bl-head">
+		<p class="bl-label">Bit lights</p>
+		<div class="bl-modes" role="group" aria-label="How the weights are stored">
+			<button type="button" class="bl-mode" data-mode="stored" aria-pressed="true">As stored</button>
+			<button type="button" class="bl-mode" data-mode="zipped" aria-pressed="false">Zipped</button>
+		</div>
+	</div>
+
+	<p class="bl-summary" data-summary>&nbsp;</p>
+
+	<div class="bl-table" role="img" data-table aria-label="Real weights of Qwen3-1.7B-Base, one per row, each shown as its bits: a sign bit, then the exponent, then the mantissa. Lights that are on are filled.">
+		<div class="bl-fields" aria-hidden="true" data-fields></div>
+		<div class="bl-rows" aria-hidden="true" data-rows></div>
+		<div class="bl-info" aria-hidden="true" data-info></div>
+	</div>
+
+	<div class="bl-foot">
+		<button class="bl-text-button" type="button" data-play aria-pressed="true">Pause</button>
+		<p class="bl-status" role="status" aria-live="polite" data-status>&nbsp;</p>
+	</div>
+
+	<div class="bl-race">
+		<div class="bl-race-head">
+			<p class="bl-label">Reading or unzipping?</p>
+			<button class="bl-text-button" type="button" data-race>Race to 200 tokens</button>
+		</div>
+		<div class="bl-lane">
+			<p class="bl-lane-name">Read the weights as stored <span>(GPU)</span></p>
+			<div class="bl-bar"><div class="bl-fill is-read" data-fill="read"></div></div>
+			<p class="bl-lane-count" data-count="read">0</p>
+		</div>
+		<div class="bl-lane">
+			<p class="bl-lane-name">Unzip them first <span>(all 12 CPU cores, fastest code)</span></p>
+			<div class="bl-bar"><div class="bl-fill is-unzip" data-fill="unzip"></div></div>
+			<p class="bl-lane-count" data-count="unzip">0</p>
+		</div>
+		<p class="bl-race-note" role="status" aria-live="polite" data-race-note>&nbsp;</p>
+	</div>
+
+	<p class="bl-caption">
+		{
+			caption ??
+				'Real weights of Qwen3-1.7B-Base, one per row, as the 16 bits it stores: a sign, 8 bits of exponent (how big), 7 bits of mantissa (the detail). The small bars underneath show how much information each bit carries over all 1.72 billion weights. Zipped, each exponent is replaced by its Huffman code, the scheme that compressed best. The race uses the measured speeds of reading the weights on the GPU and of the fastest unzipping on all 12 CPU cores.'
+		}
+	</p>
+</section>
+
+<script>
+	import { DATA } from './bit-lights-data';
+
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const ROWS = 10;
+	const TICK_MS = 170;
+	const RACE_TOKENS = 200;
+	const HUFF = DATA.huffman as Record<string, string>;
+	const fmtGB = (b: number) => `${(b / 1e9).toFixed(2)} GB`;
+
+	const value = (u: number) => {
+		const view = new DataView(new ArrayBuffer(4));
+		view.setUint32(0, u << 16);
+		return view.getFloat32(0);
+	};
+	const show = (x: number) => {
+		const s = Math.abs(x).toPrecision(3);
+		return (x < 0 ? '−' : '+') + s;
+	};
+	const fields = (u: number) => ({
+		sign: (u >> 15) & 1,
+		exp: (u >> 7) & 0xff,
+		mant: u & 0x7f,
+	});
+	const bitsOf = (v: number, n: number) => Array.from({ length: n }, (_, i) => (v >> (n - 1 - i)) & 1);
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-bitlights]')) {
+		const rowsEl = root.querySelector<HTMLElement>('[data-rows]')!;
+		const fieldsEl = root.querySelector<HTMLElement>('[data-fields]')!;
+		const infoEl = root.querySelector<HTMLElement>('[data-info]')!;
+		const summary = root.querySelector<HTMLElement>('[data-summary]')!;
+		const status = root.querySelector<HTMLElement>('[data-status]')!;
+		const playButton = root.querySelector<HTMLButtonElement>('[data-play]')!;
+		const modeButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-mode]')];
+		const raceButton = root.querySelector<HTMLButtonElement>('[data-race]')!;
+		const raceNote = root.querySelector<HTMLElement>('[data-race-note]')!;
+		const fill = (k: string) => root.querySelector<HTMLElement>(`[data-fill="${k}"]`)!;
+		const count = (k: string) => root.querySelector<HTMLElement>(`[data-count="${k}"]`)!;
+
+		let mode: 'stored' | 'zipped' = 'stored';
+		let start = 0;
+		let playing = !reduced;
+		let timer: number | undefined;
+
+		const light = (on: number, field: string) => {
+			const s = document.createElement('span');
+			s.className = `bl-light bl-${field}${on ? ' is-on' : ''}`;
+			return s;
+		};
+		const group = (field: string, bits: number[]) => {
+			const g = document.createElement('span');
+			g.className = `bl-group bl-g-${field}`;
+			for (const b of bits) g.append(light(b, field));
+			return g;
+		};
+
+		const drawFields = () => {
+			fieldsEl.replaceChildren();
+			const pad = document.createElement('span');
+			pad.className = 'bl-val';
+			fieldsEl.append(pad);
+			const names: [string, string][] =
+				mode === 'stored'
+					? [
+							['sign', 'sign'],
+							['exp', 'exponent'],
+							['mant', 'mantissa'],
+						]
+					: [
+							['sign', 'sign'],
+							['mant', 'mantissa'],
+							['code', 'exponent, coded'],
+						];
+			for (const [field, name] of names) {
+				const s = document.createElement('span');
+				s.className = `bl-fname bl-g-${field}`;
+				s.textContent = name;
+				fieldsEl.append(s);
+			}
+		};
+
+		const drawInfo = () => {
+			infoEl.replaceChildren();
+			const lab = document.createElement('span');
+			lab.className = 'bl-val bl-info-label';
+			lab.textContent = mode === 'stored' ? 'information' : 'per weight';
+			infoEl.append(lab);
+			if (mode === 'stored') {
+				const parts: [string, number, number][] = [
+					['sign', 0, 1],
+					['exp', 1, 9],
+					['mant', 9, 16],
+				];
+				for (const [field, a, b] of parts) {
+					const g = document.createElement('span');
+					g.className = `bl-group bl-g-${field}`;
+					for (let k = a; k < b; k++) {
+						const h = DATA.bitEntropy[k];
+						const cell = document.createElement('span');
+						cell.className = 'bl-ibar';
+						const bar = document.createElement('span');
+						bar.style.height = `${Math.max(h * 100, 0)}%`;
+						bar.title = `bit ${15 - k}: ${h.toFixed(3)} bits of information`;
+						cell.append(bar);
+						g.append(cell);
+					}
+					infoEl.append(g);
+				}
+			} else {
+				const t = document.createElement('span');
+				t.className = 'bl-info-text';
+				t.textContent = `1 + 7 + ${DATA.huffmanMeanBits.toFixed(2)} bits on average in this matrix; ${DATA.bpwZipped.toFixed(2)} over the whole model`;
+				infoEl.append(t);
+			}
+		};
+
+		const drawRows = () => {
+			rowsEl.replaceChildren();
+			for (let r = 0; r < ROWS; r++) {
+				const u = DATA.weights[(start + r) % DATA.weights.length];
+				const f = fields(u);
+				const row = document.createElement('div');
+				row.className = 'bl-row';
+				const v = document.createElement('span');
+				v.className = 'bl-val';
+				v.textContent = show(value(u));
+				row.append(v);
+				let n = 16;
+				if (mode === 'stored') {
+					row.append(group('sign', [f.sign]), group('exp', bitsOf(f.exp, 8)), group('mant', bitsOf(f.mant, 7)));
+				} else {
+					const code = HUFF[String(f.exp)] ?? '';
+					n = 8 + code.length;
+					row.append(group('sign', [f.sign]), group('mant', bitsOf(f.mant, 7)), group('code', [...code].map(Number)));
+				}
+				const c = document.createElement('span');
+				c.className = 'bl-count';
+				c.textContent = `${n}`;
+				row.append(c);
+				rowsEl.append(row);
+			}
+		};
+
+		const drawSummary = () => {
+			summary.textContent =
+				mode === 'stored'
+					? `16 bits per weight. The whole model: ${fmtGB(DATA.bytesBF16)}.`
+					: `${DATA.bpwZipped.toFixed(2)} bits per weight on average (gzip manages ${DATA.bpwGzip.toFixed(2)}). The whole model: ${fmtGB(DATA.bytesZipped)}, a third smaller, every bit recoverable.`;
+		};
+
+		const draw = () => {
+			drawFields();
+			drawRows();
+			drawInfo();
+			drawSummary();
+		};
+
+		const step = () => {
+			start = (start + 1) % DATA.weights.length;
+			drawRows();
+		};
+		const setPlaying = (p: boolean) => {
+			playing = p;
+			playButton.textContent = p ? 'Pause' : reduced ? 'Next weight' : 'Play';
+			playButton.setAttribute('aria-pressed', String(p));
+			clearInterval(timer);
+			if (p) timer = window.setInterval(step, TICK_MS);
+		};
+		playButton.addEventListener('click', () => {
+			if (reduced) return step();
+			setPlaying(!playing);
+		});
+		for (const b of modeButtons) {
+			b.addEventListener('click', () => {
+				mode = b.dataset.mode as typeof mode;
+				for (const o of modeButtons) o.setAttribute('aria-pressed', String(o === b));
+				draw();
+				status.textContent =
+					mode === 'stored'
+						? 'As stored: 16 lights per weight. The exponent’s top lights never change; the mantissa flickers like static.'
+						: 'Zipped: the exponent becomes a short code, two bits for the commonest sizes. The mantissa is left as it is: it is noise, and noise cannot be squeezed.';
+			});
+		}
+
+		// --- the race --------------------------------------------------------------------------------------------
+		let raceFrame = 0;
+		const setLane = (k: string, tokens: number) => {
+			fill(k).style.width = `${Math.min(tokens / RACE_TOKENS, 1) * 100}%`;
+			count(k).textContent = tokens >= 10 ? Math.floor(tokens).toString() : tokens.toFixed(1);
+		};
+		const finish = () => {
+			const t = RACE_TOKENS / DATA.readTokensPerSecond;
+			setLane('read', RACE_TOKENS);
+			setLane('unzip', DATA.unzipTokensPerSecond * t);
+			raceNote.textContent = `Reading made ${RACE_TOKENS} tokens in ${t.toFixed(1)} s (${DATA.readTokensPerSecond.toFixed(0)} a second, reading ${DATA.readGBps.toFixed(0)} GB/s of weights). Unzipping had made ${(DATA.unzipTokensPerSecond * t).toFixed(1)}: at ${DATA.unzipGBps.toFixed(1)} GB/s it would need ${(RACE_TOKENS / DATA.unzipTokensPerSecond).toFixed(0)} s.`;
+			raceButton.disabled = false;
+			raceButton.textContent = 'Race again';
+		};
+		raceButton.addEventListener('click', () => {
+			cancelAnimationFrame(raceFrame);
+			setLane('read', 0);
+			setLane('unzip', 0);
+			raceNote.textContent = ' ';
+			if (reduced) return finish();
+			raceButton.disabled = true;
+			const t0 = performance.now();
+			const frame = (now: number) => {
+				const t = (now - t0) / 1000;
+				const read = DATA.readTokensPerSecond * t;
+				if (read >= RACE_TOKENS) return finish();
+				setLane('read', read);
+				setLane('unzip', DATA.unzipTokensPerSecond * t);
+				raceFrame = requestAnimationFrame(frame);
+			};
+			raceFrame = requestAnimationFrame(frame);
+		});
+
+		draw();
+		setPlaying(playing);
+		// Stop streaming while off screen.
+		new IntersectionObserver((entries) => {
+			for (const e of entries) {
+				if (!e.isIntersecting && playing) {
+					clearInterval(timer);
+				} else if (e.isIntersecting && playing) {
+					setPlaying(true);
+				}
+			}
+		}).observe(root);
+	}
+</script>
+
+<style is:global>
+	.bitlights {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+		--bl-size: 0.75rem;
+		--bl-gap: 0.1875rem;
+	}
+	.bl-head,
+	.bl-race-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		flex-wrap: wrap;
+		padding-bottom: 0.5rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.bl-label {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.bl-modes {
+		display: flex;
+		gap: 0.375rem;
+	}
+	.bl-mode {
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 999px;
+		background: transparent;
+		padding: 0.25rem 0.75rem;
+		color: var(--ink-2, #52514e);
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		cursor: pointer;
+	}
+	.bl-mode:hover {
+		border-color: var(--accent, #1f4ebf);
+		color: var(--accent, #1f4ebf);
+	}
+	.bl-mode[aria-pressed='true'] {
+		border-color: var(--accent, #1f4ebf);
+		background: var(--accent, #1f4ebf);
+		color: var(--paper, #fff);
+	}
+	.bl-summary {
+		margin: 0.75rem 0 0.5rem;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-2, #52514e);
+		min-height: 1.3em;
+	}
+	.bl-table {
+		overflow-x: auto;
+		padding: 0.25rem 0 0.5rem;
+	}
+	.bl-fields,
+	.bl-row,
+	.bl-info {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		white-space: nowrap;
+	}
+	.bl-row {
+		height: calc(var(--bl-size) + 0.5rem);
+	}
+	.bl-val {
+		flex: 0 0 4.5rem;
+		text-align: right;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-small, 0.8125rem);
+		font-variant-numeric: tabular-nums;
+		color: var(--ink-2, #52514e);
+	}
+	.bl-group {
+		display: inline-flex;
+		gap: var(--bl-gap);
+	}
+	.bl-g-sign {
+		flex: 0 0 var(--bl-size);
+	}
+	.bl-g-exp,
+	.bl-g-mant {
+		flex: 0 0 auto;
+	}
+	.bl-fields .bl-g-exp {
+		width: calc(8 * var(--bl-size) + 7 * var(--bl-gap));
+	}
+	.bl-fields .bl-g-mant {
+		width: calc(7 * var(--bl-size) + 6 * var(--bl-gap));
+	}
+	.bl-fname {
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		color: var(--ink-3, #6b6a66);
+		overflow: visible;
+	}
+	.bl-fields {
+		height: 1.25rem;
+	}
+	.bl-light {
+		width: var(--bl-size);
+		height: var(--bl-size);
+		border-radius: 50%;
+		background: var(--paper, #fff);
+		box-shadow: inset 0 0 0 1px var(--ink-4, #8a8984);
+		transition: background 120ms ease;
+	}
+	.bl-light.is-on {
+		box-shadow: none;
+	}
+	.bl-sign.is-on,
+	.bl-mant.is-on {
+		background: var(--text, #1b1b19);
+	}
+	.bl-exp.is-on,
+	.bl-code.is-on {
+		background: var(--accent, #1f4ebf);
+	}
+	.bl-code {
+		box-shadow: inset 0 0 0 1px var(--accent, #1f4ebf);
+	}
+	.bl-count {
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		color: var(--ink-4, #8a8984);
+		font-variant-numeric: tabular-nums;
+	}
+	.bl-info {
+		margin-top: 0.5rem;
+		padding-top: 0.5rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+		min-height: 2.25rem;
+		align-items: flex-end;
+	}
+	.bl-info-label {
+		font-size: var(--fs-label, 0.6875rem);
+		color: var(--ink-3, #6b6a66);
+		align-self: center;
+	}
+	.bl-ibar {
+		display: inline-flex;
+		align-items: flex-end;
+		width: var(--bl-size);
+		height: 1.5rem;
+		background: var(--wash, #f3f3f1);
+	}
+	.bl-ibar span {
+		display: block;
+		width: 100%;
+		background: var(--ink-3, #6b6a66);
+	}
+	.bl-g-exp .bl-ibar span {
+		background: var(--accent, #1f4ebf);
+	}
+	.bl-info-text {
+		align-self: center;
+		white-space: normal;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-2, #52514e);
+	}
+	.bl-foot {
+		display: flex;
+		align-items: baseline;
+		gap: 1rem;
+		padding-top: 0.5rem;
+	}
+	.bl-text-button {
+		border: none;
+		background: none;
+		padding: 0;
+		color: var(--ink-2, #52514e);
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+		cursor: pointer;
+	}
+	.bl-text-button:hover {
+		color: var(--accent, #1f4ebf);
+	}
+	.bl-text-button:focus-visible,
+	.bl-mode:focus-visible {
+		outline: 2px solid var(--accent, #1f4ebf);
+		outline-offset: 2px;
+	}
+	.bl-text-button:disabled {
+		color: var(--ink-4, #8a8984);
+		cursor: default;
+	}
+	.bl-status,
+	.bl-race-note {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-2, #52514e);
+	}
+	.bl-race {
+		margin-top: 1.5rem;
+	}
+	.bl-lane {
+		display: grid;
+		grid-template-columns: minmax(10rem, 16rem) 1fr 3rem;
+		align-items: center;
+		gap: 0.75rem;
+		margin-top: 0.75rem;
+	}
+	.bl-lane-name {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+	}
+	.bl-lane-name span {
+		color: var(--ink-3, #6b6a66);
+	}
+	.bl-bar {
+		height: 0.5rem;
+		background: var(--wash, #f3f3f1);
+		border-radius: 999px;
+		overflow: hidden;
+	}
+	.bl-fill {
+		height: 100%;
+		width: 0;
+		border-radius: 999px;
+	}
+	.bl-fill.is-read {
+		background: var(--accent, #1f4ebf);
+	}
+	.bl-fill.is-unzip {
+		background: var(--ink-3, #6b6a66);
+	}
+	.bl-lane-count {
+		margin: 0;
+		text-align: right;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-small, 0.8125rem);
+		font-variant-numeric: tabular-nums;
+	}
+	.bl-race-note {
+		margin-top: 0.75rem;
+		min-height: 2.6em;
+	}
+	.bl-caption {
+		margin-top: 1rem;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	@media (max-width: 34rem) {
+		.bitlights {
+			--bl-size: 0.625rem;
+			--bl-gap: 0.125rem;
+		}
+		.bl-lane {
+			grid-template-columns: 1fr 3rem;
+		}
+		.bl-lane .bl-bar {
+			grid-column: 1 / -1;
+			grid-row: 2;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.bl-light {
+			transition: none;
+		}
+	}
+</style>

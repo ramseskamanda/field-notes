@@ -1,0 +1,200 @@
+---
+title: "Why not just gzip it?"
+description: "A language model is a file of numbers. Lossless compression gets it a third smaller at best, because most of each number is noise, and unzipping it on a laptop's CPU runs at a thirtieth of the speed the GPU reads it."
+date: 2026-12-12
+part: 1
+draft: false
+---
+
+import BitLights from '../site/src/components/BitLights.astro';
+
+# Why not just gzip it?
+
+*Every Bit Counts, part 1. December 2026.*
+
+**Short answer: because most of each number in the file is noise.** The best lossless code I tried made a 3.44 GB language model a third smaller; gzip managed a fifth. Both stop close to a floor you can work out on paper from the bell curve. And smaller isn't faster here: on my laptop, unzipping the weights for every word, even on all 12 CPU cores, would run about 29 times slower than the GPU reads them as they are.
+
+## A new series
+
+**Every Bit Counts** is about how models are made smaller, one technique at a time. Each part takes one technique, explains it in plain words and with its maths, and measures it on the same model and the same test. Each adds its points to one chart: accuracy against bytes. Side questions get short posts of their own.
+
+Part 1 starts with the question everyone asks first. A model is a file. Files compress. Why not just gzip it?
+
+## What is in the file
+
+The model here is [Qwen3-1.7B-Base](https://huggingface.co/Qwen/Qwen3-1.7B-Base), a small open language model. Its file holds 1.72 billion numbers, its *weights*, at 2 bytes each: 3.44 GB.
+
+Each weight is stored in a format called **BF16**, 16 bits long:
+
+- **1 sign bit:** plus or minus.
+- **8 exponent bits:** which power of two the number sits near. This sets its size, from tiny to large.
+- **7 mantissa bits:** where it sits between that power of two and the next. This is the fine detail.
+
+Put together, a weight with sign $s$, exponent $e$ and mantissa $m$ is
+
+$$
+w = (-1)^s \times 2^{\,e-127} \times \left(1 + \frac{m}{128}\right).
+$$
+
+Here are real weights from the model, streaming past as their 16 bits. Watch which lights move.
+
+<BitLights caption="Real weights of Qwen3-1.7B-Base, one per row, as the 16 bits each one stores: a sign, 8 bits of exponent (how big), 7 bits of mantissa (the detail). The small bars underneath show how much information each bit carries, measured over all 1.72 billion weights. Zipped, each exponent is replaced by its Huffman code, the scheme that compressed best. The race uses the measured speeds of reading the weights on the GPU and of the fastest unzipping on all 12 CPU cores." />
+
+The exponent's first four lights almost never move. Almost every weight in this model lies between about 0.00003 and 2, and every number in that range starts its exponent with the same four bits, 0111. The next two lights change now and then; only the last two change freely. The mantissa flickers like static. That is the whole story of this post, in one picture: a few bits that hardly change, which a code can squeeze, and many that change at random, which nothing can.
+
+## Why bytes are speed
+
+To write one *token* (a word, or a piece of one), a language model uses every weight once. With one conversation at a time, the job is mostly reading the weights out of memory, so
+
+$$
+\text{tokens per second} \;\le\; \frac{\text{memory bandwidth}}{\text{bytes of weights}}.
+$$
+
+The M4 Pro in my laptop has a quoted bandwidth of [273 GB/s](https://www.apple.com/newsroom/2024/10/apple-introduces-m4-pro-and-m4-max/). Running the model with [MLX](https://github.com/ml-explore/mlx), I measured 66.8 tokens a second, which means reading **230 GB/s** of weights: 84% of the limit. Halve the bytes, and the limit doubles. That is why this series counts bytes, and why it matters whether a smaller file can be *used* small or only stored small.
+
+## How much does a weight really carry?
+
+A file can't be compressed below the information it holds. Claude Shannon made that precise in [1948](https://en.wikipedia.org/wiki/A_Mathematical_Theory_of_Communication): if a symbol takes value $x$ with probability $p(x)$, no lossless code can average fewer bits per symbol than its **entropy**,
+
+$$
+H = -\sum_x p(x)\,\log_2 p(x).
+$$
+
+A fair coin flip carries 1 bit. A coin that always lands heads carries none.
+
+So how much does a weight carry? Trained weights look roughly like a bell curve centred on zero, and that alone predicts the answer:
+
+- **The sign** is a fair coin: 1 bit.
+- **The exponent** says which power of two a weight sits under. Make the bell curve twice as wide and every weight moves up by exactly one power of two: the whole histogram of exponents slides over by one place and keeps its shape. So the exponent's entropy doesn't depend on the width at all. Worked out, it is **2.545 bits** of its 8.
+- **The mantissa** is nearly uniform, but not quite. Inside each power of two, a bell curve is still falling, so small mantissas come up slightly more often. Averaged over the powers of two, the mantissa follows [Benford's law](https://en.wikipedia.org/wiki/Benford%27s_law), the same law that makes 1 the commonest first digit in tax records and river areas. It carries **6.971 bits** of its 7.
+
+Add them up: about **10.52 bits per weight**, for a bell curve of any width. No lossless code can do better on such weights. That is a saving of a third at most, before measuring anything.
+
+<details>
+<summary>The details: the exponent's distribution under a bell curve</summary>
+
+If weights follow a normal distribution with standard deviation $\sigma$, a weight's magnitude falls between $2^{k}$ and $2^{k+1}$ (exponent $e = k + 127$) with probability
+
+$$
+P(k) = 2\left[\Phi\!\left(\frac{2^{k+1}}{\sigma}\right) - \Phi\!\left(\frac{2^{k}}{\sigma}\right)\right],
+$$
+
+where $\Phi$ is the standard normal's cumulative distribution. Replacing $\sigma$ by $2\sigma$ turns $P(k)$ into $P(k-1)$: the same list of probabilities, shifted by one. Entropy only sees the list, so it doesn't change. Summing $-P\log_2 P$ numerically gives 2.545 bits; for widths from 0.005 to 0.05 it stays between 2.542 and 2.545. The mantissa's 6.971 bits come from the same integral within each power of two; a log-uniform mantissa, which is Benford's law exactly, gives 6.9712.
+
+</details>
+
+## The experiment
+
+I took three models from the same family: Qwen3-1.7B-Base, the series' scoreboard model; its smaller sibling [Qwen3-0.6B-Base](https://huggingface.co/Qwen/Qwen3-0.6B-Base); and the larger [Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B). I compressed every one of their 310 to 399 tensors (the matrices and vectors a model is made of) with nine lossless schemes, one tensor at a time, so that a program could unpack one layer at a time:
+
+| Scheme | What it does |
+| --- | --- |
+| gzip | the question, literally (zlib at gzip's default level) |
+| zstd, bzip2, xz | stronger general-purpose compressors |
+| byte split | the two bytes of each weight as two separate streams, each through zstd (the idea behind [ZipNN](https://arxiv.org/abs/2411.05239)) |
+| exponent split | the exponents as one stream, coded with a Huffman code or zstd; the sign and mantissa stored as they are (the idea behind [DFloat11](https://arxiv.org/abs/2504.11651)) |
+| fixed 12-bit | drop the exponent bits nearly every weight shares, and keep a small table for the rare weights that don't (after [NF12](https://neurips.cc/virtual/2026/poster/153072)) |
+
+Every scheme had to give back every byte exactly, checked on every tensor. I fixed what would count as a pass or a fail before running anything.
+
+## What happened
+
+![Bits per weight for every scheme on Qwen3-1.7B-Base](../journal/2026-12-11-part1-lossless/fig3_schemes.svg)
+
+| | Qwen3-0.6B-Base | Qwen3-1.7B-Base | Qwen3-8B |
+| --- | --- | --- | --- |
+| As stored | 16 | 16 | 16 |
+| gzip | 12.71 | 12.69 | 12.75 |
+| zstd (level 19) | 12.39 | 12.38 | 12.40 |
+| bzip2 | 11.08 | 11.07 | 11.10 |
+| byte split | 10.78 | 10.79 | 10.80 |
+| exponent split, zstd | 10.69 | 10.67 | **10.66** |
+| exponent split, Huffman | **10.67** | **10.65** | 10.67 |
+| Measured floor | 10.56 | 10.53 | 10.57 |
+
+*Bits per weight, counting every byte of the stored file; the best scheme on each model in bold. The measured floor is the entropy of each tensor's 16-bit values, weighted by size.*
+
+- **gzip saves a fifth (20.3% to 20.7%).** Even zstd at its slowest setting saves less than a quarter. They look for repeated runs of bytes, and weights don't repeat.
+- **Splitting the weight is what works.** Pull the exponent out and give its common values short codes, and the file shrinks by a third: the 1.7B model by 33.4%, to 2.29 GB, within 0.12 bits of the measured floor. All three models land between 10.65 and 10.67 bits.
+- **Which code wins doesn't matter much.** A Huffman code spends a whole number of bits on each exponent; zstd's coder can spend fractions of a bit. On the 8B model that wins it 0.004 bits; on the other two, Huffman is ahead.
+- **The floor is where the bell curve said it would be:** 10.53 bits measured, 10.52 predicted.
+- **bzip2 beats xz,** which is unusual. bzip2 sorts its input before coding it, and that sort happens to group the skewed exponent bytes; xz hunts for repeats, and finds almost none.
+- **The fixed 12-bit code costs 12.03 bits.** It saves only a quarter, but it is the one kind of code that could be unpacked inside the arithmetic itself (below).
+
+Every bit behaves as the bell curve says it should:
+
+- **The sign is a coin flip.**
+- **The exponent carries 2.61 bits** across the 1.7B model, and its top four bits almost never change.
+- **The mantissa carries 6.97 bits** of its 7, as Benford's law predicts.
+- **Neighbours don't help.** Knowing the previous weight saves at most 0.011 bits on any matrix.
+
+![The exponent histogram of one matrix against a bell curve of the same width](../journal/2026-12-11-part1-lossless/fig2_exponent_M1.svg)
+
+The fit isn't perfect: real weights have a few more very small values than a bell curve, and fewer near the top. But it is close enough that the measured floor lands within a few hundredths of a bit of the prediction: 0.02 on the 1.7B model, 0.04 on the 0.6B, 0.05 on the 8B.
+
+One model breaks the pattern in places. In Qwen3-8B, the feed-forward matrices of the first three layers spread over more powers of two, and their exponents carry 3.3 to 3.7 bits instead of about 2.6. The best code needs 11.4 to 11.7 bits per weight on them. They are 9 of the model's 254 matrices, so the whole file barely notices.
+
+## Could a laptop unzip fast enough?
+
+Smaller files download faster and take less disk. To make the model *run* faster, though, the smaller bytes would have to be unpacked for every token, as fast as the GPU would otherwise read them.
+
+![Tokens per second: reading BF16 on the GPU, or unzipping on 12 CPU cores](../journal/2026-12-11-part1-lossless/fig4_speed.svg)
+
+The fastest unzipping I measured ran at 7.95 GB/s on all 12 CPU cores: 3.5% of the 230 GB/s the GPU reads. Generation would fall from 67 tokens a second to about 2. Twelve cores only managed four to five times one core's speed; at one core's speed, keeping up would take about 113 cores.
+
+This is why lossless compression of weights is a storage trick, not a speed trick:
+
+- **DFloat11's speedups are against something slower.** It decodes its Huffman-coded exponents on an NVIDIA GPU, and its gains are measured against moving the weights in from the CPU, for models too big for the GPU's memory. Its own paper notes it adds latency when the model already fits.
+- **Unpacking inside the arithmetic is the only way to gain speed.** A code decoded inside the matrix multiply itself, like the fixed 12-bit format [NF12](https://neurips.cc/virtual/2026/poster/153072), can turn fewer bytes into speed. Even then, the ceiling is $16 / 10.5 \approx 1.5\times$, and NF12 reports 1.21× on NVIDIA GPUs.
+- **On Apple's GPU, such decoders are only just appearing.** One library says it supports NF12 there, and a port of DFloat11's decoder is in early testing; I haven't tried either.
+
+<details>
+<summary>The details: how the speeds were measured</summary>
+
+Decompression ran from memory, back into BF16 order, on every tensor of the 1.7B model: median of 5 runs, on one core and on all 12 (8 performance and 4 efficiency cores), with tensors dealt to the 12 processes largest first. For zstd I used the library Homebrew installs (version 1.6.0), called directly. The copy bundled with Python 3.14 decodes the same data 4.5 to 7 times more slowly, and judging the CPU by it would have been unfair to the CPU. Generation speed is MLX at batch 1: a 128-token prompt, then 256 tokens, 5 runs, median 66.8 tokens a second (range 65.9 to 67.2).
+
+</details>
+
+## The scoreboard
+
+Every part of this series puts its points on one chart: accuracy against bytes. The test is [MMLU](https://arxiv.org/abs/2009.03300): 14,042 four-choice questions over 57 subjects, from law to physics, so guessing scores 25%. Each model sees each question once, with no examples (0-shot), and its answer is the letter it rates most likely. That format was picked by a rule fixed in advance, on a separate set of practice questions, and is now frozen for the series.
+
+| Model | Size as stored | Accuracy | 95% interval |
+| --- | --- | --- | --- |
+| Qwen3-1.7B-Base | 3.44 GB | **61.1%** | 60.2 to 61.9 |
+| Qwen3-0.6B-Base | 1.19 GB | **45.1%** | 44.2 to 45.9 |
+
+![The first scoreboard: accuracy against model size](../journal/2026-12-11-part1-lossless/fig5_scoreboard.svg)
+
+The grey line joins the two models as stored. A smaller model is the simplest compression there is, so this line is the bar every later technique has to clear: at the same bytes, beat the smaller model. Lossless compression keeps every answer and moves each point a third to the left. But the squeezed 1.7B model (2.29 GB) is still almost twice the size of the 0.6B one, and only lossy methods reach further.
+
+## Checking the published numbers
+
+The papers' central claims reproduced:
+
+- an exponent carrying about 2.6 bits of its 8;
+- a mantissa that is noise;
+- about 40 distinct exponents in use across a model;
+- a floor between 10.5 and 10.6 bits.
+
+Their headline sizes, which I had set as targets, did not quite: my codes came out *smaller* every time.
+
+- **DFloat11** reports 10.81 to 11.12 bits per weight on other models; my version of its idea reached 10.65 to 10.67.
+- **ZipNN's** exponent split with zstd reports 11.01 bits on a Llama model; mine reached 10.66 to 10.69, just outside the 0.3-bit margin I had allowed.
+- **An [independent study](https://github.com/ArnauFerma/bf16-exponent-compression) of Qwen3-0.6B** matched me on two of three numbers within 0.004 bits, and missed the third by 0.057 against a 0.05 margin. It measured the post-trained model, mine is the Base one, and training moves the weights a little.
+
+None of them measured these exact models in these exact formats. DFloat11's format also carries indexes that let a GPU decode in parallel, which mine doesn't need. I report all three as misses, as I said I would.
+
+## Caveats
+
+- **One family of models, one test.** Three Qwen3 models and MMLU. Other families' weights may sit a little further from a bell curve.
+- **My decoders.** The Huffman scheme's size is exact and checked against real output, but my decoder for it is a slow reference written in Python, so its speed isn't measured. Fast GPU decoders for such codes exist (DFloat11's is one).
+- **0-shot is hard on the small model.** Qwen reports 52.8% for the 0.6B model and 62.6% for the 1.7B with five worked examples per question ([Qwen3 technical report](https://arxiv.org/abs/2505.09388)). Without examples the small one loses more. The frozen format is the same for every point, so the comparison stays fair.
+- **About 6.5% of MMLU's questions are thought to be wrong** ([MMLU-Redux](https://arxiv.org/abs/2406.04127)). That is the same for every point on the chart.
+- **BF16 has a noise floor.** Running the same model on the same questions in batches of different shapes changes about 3 answers in 100, because the arithmetic rounds differently. Later parts will count how many answers a technique changes; 3% is the floor to read them against.
+
+## Versions
+
+A MacBook Pro (Apple M4 Pro, 24 GB). Python 3.14.6 with its own zlib, bz2, lzma and zstd, plus Homebrew's libzstd 1.6.0 for timing zstd; MLX 0.32.5 and mlx-lm 0.32.2. Qwen3-1.7B-Base at revision `ea980cb0`, Qwen3-0.6B-Base at `da87bfb6`, Qwen3-8B at `b968826d`; MMLU (`cais/mmlu`) at `c30699e8`. Intervals: 10,000 bootstrap resamples over questions, seed 0.
+
+**Next, in part 2:** rounding. Sixteen bits down to four, and what it costs in accuracy.
