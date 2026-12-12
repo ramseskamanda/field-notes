@@ -4,6 +4,30 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const isBlank = (n) => n.type === 'text' && !n.value.trim();
+const textOf = (n) => (n.type === 'text' ? n.value : (n.children ?? []).map(textOf).join(''));
+const rowsOf = (n) => (n.type === 'element' && n.tagName === 'tr' ? [n] : (n.children ?? []).flatMap(rowsOf));
+const cellsOf = (tr) => tr.children.filter((c) => c.type === 'element' && (c.tagName === 'td' || c.tagName === 'th'));
+// Characters past which a table cell counts as a sentence rather than a value.
+const PROSE_CELL = 40;
+
+// Gives every body cell of a column that holds a sentence the class cell-prose; returns whether any column does.
+function markProseColumns(table) {
+	const rows = rowsOf(table);
+	const prose = new Set();
+	for (const tr of rows) {
+		cellsOf(tr).forEach((c, k) => {
+			if (c.tagName === 'td' && textOf(c).trim().length > PROSE_CELL) prose.add(k);
+		});
+	}
+	for (const tr of rows) {
+		cellsOf(tr).forEach((c, k) => {
+			if (c.tagName !== 'td' || !prose.has(k)) return;
+			const cls = c.properties.className ?? [];
+			c.properties.className = [...(Array.isArray(cls) ? cls : [cls]), 'cell-prose'];
+		});
+	}
+	return prose.size > 0;
+}
 
 // [width, height, dots per inch or null]
 function measure(file) {
@@ -72,7 +96,9 @@ export default function rehypeFigures({ repo }) {
 				if (real.length === 1 && real[0].type === 'element' && real[0].tagName === 'img') return figure(real[0]);
 			}
 			if (child.type === 'element' && child.tagName === 'table') {
-				return { type: 'element', tagName: 'div', properties: { className: ['table-wrap'] }, children: [child] };
+				// A column with sentences in it wraps them; a column of short values keeps each on one line.
+				const prose = markProseColumns(child);
+				return { type: 'element', tagName: 'div', properties: { className: prose ? ['table-wrap', 'table-prose'] : ['table-wrap'] }, children: [child] };
 			}
 			if (child.type === 'element' && child.tagName === 'img') prepare(child);
 			visit(child);

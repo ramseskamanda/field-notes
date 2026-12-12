@@ -1130,6 +1130,17 @@ button {
 	white-space: nowrap;
 }
 
+/* Columns of sentences wrap at a readable width, so the table fits the column instead of scrolling a line of text
+   sideways; columns of short values stay on one line, as narrow as they need. */
+.table-wrap.table-prose thead th {
+	min-width: 0;
+}
+
+.table-wrap td.cell-prose {
+	min-width: 8.5rem;
+	white-space: normal;
+}
+
 .table-wrap tbody tr:last-child td {
 	border-bottom: 0;
 }
