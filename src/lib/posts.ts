@@ -7,10 +7,15 @@ export const showDrafts = process.env.CONTENT_ROOT === '.drafts';
 export const projectOf = (post: Post) => post.id.split('/')[0];
 export const slugOf = (post: Post) => post.id.split('/').slice(1).join('/');
 
-/** Newest first. */
+const byDate = (a: Post, b: Post) => b.data.date.getTime() - a.data.date.getTime() || b.data.part - a.data.part;
+
+/** Within one series: by part, highest first, so a part 0 written after part 5 still sits next to part 1. */
+export const byPart = (a: Post, b: Post) => b.data.part - a.data.part || b.data.date.getTime() - a.data.date.getTime();
+
+/** One series' posts by part; all posts (no project given) newest first. */
 export async function getPosts(project?: string) {
 	const posts = await getCollection('posts', (p) => (showDrafts || !p.data.draft) && (!project || projectOf(p) === project));
-	return posts.sort((a, b) => b.data.date.getTime() - a.data.date.getTime() || b.data.part - a.data.part);
+	return posts.sort(project ? byPart : byDate);
 }
 
 export function readingMinutes(body: string | undefined) {

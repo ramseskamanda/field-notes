@@ -6,14 +6,14 @@ import { AUTHOR } from '../../consts';
 import Base from '../../layouts/Base.astro';
 import { CONTENT_ROOT } from '../../lib/content';
 import { RELEASES_REPO, assetUrl, readManifest } from '../../lib/downloads';
-import { getPosts, projectOf, readingMinutes, slugOf, type Post } from '../../lib/posts';
+import { byPart, getPosts, projectOf, readingMinutes, slugOf, type Post } from '../../lib/posts';
 import { url } from '../../lib/url';
 import { project as projectById } from '../../projects';
 
 export async function getStaticPaths() {
 	const all = await getPosts();
 	return all.map((post) => {
-		const siblings = all.filter((p) => projectOf(p) === projectOf(post));
+		const siblings = all.filter((p) => projectOf(p) === projectOf(post)).sort(byPart);
 		const i = siblings.indexOf(post);
 		return { params: { project: projectOf(post), slug: slugOf(post) }, props: { post, newer: siblings[i - 1], older: siblings[i + 1] } };
 	});
