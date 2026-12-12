@@ -1,0 +1,241 @@
+---
+title: "How few bits will do?"
+description: "Rounding a small language model's weights to 4 bits makes it 3.5 times smaller and 2.9 times faster on a laptop, for 2.8 points of accuracy. At 3 bits it falls apart. And one weight in 1.7 billion, set to zero, leaves it close to guessing."
+date: 2026-12-12
+part: 2
+draft: false
+---
+
+import SnapToGrid from '../site/src/components/SnapToGrid.astro';
+
+# How few bits will do?
+
+*Every Bit Counts, part 2. December 2026.*
+
+**Short answer: four, and not three.** Rounded to 4 bits per weight, a 3.44 GB language model shrinks to 0.97 GB, writes 2.9 times as many words a second on my laptop, and loses 2.8 points on a test it scores 61.1% on. At 3 bits it loses 27 points; at 2 it is guessing. What decides it most is how many weights share a scale. And on the way I found one weight, out of 1.7 billion, that leaves the model close to guessing when set to zero.
+
+## Changing the weights a little
+
+[Part 1](./01-gzip.mdx) asked whether a model file can be zipped. It can, by about a third, and no further: most of each 16-bit weight is noise, and noise doesn't compress. To go further, the weights themselves have to change. The simplest change is to round them: keep each weight only roughly, with fewer bits, and accept a small error in every one.
+
+The question is how small "small" can be. A weight rounded to 8 bits is off by at most 0.2% of its group's range. At 4 bits, by up to 3.3%; at 2 bits, by up to 17%. Somewhere in between, the model stops working.
+
+## Rounding to a grid
+
+Rounding needs a grid: a set of evenly spaced values, the *levels*, that every weight snaps to. With $b$ bits there are $2^b$ levels: 16 at 4 bits, 4 at 2 bits. Each weight is stored as the number of its nearest level, plus whatever it takes to turn level numbers back into values.
+
+The usual way to lay the grid over a group of weights is to stretch it from the smallest to the largest:
+
+$$
+s = \frac{w_{\max} - w_{\min}}{2^b - 1}, \qquad
+q = \operatorname{round}\!\left(\frac{w - w_{\min}}{s}\right), \qquad
+\hat{w} = w_{\min} + s\,q .
+$$
+
+The step $s$ is the *scale* and $w_{\min}$ the *offset*; the weight is stored as $q$, a whole number from $0$ to $2^b - 1$, and read back as $\hat w$. No weight moves by more than half a step. This is **affine** rounding. Its simpler cousin, **absmax** rounding, centres the grid on zero and stretches it to the largest magnitude, so it needs no offset but wastes levels when the weights lean to one side.
+
+[MLX](https://github.com/ml-explore/mlx), the library I run models with on the laptop, uses affine rounding with one twist: it places the end with the larger magnitude exactly on a level, so every group's largest weight is stored exactly. That matters later.
+
+### What a scale costs
+
+The scale and offset are stored too, at 16 bits each. One pair per whole matrix costs almost nothing, but then a single grid has to cover every weight in it. One pair per small group of $g$ weights fits each neighbourhood better, at a price of $32/g$ extra bits per weight. So MLX's "4-bit" with groups of 64 is really 4.5 bits per weight, and with groups of 32 it is 5.
+
+| Bits | Groups of 128 | Groups of 64 | Groups of 32 |
+| --- | --- | --- | --- |
+| 8 | 8.25 bits, 1.77 GB | 8.5 bits, 1.83 GB | 9 bits, 1.94 GB |
+| 4 | 4.25 bits, 0.91 GB | 4.5 bits, 0.97 GB | 5 bits, 1.08 GB |
+| 2 | 2.25 bits, 0.48 GB | 2.5 bits, 0.54 GB | 3 bits, 0.65 GB |
+
+*Bits per weight, scales included, and the whole model's size with every matrix rounded, embedding included. Unrounded, it is 16 bits and 3.44 GB.*
+
+### One big weight stretches the grid
+
+A grid stretched from the smallest weight to the largest has a weakness: one weight far from the rest pulls the whole grid with it. The levels spread out to reach it, and the weights left behind have fewer levels to share.
+
+Here are 128 real weights of the scoreboard model, rounded in your browser exactly as MLX rounds them. Pick the bits and the group size, then pull one weight out.
+
+<SnapToGrid caption="128 real weights of Qwen3-1.7B-Base (Apache-2.0), from one row of layer 14's down-projection, rounded exactly as MLX rounds them, in groups of 32, 64 or 128. Dots are the weights as trained; each short bar is where a weight lands, on its group's levels (the grey lines). Pull the coloured weight out, up to the size of the model's largest weight, and its group's levels spread to reach it, leaving its neighbours fewer to share. Smaller groups keep the damage local. The last line is measured: the whole model rounded at that setting, with no weight pulled out, on MMLU's 1,531 practice questions." />
+
+At 4 bits with groups of 64, these weights use 14 of their group's 16 levels. Pull one out to the size of the model's largest weight, and the other 63 crowd onto 4 levels; at 2 bits with groups of 32, all 31 neighbours land on the same one.
+
+### Floats instead of integers
+
+MLX can also round to 4-bit *floating-point* numbers. A 4-bit float can hold 0, ±0.5, ±1, ±1.5, ±2, ±3, ±4 and ±6: its levels crowd near zero, where most weights are, instead of being evenly spaced. A shared scale stretches them to fit each block: a power of two for every 32 weights in **MXFP4**, an 8-bit float for every 16 in **NVFP4**. That is 4.25 and 4.5 bits per weight, exactly the cost of MLX's affine rounding with groups of 128 and 64, so the two kinds of grid can be compared at equal bytes.
+
+## The experiment
+
+The model is again Qwen3-1.7B-Base, the series' scoreboard model, on MMLU's four-choice questions, 0-shot, as fixed in Part 1. Unless a setting says otherwise, every one of its matrices is rounded, including the embedding (which doubles as the output layer). I tried 49 settings on the 1,531 practice questions:
+
+- **MLX's affine rounding** at 8, 6, 5, 4, 3 and 2 bits, with groups of 32, 64 and 128;
+- **MLX's float formats**, MXFP4, NVFP4 and MXFP8;
+- **the embedding** kept at 16 or 8 bits;
+- **the scale's reach**, from one scale per matrix to one per row, by my own rounding where MLX has no such format;
+- **the largest weights kept at 16 bits**, and a scale chosen to minimise the rounding error instead of stretching to the extremes;
+- **the super weight** (below), set to zero.
+
+The 17 settings that mattered most, among them the rounding used by a published study of Qwen3 (to check its numbers), were then scored on the 14,042 test questions. Everything ran on the laptop's GPU, about 6.5 hours in all. As in Part 1, I fixed what would count as a pass or a fail before running anything.
+
+<details>
+<summary>The details: real files and simulated ones</summary>
+
+MLX's own formats ran as MLX writes them: real files, measured on disk, run by MLX's own kernels for packed weights. For roundings MLX doesn't offer, I rounded the weights in numpy and stored them back at 16 bits. That gives the same answers a real file would, up to the arithmetic, and its size is counted by formula. The formula matches MLX's arrays to the byte where both exist (968,001,536 bytes for 4-bit with groups of 64). My rounding reproduces MLX's bit for bit, which I checked on 108 combinations of matrix, bits and group size.
+
+</details>
+
+## What happened
+
+### The knee is between 4 and 3 bits
+
+![Test accuracy against bits per weight, for MLX's affine rounding and the study's per-row rounding](../journal/2026-12-12-part2-results/fig2_knee.svg)
+
+| | Size | Bits per weight | Accuracy | 95% interval | Answers changed |
+| --- | --- | --- | --- | --- | --- |
+| Unrounded | 3.44 GB | 16 | **61.1%** | 60.2 to 61.9 | |
+| 8 bits | 1.83 GB | 8.5 | **60.7%** | 59.9 to 61.5 | 6.1% |
+| 6 bits | 1.40 GB | 6.5 | **60.7%** | 59.9 to 61.5 | 10.5% |
+| 5 bits | 1.18 GB | 5.5 | **60.6%** | 59.8 to 61.4 | 12.3% |
+| 4 bits | 0.97 GB | 4.5 | **58.3%** | 57.4 to 59.1 | 23.1% |
+| 3 bits | 0.75 GB | 3.5 | **33.7%** | 33.0 to 34.5 | 67.5% |
+| 2 bits | 0.54 GB | 2.5 | **23.2%** | 22.5 to 23.9 | 79.6% |
+| MXFP8 | 1.77 GB | 8.25 | **60.9%** | 60.1 to 61.7 | 8.0% |
+| NVFP4 | 0.97 GB | 4.5 | **55.8%** | 55.0 to 56.6 | 32.4% |
+| MXFP4 | 0.91 GB | 4.25 | **56.1%** | 55.3 to 56.9 | 29.0% |
+| Qwen3-0.6B-Base, unrounded | 1.19 GB | 16 | **45.1%** | 44.2 to 45.9 | |
+
+*Qwen3-1.7B-Base on MMLU's 14,042 test questions. The integer rows are MLX's affine rounding with groups of 64. "Answers changed" counts questions whose answer differs from the unrounded model's, in either direction.*
+
+- **8, 6 and 5 bits each lose less than half a point.** Groups of 128 cost about half a point more than groups of 64 at 5 and 6 bits.
+- **4 bits loses 2.8 points** (2.1 to 3.4).
+- **3 bits loses 27, and 2 bits is below chance** (25%). Below 4 bits, this model doesn't degrade gently; it falls off a cliff.
+- **Rounding the embedding costs nothing at 4 bits.** Keeping it at 16 bits adds 0.45 GB and scored 0.16 points lower, which is within noise.
+
+### Big and rounded beats small and whole
+
+The 0.6B model, unrounded, takes 1.19 GB. The 1.7B model at 5 bits takes 1.18 GB, and scores **15.5 points higher** (14.6 to 16.5). At 4 bits it is a fifth smaller still, and **13.2 points ahead** (12.3 to 14.1).
+
+![The scoreboard after Part 2: accuracy against bytes](../journal/2026-12-12-part2-results/fig7_scoreboard.svg)
+
+That is the bar Part 1 set, cleared by a wide margin: at the same bytes, a bigger model rounded beats a smaller model whole. It agrees with [Dettmers and Zettlemoyer](https://arxiv.org/abs/2212.09720), who found across several model families that for a fixed number of bytes, about 4 bits per weight is "almost universally optimal". Here, 4 bits with groups of 64 is the new point to beat: 58.3% in 0.97 GB.
+
+### Where the scale goes matters most
+
+![Accuracy on the practice questions as the scale's reach shrinks, at 8, 4 and 3 bits](../journal/2026-12-12-part2-results/fig3_reach.svg)
+
+At 4 bits, on the practice questions (59.2% unrounded):
+
+- **One scale for each whole matrix:** 26.1%, chance.
+- **One per row:** 49.1%.
+- **One per 128 weights:** 55.8%. **Per 64:** 57.7%. **Per 32:** 56.8%.
+
+At 8 bits, one scale per matrix is fine (57.3%): 256 levels are enough to cover even a stretched grid. At 4 bits, the reach of the scale is worth more than anything else I tried. Groups of 32 did no better than 64; their extra half-bit of scales bought nothing here.
+
+### Integers beat floats here
+
+At equal bytes, MLX's affine rounding beat its float formats. NVFP4 trails 4-bit affine with groups of 64 by **2.4 points** on the test questions (1.7 to 3.2), at exactly the same size. MXFP4 is smaller and scores 56.1%. At 8 bits, MXFP8 and affine tie.
+
+I had predicted the opposite, from a [recent paper](https://arxiv.org/abs/2611.00486) that measured smaller layer-output errors on Qwen3-1.7B for NVFP4, then MXFP4, then MLX's integers. On the answers, the order came out reversed. One difference I can name but didn't test: MLX's NVFP4 has no extra per-matrix scale, so small blocks of weights get coarsely rounded scales.
+
+### What accuracy hides
+
+![Share of answers changed against points of accuracy lost](../journal/2026-12-12-part2-results/fig4_flips.svg)
+
+Accuracy is a net count. Rounding to 4 bits changes **23% of the answers** to lose 2.8 points: some questions go from right to wrong (9.2%), others from wrong to right (6.4%), and many change from one wrong letter to another. Even 8 bits changes 6% of answers to lose 0.4. A base model asked a question with no examples has many near-ties between letters, and any change to its arithmetic tips some of them ([Dutta et al.](https://arxiv.org/abs/2407.09141) found the same on larger models).
+
+The floor is higher than Part 1 measured. Part 1 found that running the same model in batches of different shapes changes about 3% of answers. Here, my rounding stored at 16 bits and MLX's own 4-bit kernels hold *the same rounded weights*, and score the same (a difference of 0.07 points), yet **5.2% of answers differ** between them. Changing the matrix-multiply kernel is enough.
+
+### Speed
+
+![Decode speed against bytes, with the memory-bandwidth line](../journal/2026-12-12-part2-results/fig6_speed.svg)
+
+Part 1 found that writing a word means reading every weight once, so fewer bytes should mean more words per second. Down to 4 bits, that holds:
+
+- **8 bits:** 116 tokens a second, 1.74 times the unrounded model's 66.8.
+- **4 bits:** 195 tokens a second, **2.92 times** as fast, in 1.4 GB of memory instead of 3.6.
+
+Below 4 bits, the speed falls away from the line. At 2 bits the model is just over half the 4-bit size, but only 20% faster: 235 tokens a second, where reading memory alone would allow about 427. There, unpacking the weights, not reading them, seems to set the pace.
+
+<details>
+<summary>The details: how speed was measured</summary>
+
+MLX at batch 1, as in Part 1: the same 128-token prompt, then 256 generated tokens, one warm-up, median of 5 runs. The weights are read at 228 GB/s unrounded, 212 at 8 bits and 189 at 4 bits, but only 154 at 3 bits and 126 at 2. The memory figure is MLX's peak during the run.
+
+</details>
+
+## Why do some weights matter more?
+
+Rounding moves every weight a little. Does it matter which ones? In 2024, [Yu et al.](https://arxiv.org/abs/2411.07191) found that large language models carry a handful of *super weights*: single numbers, in the down-projection of an early layer, without which the model collapses. They are the source of the [massive activations](https://arxiv.org/abs/2402.17762) earlier work had found: a few values inside the model, far larger than all the rest, that appear on the first word and stay.
+
+I looked for Qwen3-1.7B-Base's with one prompt, as their recipe says: run a sentence through, find the layer whose output spikes, and find the weight that writes the spike. There was one. In layer 2's down-projection, the weight at row 1,793, column 1,821, equal to −0.820, writes 99.8% of an output of 11,712 on the first word: 225 times the largest output of a typical layer. From there, a value of 11,776 rides in the same position of the model's working state through layer 26.
+
+![The largest output of each layer, and accuracy with weights zeroed](../journal/2026-12-12-part2-results/fig5_super.svg)
+
+**Set that one weight to zero, and accuracy falls from 59.2% to 28.9%** on the practice questions, near chance. Set the 1,000 next-largest weights of the same matrix to zero instead, and it falls by 0.4 points.
+
+I had predicted it wouldn't collapse. An [independent write-up](https://github.com/fanpu/linear-attn/blob/main/art/to-scale/README.md) had found this weight before me and measured only a doubling of the model's perplexity, a smoother measure of how well it predicts text. On questions with four answers, that doubling is the difference between knowing and guessing.
+
+The 0.6B model is different. Its spike is written by a committee of six weights of about the same size, all in one row of the same layer. Zeroing all six drops it to 26.3%, near chance. Zeroing only the one the recipe picks *raised* its accuracy by 1.7 points (0.5 to 3.0): with five others writing the same spike, one member barely matters.
+
+### What it means for rounding
+
+Mostly, that MLX's grid was already doing the right thing. Because MLX's affine rounding stores each group's largest weight exactly, the super weight survives it untouched, at every bit width. What suffers is its 63 neighbours in the same group, as in the figure above.
+
+Two experiments followed from that:
+
+- **Keeping the largest weights at 16 bits didn't help.** At 3 bits, keeping the largest 0.01%, 0.1% or 1% of each matrix's weights, or the super weight alone, moved accuracy by between −2.3 and +1.6 points, against a 22-point gap to 4 bits. In MLX's format, each group's largest weight is already exact.
+- **Shrinking each grid to cut the rounding error helped little, and hurt at 4 bits.** Clipping a group's largest weights, so that the grid fits the rest more tightly, lowers the average error. At 4 bits it cost 1.7 points; at 3 bits it won back 3.6 of the 22. The average error falls, but the weights it clips are the largest ones, and the super weight shows how much a large weight can matter.
+
+<details>
+<summary>The details: LLM.int8()'s outlier features</summary>
+
+[LLM.int8()](https://arxiv.org/abs/2208.07339) defined *outlier features* as dimensions of a layer's input that reach a magnitude of 6 in at least a quarter of the layers and at least 6% of the positions, and reported that they appear in models of about 6.7 billion parameters. I measured them here, on 64 practice questions. The definition picks out 2,046 of the 1.7B model's 2,048 dimensions, and 978 of the 0.6B's 1,024: in Qwen3, the normalised inputs to the later layers grow to hundreds, so almost every dimension passes 6. The definition can't pick anything out at this size. The super weight's single dimension is the one that stands out.
+
+</details>
+
+## Checking the published numbers
+
+**[An Empirical Study of Qwen3 Quantization](https://arxiv.org/abs/2505.02214)** rounds each row of each matrix on its own, with no groups, and reports that at 4 bits this costs Qwen3-1.7B-Base 8.5 points of MMLU. Its 8-bit and 2-bit numbers reproduced here; its 4-bit number did not:
+
+- **The 1.7B lost 18.8 points at 4 bits, not 8.5.** The study asked with five worked examples per question; I ask with none.
+- **The 0.6B lost less, not more:** 8.1 points, against the study's claim that the smaller model suffers about twice as much.
+
+Most of the extra loss is one letter. The rounded 1.7B answers "A" to **68% of the questions**, against 20% unrounded. Removing a fixed lean toward each letter (fitted on the same questions, so this flatters it) lifts it from 42.2% to 51.9%. MLX's 3-bit model does the same, answering "A" 84% of the time: its knowledge is damaged, but much of its loss is the answer collapsing onto one letter. Five worked examples probably anchor a model against that, and a question with none doesn't; checking it would need new runs, which I didn't plan. It isn't the super weight: putting it back unrounded changed nothing.
+
+**The super weight** reproduced, more strongly than predicted (above). **The paper behind my float-format prediction** didn't carry over from layer errors to answers (above).
+
+## The predictions, scored
+
+| Fixed before running | Result | |
+| --- | --- | --- |
+| My rounding stored at 16 bits scores like MLX's own 4-bit kernels, with at most 3% of answers changed | the same accuracy (−0.07 points), but 5.2% of answers changed | miss |
+| 8 bits is within a point of unrounded, with at most 3% of answers changed | −0.38 points, but 6.1% changed | miss |
+| The knee: 4 bits loses at most 6 points, 3 bits at least 10, and 2 bits scores at most 30% | 2.8, 27.3 and 23.2% | **hit** |
+| The scale's reach, at 4 bits: per matrix at least 10 points below per row; per row at least 2 below groups of 64; affine at least 1 above absmax with groups of 64 | 23.1, 8.6 and **0.98** | miss, by one question |
+| The 1.7B at 4 bits beats the 0.6B unrounded; at 5 bits, by at least 10 points | +13.2 and +15.5 | **hit** |
+| The answers move least with NVFP4, then MXFP4, then affine | the reverse | miss |
+| Keeping the largest 0.1% at 16 bits wins back half the gap from 3 to 4 bits | −2.3 points | not judged |
+| An error-minimising scale wins back a quarter of that gap, and costs at most half a point at 4 bits | a sixth, and costs 1.7 | miss |
+| 4 bits decodes at least 2.5 times as fast as unrounded, and 8 bits 1.6 times | 2.92 and 1.74 | **hit** |
+| Zeroing the super weight costs the 1.7B at least 20 points (I expected this to fail); the 0.6B's committee, at least 20 | 30.3 and 18.2 | miss |
+| The study's rounding loses 5.5 to 11.5 points at 4 bits, and the 0.6B loses more | 18.8, and the 0.6B less | miss |
+
+Three hits, seven misses, and one that my own rule kept me from judging: once my rounding and MLX's disagreed on 5.2% of answers, I had said I would compare my simulated roundings only with each other.
+
+Four of the misses say as much about my thresholds as about the models, and I report them as written:
+
+- **The 3% limit on changed answers was below the noise.** It came from Part 1's batching test, which kept the same kernels. Swapping kernels alone changes 5%, so no comparison across kernels could pass it.
+- **A 20-point drop was out of the 0.6B's reach.** It scores only 19.5 points above chance on the practice questions. Zeroing its committee took it to 1.3 points above chance: the collapse I was looking for, short of the number I wrote down.
+- **"Affine beats absmax by a point" missed by one question,** 15 right answers where the threshold needed 15.3. Run through MLX's own kernels it would pass; the interval (−1.1 to +3.0) can't tell either way.
+- **The study's 4-bit loss assumed its worked examples didn't matter.** They seem to.
+
+## Caveats
+
+- **One family of models, one test.** Qwen3's small models are heavily trained, and [heavily trained models are more fragile under rounding](https://arxiv.org/abs/2411.04330). Other families may bend later.
+- **No worked examples.** The scoreboard asks 0-shot. That probably makes low-bit models look worse than they would with examples, through the collapse onto one letter; I haven't tested it.
+- **The practice questions are few.** With 1,531 of them, intervals are 2 to 3 points wide; the headline numbers are on the 14,042 test questions.
+- **Simulated roundings.** Where MLX has no format, my rounding was stored at 16 bits; its sizes are computed, and it ran on different kernels from MLX's real files.
+
+## Versions
+
+A MacBook Pro (Apple M4 Pro, 24 GB). MLX 0.32.5 and mlx-lm 0.32.2. Qwen3-1.7B-Base at revision `ea980cb0`, Qwen3-0.6B-Base at `da87bfb6`; MMLU (`cais/mmlu`) at `c30699e8`. Intervals: 10,000 bootstrap resamples over questions, seed 0, paired between settings.
+
+**Next, in part 3:** weights that aren't stored at all, but grown from a seed.

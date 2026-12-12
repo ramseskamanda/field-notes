@@ -1,0 +1,693 @@
+---
+// Snap to grid: 128 real weights of Qwen3-1.7B-Base, rounded in the browser exactly as MLX's affine quantizer rounds
+// them (float32 arithmetic, round half to even, BF16 scale and offset), group by group. The reader picks bits and group
+// size and pulls one weight out; its group's levels stretch to reach it. Every number comes from snap-to-grid-data.ts,
+// generated from the model file and Part 2's saved runs. The plot is built in script, so its styles are global
+// (Astro's scoped styles skip script-built elements); every class is prefixed sg-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="snapgrid" data-snapgrid>
+	<div class="sg-head">
+		<p class="sg-label">Snap to grid</p>
+		<div class="sg-controls">
+			<div class="sg-control">
+				<span class="sg-cname" id="sg-bits-name">Bits</span>
+				<div class="sg-seg" role="group" aria-labelledby="sg-bits-name" data-bits></div>
+			</div>
+			<div class="sg-control">
+				<span class="sg-cname" id="sg-group-name">Group</span>
+				<div class="sg-seg" role="group" aria-labelledby="sg-group-name" data-groups></div>
+			</div>
+		</div>
+	</div>
+
+	<div class="sg-key" aria-hidden="true">
+		<span><svg width="10" height="10"><circle cx="5" cy="5" r="2" class="sg-dot"></circle></svg>a weight as trained</span>
+		<span><svg width="14" height="10"><line x1="2" x2="12" y1="5" y2="5" class="sg-snap"></line></svg>as stored</span>
+		<span><svg width="18" height="10"><line x1="0" x2="18" y1="5" y2="5" class="sg-level"></line></svg>its group's levels</span>
+		<span><svg width="12" height="12"><circle cx="6" cy="6" r="4" class="sg-pulled"></circle></svg>the one to pull out</span>
+	</div>
+
+	<div class="sg-plot-wrap">
+		<svg class="sg-plot" viewBox="0 0 640 260" role="img" data-plot
+			aria-label="128 real weights of Qwen3-1.7B-Base as dots, each with a short bar where it lands after rounding, over the evenly spaced levels of its group. One weight, marked in colour, can be pulled out."></svg>
+	</div>
+	<p class="sg-hover" aria-hidden="true" data-hover>&nbsp;</p>
+
+	<div class="sg-pull">
+		<label class="sg-cname" for="sg-pull-range">Pull one weight out</label>
+		<input id="sg-pull-range" class="sg-range" type="range" min="0" max="1000" step="1" value="0" data-pull />
+		<output class="sg-pull-value" for="sg-pull-range" data-pull-value>&nbsp;</output>
+		<button class="sg-text-button" type="button" data-super>As big as the super weight</button>
+	</div>
+
+	<div class="sg-stats" role="status" aria-live="polite">
+		<div class="sg-stat">
+			<p class="sg-stat-label">Bits per weight</p>
+			<p class="sg-stat-value" data-bpw>&nbsp;</p>
+			<p class="sg-stat-note" data-bpw-note>&nbsp;</p>
+		</div>
+		<div class="sg-stat">
+			<p class="sg-stat-label">Levels its neighbours use</p>
+			<p class="sg-stat-value" data-levels>&nbsp;</p>
+			<p class="sg-stat-note" data-levels-note>&nbsp;</p>
+		</div>
+		<div class="sg-stat">
+			<p class="sg-stat-label">Rounding error</p>
+			<p class="sg-stat-value" data-err>&nbsp;</p>
+			<p class="sg-stat-note" data-err-note>&nbsp;</p>
+		</div>
+	</div>
+
+	<p class="sg-real" data-real>&nbsp;</p>
+
+	<p class="sg-caption">
+		{
+			caption ??
+				"128 real weights of Qwen3-1.7B-Base (Apache-2.0), from one row of layer 14's down-projection, rounded in your browser exactly as MLX rounds them. Each group of weights gets its own evenly spaced levels (the grey lines), stretched from its smallest weight to its largest. Dots are the weights as trained; each short bar is where a weight lands. Pull one weight out, and its group's levels spread to reach it, leaving its neighbours fewer to share. The last line is measured: the whole model rounded at that setting, nothing pulled out, on MMLU's 1,531 practice questions."
+		}
+	</p>
+</section>
+
+<script>
+	import { DATA } from './snap-to-grid-data';
+
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const SVGNS = 'http://www.w3.org/2000/svg';
+	const M = { l: 2, r: 2, t: 14, b: 14 };
+	const N = DATA.weights.length;
+	const PULLED = DATA.pulled;
+	const SUPER = DATA.superWeight.value;
+
+	// Float32 and BF16 arithmetic, as MLX does it.
+	const f = Math.fround;
+	const f32 = new Float32Array(1);
+	const u32 = new Uint32Array(f32.buffer);
+	const bf16 = (x: number) => {
+		f32[0] = x;
+		const b = u32[0];
+		const r = Math.floor((b + 0x7fff + ((b >>> 16) & 1)) / 65536);
+		u32[0] = ((r & 0xffff) << 16) >>> 0;
+		return f32[0];
+	};
+	const fromBits = (u: number) => {
+		u32[0] = (u << 16) >>> 0;
+		return f32[0];
+	};
+	const roundEven = (x: number) => (Math.abs(x % 1) === 0.5 ? 2 * Math.round(x / 2) : Math.round(x));
+
+	// MLX's affine quantizer for one group (mlx 0.32.5; checked against parts/02-rounding/rtn.py).
+	const quantize = (x: number[], bits: number) => {
+		const n = 2 ** bits - 1;
+		let lo = Infinity;
+		let hi = -Infinity;
+		for (const v of x) {
+			lo = Math.min(lo, v);
+			hi = Math.max(hi, v);
+		}
+		const lowEdge = Math.abs(lo) > Math.abs(hi);
+		let s = f(Math.max(f(f(hi - lo) / n), f(1e-7)));
+		if (!lowEdge) s = -s;
+		const edge = lowEdge ? lo : hi;
+		const q0 = roundEven(f(edge / s));
+		if (q0 !== 0) s = f(edge / q0);
+		const b = q0 === 0 ? 0 : edge;
+		const S = bf16(s);
+		const B = bf16(b);
+		const deq = (q: number) => bf16(f(bf16(f(q * S)) + B));
+		const codes = x.map((v) => Math.min(Math.max(roundEven(f(f(v - b) / s)), 0), n));
+		const levels = Array.from({ length: n + 1 }, (_, k) => deq(k));
+		return { codes, out: codes.map(deq), levels };
+	};
+
+	const base = DATA.weights.map(fromBits);
+	let yMax = 0;
+	for (const v of base) yMax = Math.max(yMax, Math.abs(v));
+	yMax *= 1.2;
+	const w0 = base[PULLED];
+	const pullValue = (t: number) => Math.sign(w0) * Math.abs(w0) * (Math.abs(SUPER) / Math.abs(w0)) ** t;
+
+	const fmt = (v: number, d = 4) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
+	const pct = (v: number, d = 1) => `${(100 * v).toFixed(d)}%`;
+	const gb = (b: number) => `${(b / 1e9).toFixed(2)} GB`;
+	const trim = (v: number) => String(Number(v.toFixed(2)));
+
+	const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) => {
+		const e = document.createElementNS(SVGNS, tag);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		return e;
+	};
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-snapgrid]')) {
+		const svg = root.querySelector<SVGSVGElement>('[data-plot]')!;
+		const bitsBox = root.querySelector<HTMLElement>('[data-bits]')!;
+		const groupsBox = root.querySelector<HTMLElement>('[data-groups]')!;
+		const range = root.querySelector<HTMLInputElement>('[data-pull]')!;
+		const pullOut = root.querySelector<HTMLElement>('[data-pull-value]')!;
+		const superButton = root.querySelector<HTMLButtonElement>('[data-super]')!;
+		const hoverLine = root.querySelector<HTMLElement>('[data-hover]')!;
+		const q = (s: string) => root.querySelector<HTMLElement>(s)!;
+		const wrap = root.querySelector<HTMLElement>('.sg-plot-wrap')!;
+
+		// The plot is drawn in screen pixels, so dots stay round and lines stay hairlines at any width.
+		let W = 640;
+		let H = 260;
+		let PW = W - M.l - M.r;
+		let PH = H - M.t - M.b;
+		let CW = PW / N;
+		const layout = () => {
+			W = Math.max(280, Math.round(wrap.getBoundingClientRect().width || 640));
+			H = Math.round(Math.min(300, Math.max(210, W * 0.4)));
+			PW = W - M.l - M.r;
+			PH = H - M.t - M.b;
+			CW = PW / N;
+			svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+			svg.style.height = `${H}px`;
+		};
+		const y = (v: number) => M.t + ((yMax - v) / (2 * yMax)) * PH;
+		const x = (i: number) => M.l + (i + 0.5) * CW;
+
+		let bits = 4;
+		let group = 64;
+		let t = 0;
+		let hover = -1;
+		let touched = false;
+		let anim: number | undefined;
+
+		const makeButtons = (box: HTMLElement, values: readonly number[], get: () => number, set: (v: number) => void) => {
+			const buttons = values.map((v) => {
+				const b = document.createElement('button');
+				b.type = 'button';
+				b.className = 'sg-chip';
+				b.textContent = String(v);
+				b.addEventListener('click', () => {
+					stopIntro();
+					set(v);
+					sync();
+					draw();
+				});
+				box.append(b);
+				return b;
+			});
+			const sync = () => buttons.forEach((b, k) => b.setAttribute('aria-pressed', String(values[k] === get())));
+			sync();
+			return sync;
+		};
+		makeButtons(bitsBox, DATA.bits, () => bits, (v) => (bits = v));
+		makeButtons(groupsBox, DATA.groups, () => group, (v) => (group = v));
+
+		const compute = () => {
+			const w = base.slice();
+			w[PULLED] = t > 0 ? bf16(pullValue(t)) : w0;
+			const out: number[] = new Array(N);
+			const codes: number[] = new Array(N);
+			const groups: { start: number; levels: number[] }[] = [];
+			for (let s = 0; s < N; s += group) {
+				const r = quantize(w.slice(s, s + group), bits);
+				r.out.forEach((v, k) => (out[s + k] = v));
+				r.codes.forEach((v, k) => (codes[s + k] = v));
+				groups.push({ start: s, levels: r.levels });
+			}
+			return { w, out, codes, groups };
+		};
+
+		const draw = () => {
+			const { w, out, codes, groups } = compute();
+			svg.replaceChildren();
+			const top = M.t;
+			const bottom = M.t + PH;
+
+			// Groups: alternating wash, then their levels.
+			groups.forEach((g, k) => {
+				const x0 = M.l + g.start * CW;
+				const gw = group * CW;
+				if (k % 2 === 1) svg.append(el('rect', { x: x0, y: 0, width: gw, height: H, class: 'sg-wash' }));
+				const spacing = PH / (2 * yMax) * Math.abs(g.levels[1] - g.levels[0]);
+				const inBand = g.levels.filter((v) => Math.abs(v) <= yMax);
+				if (spacing >= 3) {
+					for (const v of inBand) {
+						const yy = y(v);
+						svg.append(el('line', { x1: x0 + 1, x2: x0 + gw - 1, y1: yy, y2: yy, class: 'sg-level' }));
+					}
+				} else if (inBand.length) {
+					const a = y(Math.max(...inBand));
+					const b = y(Math.min(...inBand));
+					svg.append(el('rect', { x: x0 + 1, y: a, width: gw - 2, height: Math.max(b - a, 1), class: 'sg-dense' }));
+				}
+				if (k > 0) svg.append(el('line', { x1: x0, x2: x0, y1: 0, y2: H, class: 'sg-gline' }));
+			});
+
+			if (hover >= 0) {
+				svg.append(el('line', { x1: x(hover), x2: x(hover), y1: 0, y2: H, class: 'sg-guide' }));
+			}
+
+			// Weights: the error as a stem, the trained value as a dot, the stored value as a bar.
+			for (let i = 0; i < N; i++) {
+				if (i === PULLED) continue;
+				const xi = x(i);
+				const a = y(w[i]);
+				const b = y(out[i]);
+				if (Math.abs(b - a) > 0.5) svg.append(el('line', { x1: xi, x2: xi, y1: a, y2: b, class: 'sg-err' }));
+				svg.append(el('line', { x1: xi - CW * 0.42, x2: xi + CW * 0.42, y1: b, y2: b, class: 'sg-snap' }));
+				svg.append(el('circle', { cx: xi, cy: a, r: 1.7, class: 'sg-dot' }));
+			}
+
+			// The pulled weight, clamped to the edge (with its value) when it leaves the band.
+			const pv = w[PULLED];
+			const xp = x(PULLED);
+			const out_ = Math.abs(pv) > yMax;
+			const yp = out_ ? (pv < 0 ? bottom - 2 : top + 2) : y(pv);
+			svg.append(el('line', { x1: xp, x2: xp, y1: 0, y2: H, class: 'sg-pull-guide' }));
+			if (out_) {
+				const d = pv < 0 ? 1 : -1;
+				svg.append(el('path', { d: `M${xp - 5},${yp - 4 * d} L${xp + 5},${yp - 4 * d} L${xp},${yp + 3 * d} Z`, class: 'sg-pulled' }));
+				const label = el('text', { x: xp + 8, y: pv < 0 ? yp - 2 : yp + 9, class: 'sg-ptext' });
+				label.textContent = fmt(pv, 3);
+				svg.append(label);
+			} else {
+				svg.append(el('circle', { cx: xp, cy: yp, r: 4, class: 'sg-pulled' }));
+			}
+			const hit = el('rect', { x: xp - 10, y: 0, width: 20, height: H, class: 'sg-hit' });
+			svg.append(hit);
+
+			// Readouts.
+			const n = 2 ** bits;
+			const g0 = Math.floor(PULLED / group) * group;
+			const used = new Set<number>();
+			for (let i = g0; i < g0 + group; i++) if (i !== PULLED) used.add(codes[i]);
+			let num = 0;
+			let den = 0;
+			for (let i = 0; i < N; i++) {
+				if (i === PULLED) continue;
+				num += (out[i] - w[i]) ** 2;
+				den += w[i] ** 2;
+			}
+			q('[data-bpw]').textContent = trim(bits + 32 / group);
+			q('[data-bpw-note]').textContent = `${bits} + 32 ÷ ${group}: each group of ${group} also stores a 16-bit scale and offset`;
+			q('[data-levels]').textContent = `${used.size} of ${n}`;
+			q('[data-levels-note]').textContent = `the other ${group - 1} weights in the coloured weight's group`;
+			q('[data-err]').textContent = pct(Math.sqrt(num / den));
+			q('[data-err-note]').textContent = `the other ${N - 1} weights, relative to their size`;
+			pullOut.textContent = fmt(pv, pv <= -0.1 ? 2 : 4);
+
+			const real = DATA.real[`${bits}:${group}` as keyof typeof DATA.real];
+			q('[data-real]').innerHTML =
+				`<span class="sg-real-label">The whole model, rounded like this</span> ` +
+				`${pct(real.accuracy)} on MMLU's ${DATA.bf16.questions.toLocaleString('en')} practice questions, against ${pct(DATA.bf16.accuracy)} unrounded. ` +
+				`${pct(real.flips, 0)} of its answers change. ${gb(real.bytes)} instead of ${gb(DATA.bf16.bytes)}.`;
+
+			if (hover >= 0) {
+				const name = hover === PULLED ? 'The coloured weight' : `Weight ${hover + 1} of ${N}`;
+				hoverLine.textContent = `${name}: ${fmt(w[hover], hover === PULLED && Math.abs(w[hover]) > 0.1 ? 3 : 4)}, stored as ${fmt(out[hover], hover === PULLED && Math.abs(out[hover]) > 0.1 ? 3 : 4)} (level ${codes[hover]}, counting 0 to ${n - 1})`;
+			} else {
+				hoverLine.textContent = 'Point at a weight to see it; drag the coloured one down to pull it out.';
+			}
+		};
+
+		const setT = (v: number) => {
+			t = Math.min(Math.max(v, 0), 1);
+			range.value = String(Math.round(t * 1000));
+			draw();
+		};
+		range.addEventListener('input', () => {
+			stopIntro();
+			t = Number(range.value) / 1000;
+			draw();
+		});
+		superButton.addEventListener('click', () => {
+			stopIntro();
+			setT(t >= 1 ? 0 : 1);
+		});
+
+		// Pointer: hover shows a weight; dragging near the coloured weight pulls it (down = further out).
+		const toIndex = (e: PointerEvent) => {
+			const r = svg.getBoundingClientRect();
+			const sx = ((e.clientX - r.left) / r.width) * W;
+			return Math.min(Math.max(Math.floor((sx - M.l) / CW), 0), N - 1);
+		};
+		let drag: { y0: number; t0: number; h: number } | null = null;
+		svg.addEventListener('pointerdown', (e) => {
+			const i = toIndex(e);
+			if (Math.abs(i - PULLED) > 4) return;
+			stopIntro();
+			drag = { y0: e.clientY, t0: t, h: svg.getBoundingClientRect().height };
+			svg.setPointerCapture(e.pointerId);
+			e.preventDefault();
+		});
+		svg.addEventListener('pointermove', (e) => {
+			if (drag) {
+				const sign = w0 < 0 ? 1 : -1;
+				setT(drag.t0 + (sign * (e.clientY - drag.y0)) / drag.h);
+				return;
+			}
+			const i = toIndex(e);
+			if (i !== hover) {
+				hover = i;
+				draw();
+			}
+		});
+		const end = () => (drag = null);
+		svg.addEventListener('pointerup', end);
+		svg.addEventListener('pointercancel', end);
+		svg.addEventListener('pointerleave', () => {
+			if (drag) return;
+			hover = -1;
+			draw();
+		});
+
+		// Once, when it first comes into view: pull the weight out and let it go, unless the reader got there first.
+		const stopIntro = () => {
+			touched = true;
+			if (anim !== undefined) cancelAnimationFrame(anim);
+			anim = undefined;
+		};
+		const intro = () => {
+			const t0 = performance.now();
+			const ease = (u: number) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+			const step = (now: number) => {
+				const s = (now - t0) / 1000;
+				let v = 0;
+				if (s < 1.6) v = ease(s / 1.6);
+				else if (s < 3.0) v = 1;
+				else if (s < 4.4) v = 1 - ease((s - 3.0) / 1.4);
+				else {
+					anim = undefined;
+					setT(0);
+					return;
+				}
+				setT(v);
+				anim = requestAnimationFrame(step);
+			};
+			anim = requestAnimationFrame(step);
+		};
+		if (!reduced && 'IntersectionObserver' in window) {
+			const io = new IntersectionObserver(
+				(entries) => {
+					if (entries.some((e) => e.isIntersecting)) {
+						io.disconnect();
+						if (!touched) setTimeout(() => !touched && intro(), 400);
+					}
+				},
+				{ threshold: 0.6 },
+			);
+			io.observe(svg);
+		}
+
+		layout();
+		draw();
+		if ('ResizeObserver' in window) {
+			let last = W;
+			new ResizeObserver(() => {
+				const w = Math.round(wrap.getBoundingClientRect().width);
+				if (Math.abs(w - last) < 2) return;
+				last = w;
+				layout();
+				draw();
+			}).observe(wrap);
+		}
+	}
+</script>
+
+<style is:global>
+	.snapgrid {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.sg-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem 1.25rem;
+		flex-wrap: wrap;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.sg-label {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.sg-controls {
+		display: flex;
+		gap: 0.75rem 1.25rem;
+		flex-wrap: wrap;
+	}
+	.sg-control {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.sg-cname {
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.sg-seg {
+		display: flex;
+		gap: 0.25rem;
+	}
+	.sg-chip {
+		min-width: 2.125rem;
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 999px;
+		background: transparent;
+		padding: 0.25rem 0.5rem;
+		color: var(--ink-2, #52514e);
+		font: inherit;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-small, 0.8125rem);
+		font-variant-numeric: tabular-nums;
+		cursor: pointer;
+	}
+	.sg-chip:hover {
+		border-color: var(--accent, #1f4ebf);
+		color: var(--accent, #1f4ebf);
+	}
+	.sg-chip[aria-pressed='true'] {
+		border-color: var(--accent, #1f4ebf);
+		background: var(--accent, #1f4ebf);
+		color: var(--paper, #fff);
+	}
+	.sg-chip:focus-visible,
+	.sg-text-button:focus-visible,
+	.sg-range:focus-visible {
+		outline: 2px solid var(--accent, #1f4ebf);
+		outline-offset: 2px;
+	}
+	.sg-key {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1rem;
+		margin-top: 0.625rem;
+		font-size: var(--fs-label, 0.6875rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.sg-key span {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+	}
+	.sg-key svg {
+		overflow: visible;
+	}
+	.sg-plot-wrap {
+		margin-top: 0.375rem;
+	}
+	.sg-plot {
+		display: block;
+		width: 100%;
+		height: 260px;
+		touch-action: pan-y;
+		user-select: none;
+	}
+	.sg-wash {
+		fill: var(--wash, #f3f3f1);
+	}
+	.sg-level {
+		stroke: var(--ink-4, #8a8984);
+		stroke-opacity: 0.45;
+		stroke-width: 1;
+	}
+	.sg-dense {
+		fill: var(--ink-4, #8a8984);
+		fill-opacity: 0.16;
+	}
+	.sg-gline {
+		stroke: var(--ink-4, #8a8984);
+		stroke-width: 1;
+		stroke-dasharray: 2 3;
+	}
+	.sg-guide {
+		stroke: var(--ink-4, #8a8984);
+		stroke-opacity: 0.5;
+		stroke-width: 1;
+	}
+	.sg-err {
+		stroke: var(--accent, #1f4ebf);
+		stroke-opacity: 0.55;
+		stroke-width: 1.25;
+	}
+	.sg-snap {
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 2;
+	}
+	.sg-dot {
+		fill: var(--text, #1b1b19);
+	}
+	.sg-pull-guide {
+		stroke: var(--accent, #1f4ebf);
+		stroke-opacity: 0.25;
+		stroke-width: 1;
+	}
+	.sg-pulled {
+		fill: var(--accent, #1f4ebf);
+		stroke: var(--paper, #fff);
+		stroke-width: 1.5;
+	}
+	.sg-ptext {
+		fill: var(--accent, #1f4ebf);
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: 11px;
+	}
+	.sg-hit {
+		fill: transparent;
+		cursor: ns-resize;
+	}
+	.sg-hover {
+		margin: 0.375rem 0 0;
+		min-height: 1.25rem;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		font-variant-numeric: tabular-nums;
+		color: var(--ink-3, #6b6a66);
+	}
+	.sg-pull {
+		display: grid;
+		grid-template-columns: auto 1fr auto auto;
+		align-items: center;
+		gap: 0.5rem 0.875rem;
+		margin-top: 0.75rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+	}
+	.sg-range {
+		width: 100%;
+		accent-color: var(--accent, #1f4ebf);
+	}
+	.sg-pull-value {
+		min-width: 4.5rem;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-small, 0.8125rem);
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+		color: var(--accent, #1f4ebf);
+	}
+	.sg-text-button {
+		border: 0;
+		background: none;
+		padding: 0;
+		color: var(--ink-2, #52514e);
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		text-decoration: underline;
+		text-decoration-color: var(--rule, #e4e3df);
+		text-underline-offset: 0.2em;
+		cursor: pointer;
+	}
+	.sg-text-button:hover {
+		color: var(--accent, #1f4ebf);
+		text-decoration-color: currentColor;
+	}
+	.sg-stats {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 1rem;
+		margin-top: 1rem;
+	}
+	.sg-stat p {
+		margin: 0;
+	}
+	.sg-stat-label {
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.sg-stat-value {
+		margin-top: 0.25rem !important;
+		font-size: 1.5rem;
+		line-height: 1.2;
+		font-variant-numeric: tabular-nums;
+	}
+	.sg-stat-note {
+		margin-top: 0.125rem !important;
+		font-size: var(--fs-label, 0.6875rem);
+		line-height: 1.4;
+		color: var(--ink-3, #6b6a66);
+	}
+	.sg-real {
+		margin: 1rem 0 0;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-2, #52514e);
+	}
+	.sg-real-label {
+		display: block;
+		margin-bottom: 0.125rem;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.sg-caption {
+		margin: 1rem 0 0;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+	@media (max-width: 36rem) {
+		.sg-pull {
+			grid-template-columns: 1fr auto;
+		}
+		.sg-pull .sg-range {
+			grid-column: 1 / -1;
+			grid-row: 2;
+		}
+		.sg-pull .sg-text-button {
+			grid-column: 1 / -1;
+			justify-self: start;
+		}
+		.sg-stats {
+			grid-template-columns: 1fr;
+			gap: 0.75rem;
+		}
+		.sg-stat {
+			display: grid;
+			grid-template-columns: 1fr auto;
+			align-items: baseline;
+			column-gap: 0.75rem;
+		}
+		.sg-stat-label {
+			grid-column: 1;
+		}
+		.sg-stat-value {
+			grid-column: 2;
+			grid-row: 1 / span 2;
+			font-size: 1.25rem;
+		}
+		.sg-stat-note {
+			grid-column: 1;
+		}
+	}
+</style>
