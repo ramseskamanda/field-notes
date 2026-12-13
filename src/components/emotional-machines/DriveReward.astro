@@ -1,0 +1,396 @@
+---
+// Drive and reward: Keramati & Gutkin's (2014) homeostatic reinforcement learning, for one internal variable. The drive
+// is the distance from a setpoint, raised to n/m; the reward for an outcome is how much it reduces the drive. The
+// reader sets the internal state and the outcome's size, and sees that the same outcome is worth more the further the
+// state is from its setpoint, that reward peaks when the outcome just reaches it, and that overshooting costs.
+// Parameters from homeostasis-data.ts (sources in parts/02-machines/homeostasis_model.csv). Styles are global, scoped
+// under .driver, prefixed dr-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="driver" data-driver>
+	<div class="dr-head">
+		<p class="dr-label">Drive and reward</p>
+		<p class="dr-hint">Set how full it is, and how much it gets</p>
+	</div>
+
+	<div class="dr-body">
+		<svg class="dr-tank" viewBox="0 0 150 250" aria-hidden="true" data-tank></svg>
+		<svg class="dr-plot" viewBox="0 0 460 250" role="img" data-plot aria-labelledby="dr-title dr-desc">
+			<title id="dr-title">Reward against the size of an outcome</title>
+			<desc id="dr-desc">
+				The reward an agent gets from an outcome, plotted against the outcome's size, for its current internal
+				state. Reward is the drop in drive, the distance from the setpoint. While the outcome only brings the
+				state closer to the setpoint, more is better; the reward peaks when the outcome just reaches the
+				setpoint, then falls, and turns negative when the outcome overshoots far enough. Fainter curves show the
+				same for emptier and fuller states: the emptier the state, the more the same outcome is worth.
+			</desc>
+		</svg>
+	</div>
+
+	<div class="dr-slides">
+		<label class="dr-cname" for="dr-h">Internal state</label>
+		<input id="dr-h" class="dr-range" type="range" min="0" max="130" step="1" value="40" data-h />
+		<output class="dr-value" for="dr-h" data-h-value>&nbsp;</output>
+		<label class="dr-cname" for="dr-k">Outcome</label>
+		<input id="dr-k" class="dr-range" type="range" min="0" max="100" step="1" value="40" data-k />
+		<output class="dr-value" for="dr-k" data-k-value>&nbsp;</output>
+	</div>
+
+	<div class="dr-stats" role="status" aria-live="polite">
+		<div class="dr-stat">
+			<p class="dr-stat-label">Drive now</p>
+			<p class="dr-stat-value" data-drive>&nbsp;</p>
+			<p class="dr-stat-note">distance from the setpoint</p>
+		</div>
+		<div class="dr-stat">
+			<p class="dr-stat-label">Reward</p>
+			<p class="dr-stat-value" data-reward>&nbsp;</p>
+			<p class="dr-stat-note">the drop in drive</p>
+		</div>
+		<div class="dr-stat">
+			<p class="dr-stat-label">What it means</p>
+			<p class="dr-stat-text" data-means>&nbsp;</p>
+		</div>
+	</div>
+
+	<p class="dr-caption">
+		{
+			caption ??
+				'Homeostatic reinforcement learning (Keramati and Gutkin 2014), for one internal variable with its setpoint at 100. The drive is the distance from the setpoint raised to the power n/m, here 4/3 (n = 4 as in the paper; m = 3 chosen to meet its condition n > m > 1); the reward for an outcome is the drop in drive it causes. Units are arbitrary: 100 is the reward for going from empty to the setpoint in one step. The faint dashed curves are the same for states of 10, 50 and 90. A model of reward, not of a feeling.'
+		}
+	</p>
+</section>
+
+<script>
+	import { HOMEO } from './homeostasis-data';
+
+	const SVGNS = 'http://www.w3.org/2000/svg';
+	const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) => {
+		const e = document.createElementNS(SVGNS, tag);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		parent?.append(e);
+		return e;
+	};
+
+	const P = HOMEO.n / HOMEO.m;
+	const SET = HOMEO.setpoint;
+	const drive = (h: number) => Math.pow(Math.abs(SET - h), P);
+	const SCALE = 100 / drive(0);
+	const reward = (h: number, k: number) => (drive(h) - drive(h + k)) * SCALE;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-driver]')) {
+		const q = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s)!;
+		const plot = q<SVGSVGElement>('[data-plot]');
+		const tank = q<SVGSVGElement>('[data-tank]');
+		const hIn = q<HTMLInputElement>('[data-h]');
+		const kIn = q<HTMLInputElement>('[data-k]');
+
+		// Plot frame.
+		const W = 460;
+		const H = 250;
+		const m = { l: 52, r: 14, t: 14, b: 34 };
+		const YMAX = 100;
+		const YMIN = -125;
+		const xs = (k: number) => m.l + (k / HOMEO.k_max) * (W - m.l - m.r);
+		const ys = (r: number) => m.t + ((YMAX - r) / (YMAX - YMIN)) * (H - m.t - m.b);
+		const text = (x: number, y: number, s: string, cls: string, parent: Element = plot) => {
+			const e = el('text', { x, y, class: cls }, parent);
+			e.textContent = s;
+			return e;
+		};
+		for (const v of [100, 50, -50, -100]) {
+			el('line', { x1: m.l, x2: W - m.r, y1: ys(v), y2: ys(v), class: 'dr-grid' }, plot);
+			text(m.l - 6, ys(v) + 4, v > 0 ? `+${v}` : `−${-v}`, 'dr-tick dr-end');
+		}
+		el('line', { x1: m.l, x2: W - m.r, y1: ys(0), y2: ys(0), class: 'dr-zero' }, plot);
+		text(m.l - 6, ys(0) + 4, '0', 'dr-tick dr-end');
+		for (const v of [0, 25, 50, 75, 100]) {
+			el('line', { x1: xs(v), x2: xs(v), y1: H - m.b, y2: H - m.b + 4, class: 'dr-axis' }, plot);
+			text(xs(v), H - m.b + 18, String(v), 'dr-tick dr-mid');
+		}
+		el('line', { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, class: 'dr-axis' }, plot);
+		text(W - m.r, H - m.b + 32, 'size of the outcome →', 'dr-tick dr-end');
+		text(m.l + 4, m.t + 10, 'reward ↑', 'dr-tick');
+
+		const curve = (h: number) => {
+			let d = '';
+			for (let k = 0; k <= HOMEO.k_max + 1e-9; k += 1) {
+				const r = Math.max(YMIN, Math.min(YMAX, reward(h, k)));
+				d += `${d ? 'L' : 'M'}${xs(k).toFixed(1)},${ys(r).toFixed(1)}`;
+			}
+			return d;
+		};
+		const ghosts = el('g', {}, plot);
+		for (const h of [10, 50, 90]) {
+			el('path', { d: curve(h), class: 'dr-ghost' }, ghosts);
+		}
+		const reach = el('line', { y1: m.t, y2: H - m.b, class: 'dr-reach' }, plot);
+		const reachLabel = text(0, m.t + 24, 'reaches the setpoint', 'dr-tick dr-accent-t');
+		const line = el('path', { class: 'dr-line' }, plot);
+		const stem = el('line', { class: 'dr-stem' }, plot);
+		const dot = el('circle', { r: 6, class: 'dr-dot' }, plot);
+
+		// The tank: the internal variable, its setpoint and where the outcome takes it.
+		const TB = { x: 16, w: 50, y0: 16, y1: 232 };
+		const yt = (h: number) => TB.y1 - (h / HOMEO.h_max) * (TB.y1 - TB.y0);
+		el('rect', { x: TB.x, y: TB.y0, width: TB.w, height: TB.y1 - TB.y0, rx: 6, class: 'dr-tank-frame' }, tank);
+		const after = el('rect', { x: TB.x + 1, width: TB.w - 2, rx: 5, class: 'dr-tank-after' }, tank);
+		const now = el('rect', { x: TB.x + 1, width: TB.w - 2, rx: 5, class: 'dr-tank-now' }, tank);
+		el('line', { x1: TB.x - 6, x2: TB.x + TB.w + 6, y1: yt(SET), y2: yt(SET), class: 'dr-set' }, tank);
+		const sl = el('text', { x: TB.x + TB.w + 10, y: yt(SET) + 4, class: 'dr-tick' }, tank);
+		sl.textContent = 'setpoint';
+		const over = el('text', { x: TB.x + TB.w + 10, y: TB.y0 + 10, class: 'dr-tick dr-faint' }, tank);
+		over.textContent = 'too much';
+		const nowL = el('text', { x: TB.x + TB.w + 10, class: 'dr-tick dr-accent-t' }, tank);
+		nowL.textContent = 'now';
+		const under = el('text', { x: TB.x + TB.w / 2, y: TB.y1 + 14, class: 'dr-tick dr-mid dr-faint' }, tank);
+		under.textContent = 'empty';
+
+		const fmt = (r: number) => (Math.abs(r) < 0.5 ? '0' : r > 0 ? `+${Math.round(r)}` : `−${Math.round(-r)}`);
+		const render = () => {
+			const h = Number(hIn.value);
+			const k = Number(kIn.value);
+			const r = reward(h, k);
+			const gap = SET - h;
+			line.setAttribute('d', curve(h));
+			const rc = Math.max(YMIN, Math.min(YMAX, r));
+			stem.setAttribute('x1', String(xs(k)));
+			stem.setAttribute('x2', String(xs(k)));
+			stem.setAttribute('y1', String(ys(0)));
+			stem.setAttribute('y2', String(ys(rc)));
+			dot.setAttribute('cx', String(xs(k)));
+			dot.setAttribute('cy', String(ys(rc)));
+			const showReach = gap > 0 && gap <= HOMEO.k_max;
+			[reach, reachLabel].forEach((e) => e.setAttribute('visibility', showReach ? 'visible' : 'hidden'));
+			if (showReach) {
+				reach.setAttribute('x1', String(xs(gap)));
+				reach.setAttribute('x2', String(xs(gap)));
+				const right = xs(gap) + 6 + 120 < W;
+				reachLabel.setAttribute('x', String(right ? xs(gap) + 6 : xs(gap) - 6));
+				reachLabel.setAttribute('class', `dr-tick dr-accent-t ${right ? '' : 'dr-end'}`);
+			}
+			now.setAttribute('y', String(yt(h)));
+			nowL.setAttribute('y', String(Math.min(TB.y1 - 2, Math.max(TB.y0 + 30, yt(h) + 4))));
+			nowL.setAttribute('visibility', Math.abs(yt(h) - yt(SET)) < 16 ? 'hidden' : 'visible');
+			now.setAttribute('height', String(Math.max(0, TB.y1 - yt(h))));
+			const ha = Math.min(h + k, HOMEO.h_max);
+			after.setAttribute('y', String(yt(ha)));
+			after.setAttribute('height', String(Math.max(0, TB.y1 - yt(ha))));
+			q('[data-h-value]').textContent = h < SET ? `${SET - h} below` : h === SET ? 'at setpoint' : `${h - SET} over`;
+			q('[data-k-value]').textContent = String(k);
+			q('[data-drive]').textContent = String(Math.round(drive(h) * SCALE));
+			q('[data-reward]').textContent = fmt(r);
+			q('[data-means]').textContent =
+				k === 0
+					? 'Nothing taken in, nothing changes.'
+					: h >= SET
+						? 'Already at or past the setpoint: anything more takes it further away, so the reward is negative.'
+						: k <= gap
+							? 'Short of the setpoint: more is better, and the same amount is worth more the emptier it starts.'
+							: r > 0
+								? 'Overshooting: past the setpoint, every extra bit counts against it.'
+								: 'Overshooting so far that the whole outcome costs more than it gives.';
+		};
+		hIn.addEventListener('input', render);
+		kIn.addEventListener('input', render);
+		render();
+	}
+</script>
+
+<style is:global>
+	.driver {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.driver .dr-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.driver .dr-label,
+	.driver .dr-stat-label {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.driver .dr-hint {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.driver .dr-body {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 3.8fr);
+		gap: 0.75rem;
+		align-items: center;
+		margin-top: 0.75rem;
+	}
+	.driver .dr-tank,
+	.driver .dr-plot {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.driver .dr-tank-frame {
+		fill: var(--paper, #fff);
+		stroke: var(--ink-4, #8a8984);
+		stroke-width: 1;
+	}
+	.driver .dr-tank-after {
+		fill: none;
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 1.5;
+		stroke-dasharray: 4 3;
+	}
+	.driver .dr-tank-now {
+		fill: var(--accent-wash, #e3e9f8);
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 1;
+	}
+	.driver .dr-set {
+		stroke: var(--ink, #0b0b0b);
+		stroke-width: 1.5;
+	}
+	.driver .dr-tick {
+		fill: var(--ink-3, #6b6a66);
+		font-size: 11px;
+		font-variant-numeric: tabular-nums;
+	}
+	.driver .dr-faint {
+		fill: var(--ink-4, #8a8984);
+	}
+	.driver .dr-accent-t {
+		fill: var(--accent, #1f4ebf);
+	}
+	.driver .dr-end {
+		text-anchor: end;
+	}
+	.driver .dr-mid {
+		text-anchor: middle;
+	}
+	.driver .dr-grid {
+		stroke: var(--rule, #e4e3df);
+		stroke-width: 1;
+	}
+	.driver .dr-zero,
+	.driver .dr-axis {
+		stroke: var(--ink-3, #6b6a66);
+		stroke-width: 1;
+	}
+	.driver .dr-ghost {
+		fill: none;
+		stroke: var(--hole, #d6d5d0);
+		stroke-width: 1.2;
+		stroke-dasharray: 3 3;
+	}
+	.driver .dr-reach {
+		stroke: var(--accent, #1f4ebf);
+		stroke-opacity: 0.45;
+		stroke-dasharray: 2 3;
+	}
+	.driver .dr-line {
+		fill: none;
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 2.2;
+		stroke-linejoin: round;
+	}
+	.driver .dr-stem {
+		stroke: var(--accent, #1f4ebf);
+		stroke-opacity: 0.35;
+	}
+	.driver .dr-dot {
+		fill: var(--accent, #1f4ebf);
+		stroke: var(--paper, #fff);
+		stroke-width: 2;
+	}
+	.driver .dr-slides {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		align-items: center;
+		gap: 0.5rem 0.875rem;
+		margin-top: 0.75rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+	}
+	.driver .dr-cname {
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.driver .dr-range {
+		width: 100%;
+		accent-color: var(--accent, #1f4ebf);
+	}
+	.driver .dr-range:focus-visible {
+		outline: 2px solid var(--accent, #1f4ebf);
+		outline-offset: 2px;
+	}
+	.driver .dr-value {
+		min-width: 6.5rem;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-small, 0.8125rem);
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+		color: var(--accent, #1f4ebf);
+	}
+	.driver .dr-stats {
+		display: grid;
+		grid-template-columns: 1fr 1fr 1.8fr;
+		gap: 1rem;
+		margin-top: 1rem;
+	}
+	.driver .dr-stat p {
+		margin: 0;
+	}
+	.driver .dr-stat-value {
+		margin-top: 0.25rem !important;
+		font-size: 1.5rem;
+		line-height: 1.2;
+		font-variant-numeric: tabular-nums;
+	}
+	.driver .dr-stat-note {
+		margin-top: 0.125rem !important;
+		font-size: var(--fs-label, 0.6875rem);
+		line-height: 1.4;
+		color: var(--ink-3, #6b6a66);
+	}
+	.driver .dr-stat-text {
+		margin-top: 0.35rem !important;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.45;
+		color: var(--ink-2, #52514e);
+	}
+	.driver .dr-caption {
+		margin: 1rem 0 0;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+	@media (max-width: 36rem) {
+		.driver .dr-body {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+		}
+		.driver .dr-tick {
+			font-size: 14px;
+		}
+		.driver .dr-stats {
+			grid-template-columns: 1fr 1fr;
+		}
+		.driver .dr-stat:last-child {
+			grid-column: 1 / -1;
+		}
+		.driver .dr-value {
+			min-width: 0;
+		}
+	}
+</style>

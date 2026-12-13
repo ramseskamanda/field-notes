@@ -1,8 +1,9 @@
 ---
-// The stress clock: one short stressor ("card declined") on a two-hour clock. Nerves and adrenaline rise within
-// seconds and fall within minutes; ACTH peaks 11–20 minutes after the start and cortisol 21–40 minutes after, sized by
+// The stress clock: one short stressor ("card declined") on a two-hour clock, as laboratory stressors behave. Nerves
+// and adrenaline respond first and fall within minutes; ACTH peaks 11–20 minutes after the start and cortisol 21–40 minutes after, sized by
 // what kind of stressor it was (out of your control, judged by others, or both), after Dickerson & Kemeny's
-// meta-analysis of 208 studies. Reported distress is about the same whichever kind it was. Curve shapes are schematic;
+// meta-analysis of 208 laboratory studies (ACTH timing from 39 of them, distress from 69). Reported distress is about
+// the same whichever kind it was. Curve shapes are schematic;
 // timings and sizes from stress-data.ts (sources in parts/01-how-a-brain-makes-a-feeling/stress_model.csv). Styles are
 // global, scoped under .stressc, prefixed sc-.
 interface Props {
@@ -29,8 +30,8 @@ const { caption } = Astro.props;
 	<svg class="sc-plot" viewBox="0 0 560 270" role="img" data-plot aria-labelledby="sc-title sc-desc">
 		<title id="sc-title">Two hours after one stressful moment</title>
 		<desc id="sc-desc">
-			A two-hour clock after a five-minute stressor. Top strip: nerves, heart and adrenaline, which rise within
-			seconds and are gone within minutes of the end. Bottom strip: cortisol, which starts to rise only after
+			A two-hour clock after a five-minute stressor, as laboratory stressors behave. Top strip: nerves, heart and
+			adrenaline, which respond first and are gone within minutes of the end. Bottom strip: cortisol, which starts to rise only after
 			about ten minutes, peaks 21 to 40 minutes after the start (after ACTH, which peaks at 11 to 20 minutes) and
 			takes about an hour to come back. Its rise is almost three times larger when the moment is both out of
 			your control and judged by others than when it is only one of the two, and it lasts longer.
@@ -56,7 +57,7 @@ const { caption } = Astro.props;
 	<p class="sc-caption">
 		{
 			caption ??
-				'One five-minute moment on a two-hour clock. Timings and sizes from a meta-analysis of 208 studies (Dickerson and Kemeny 2004): ACTH peaks 11–20 minutes after the start, cortisol 21–40 minutes after; cortisol rises by 0.32 of a standard deviation when the moment is out of your control, 0.35 when you are judged by others, and 0.92 when both, and stays up longer. Reported distress rose by about one standard deviation whatever the kind, and did not track cortisol. The curves’ shapes are schematic, drawn to those timings; the nerve trace is not to scale.'
+				'One five-minute moment on a two-hour clock, as laboratory stressors behave; nobody has measured a declined card. Timings and sizes from a meta-analysis of 208 laboratory studies (Dickerson and Kemeny 2004): cortisol peaks 21–40 minutes after the start, and ACTH 11–20 minutes after (in the 39 studies that measured it); cortisol rises by 0.32 of a standard deviation when the moment is out of your control, 0.35 when you are judged by others, and 0.92 when both, and stays up longer. In the 69 studies that measured distress, it rose by about one standard deviation, and studies with more distress showed no more cortisol. The curves’ shapes are schematic, drawn to those timings; the nerve trace is not to scale.'
 		}
 	</p>
 </section>
@@ -128,7 +129,7 @@ const { caption } = Astro.props;
 		text((xs(STRESS.acth_peak_lo) + xs(STRESS.acth_peak_hi)) / 2, ct.y0 + 25, 'peaks', 'sc-tick sc-mid');
 		el('line', { x1: xs(STRESS.cort_peak_lo), x2: xs(STRESS.cort_peak_hi), y1: ct.y1 + 5, y2: ct.y1 + 5, class: 'sc-peakwin' }, frame);
 		text(xs(STRESS.cort_peak_lo) - 6, ct.y1 + 9, 'cortisol peaks', 'sc-tick sc-accent sc-end sc-peaklabel');
-		text(m.l, nv.y0 - 12, 'nerves, heart, adrenaline · seconds', 'sc-tick sc-strip');
+		text(m.l, nv.y0 - 12, 'nerves, heart, adrenaline · fast', 'sc-tick sc-strip');
 		text(m.l, ct.y0 - 12, 'cortisol · minutes to hours', 'sc-tick sc-strip sc-accent');
 		el('line', { x1: m.l, x2: W - m.r, y1: nv.y1, y2: nv.y1, class: 'sc-axis' }, frame);
 		for (const v of [0.25, 0.5, 0.75, 1]) {
@@ -181,11 +182,11 @@ const { caption } = Astro.props;
 			q('[data-min]').textContent = show ? (t >= T_END ? '120' : String(Math.floor(t))) : '0';
 			q('[data-cort]').textContent = !show || c < 0.01 ? (show && t > 40 ? 'back near zero' : 'none yet') : `+${c.toFixed(2)}`;
 			q('[data-felt]').textContent = show
-				? 'About as bad whichever kind it was: distress rose by about one standard deviation (d = 1.04), and did not track cortisol.'
+				? 'About as bad whichever kind it was: across studies, distress rose by about one standard deviation (d = 1.04), and studies with more distress showed no more cortisol.'
 				: 'Choose what kind of moment it was, then press the button.';
 			q('[data-hint]').textContent =
 				!show ? 'Press to start the clock. Two hours run in about twelve seconds.'
-				: t < S ? 'The moment itself: heart and breathing pick up within seconds.'
+				: t < S ? 'The moment itself: the nerves and adrenaline respond first.'
 				: t < 11 ? 'It is over, and the nerves have already settled. Cortisol has barely started.'
 				: t < 21 ? 'ACTH from the pituitary is peaking. Cortisol is on its way.'
 				: t < 41 ? 'Cortisol peaks now, long after the moment has passed.'
