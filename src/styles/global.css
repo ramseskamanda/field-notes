@@ -1167,6 +1167,13 @@ button {
 	font-weight: 500;
 }
 
+/* The pinned first column's edge shadow on phones (see Phones) */
+@keyframes table-edge {
+	to {
+		opacity: 1;
+	}
+}
+
 /* Code */
 code {
 	font-family: var(--mono);
@@ -1441,8 +1448,9 @@ pre[data-language='plaintext'] {
 
 /* ----- Phones ----- */
 @media (max-width: 47.99rem) {
+	/* A table inside a fold-out bleeds too, as figures do: its padding below would otherwise take 40px from it. */
 	.prose .figure,
-	.prose > .table-wrap,
+	.prose .table-wrap,
 	.prose > pre {
 		margin-inline: calc(-1 * var(--gutter));
 	}
@@ -1470,13 +1478,104 @@ pre[data-language='plaintext'] {
 		border-inline: 0;
 	}
 
+	/* A shadow at the right edge while there is more to see; the left one is drawn at the pinned first column (below).
+	   The 1px at the bottom keeps Safari from clipping half of the last rule at the scroll box's edge. */
 	.table-wrap {
 		padding-inline: var(--gutter);
+		padding-bottom: 1px;
 		background:
-			linear-gradient(to right, var(--paper) 40%, transparent) left / 2.5rem 100% no-repeat local,
 			linear-gradient(to left, var(--paper) 40%, transparent) right / 2.5rem 100% no-repeat local,
-			linear-gradient(to right, rgb(11 11 11 / 0.1), transparent) left / 0.75rem 100% no-repeat scroll,
 			linear-gradient(to left, rgb(11 11 11 / 0.1), transparent) right / 0.75rem 100% no-repeat scroll;
+	}
+
+	/* Values stay whole; words wrap. Headers, row labels and sentences wrap instead of pushing the table sideways, each
+	   with a floor so no column turns into a tower of single words; a column of numbers keeps each value on one line.
+	   One size smaller and a tighter gap, so the wrapped tables are about as tall in all as before. No hyphenation
+	   inside tables. */
+	.table-wrap table {
+		font-size: 0.75rem;
+		hyphens: manual;
+	}
+
+	.table-wrap th,
+	.table-wrap td {
+		padding-right: 0.625rem;
+	}
+
+	.table-wrap thead th {
+		min-width: 0;
+		font-size: var(--fs-label);
+		text-wrap: balance;
+	}
+
+	.table-wrap td:first-child {
+		white-space: normal;
+	}
+
+	.table-wrap td:first-child:not(.cell-prose) {
+		min-width: 6.5rem;
+		text-wrap: balance;
+	}
+
+	.table-wrap td.cell-prose {
+		min-width: 7rem;
+	}
+
+	.table-wrap .katex {
+		white-space: nowrap;
+	}
+
+	/* A table still too wide keeps its first column in place while the rest scrolls under it, so each row keeps its
+	   label. The rules move from the table onto its cells, so the pinned column carries its own; its shadow covers
+	   the gutter to its left. */
+	.table-wrap table {
+		border-collapse: separate;
+		border-spacing: 0;
+		border-block: 0;
+	}
+
+	.table-wrap thead th {
+		border-top: 1px solid var(--ink);
+	}
+
+	.table-wrap tbody tr:last-child td {
+		border-bottom: 1px solid var(--ink);
+	}
+
+	.table-wrap th:first-child,
+	.table-wrap td:first-child {
+		position: sticky;
+		left: 0;
+		z-index: 1;
+		background: var(--paper);
+		box-shadow: calc(-1 * var(--gutter)) 0 0 var(--paper);
+	}
+
+	/* Once the table has moved, a shadow at the pinned column's edge, like the one at the scroll edge. Where scroll
+	   timelines aren't supported the edge stays clean. */
+	.table-wrap th:first-child::after,
+	.table-wrap td:first-child::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		bottom: -1px;
+		left: 100%;
+		width: 0.75rem;
+		background: linear-gradient(to right, rgb(11 11 11 / 0.1), transparent);
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	/* Longhands only: the build would fold a shorthand and the timeline into one declaration browsers reject. */
+	@supports (animation-timeline: scroll()) {
+		.table-wrap th:first-child::after,
+		.table-wrap td:first-child::after {
+			animation-name: table-edge;
+			animation-timing-function: linear;
+			animation-fill-mode: both;
+			animation-timeline: scroll(nearest inline);
+			animation-range: 0 1.5rem;
+		}
 	}
 
 	.prose {
