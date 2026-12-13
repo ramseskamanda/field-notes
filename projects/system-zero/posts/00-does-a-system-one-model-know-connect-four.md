@@ -26,7 +26,7 @@ A new kind of model appeared this year: the *decision model*, sometimes called a
 - **Open ones:** Liquid AI released small ones, d1-2B and d1-omni-600M, that run on a laptop in a fraction of a second.
 - **A hosted one:** TypeSafe's Jev costs about four cents per million input tokens.
 
-They arrived with a lot of excitement. [One evidence audit](https://arxiv.org/abs/2609.32160) counted 29 papers about these models within about a week of Jev's release. Of 27 papers that evaluated them, 12 gave no confidence intervals or significance tests, and at least 7 made choices after seeing their results.
+They arrived with a lot of excitement. [One evidence audit](https://arxiv.org/abs/2609.32160) found 29 papers about these models within about a week of Jev's release. Of 27 papers that evaluated them, 12 gave no confidence intervals or significance tests, and at least 7 made choices after seeing their results.
 
 The gap between the excitement and the evidence is what caught my interest. A model that doesn't chat but simply picks, in one fast pass, gives exactly the kind of answer a game-playing program needs: a probability for every legal move. And games are one of the few places where every pick can be checked against a perfect answer. So rather than add another claim about what these models can do, I wanted one careful measurement of what they know.
 
@@ -53,7 +53,6 @@ The three local models each see the board two ways, as a text grid or as a pictu
 
 **How I worked.**
 - **Rules first.** I wrote down what would count as a pass or a stop before any model saw a test position, and committed it to git.
-- **Who did what.** An AI coding agent (Claude Code) did most of the engineering and analysis. I made the calls on criteria, scope and money.
 - **Checking.** Independent passes of AI reviewers went over every step, each finding checked by a sceptical second agent. They didn't make it error-free, but they caught a lot (more below).
 - **Afterthoughts are marked.** Anything marked † was worked out after the results, and doesn't enter the verdict.
 - **The records.** The raw records of every run, and every dataset, come with this post as downloads (see "The records" at the end). The code, the spec and the lab notebook stay private.
