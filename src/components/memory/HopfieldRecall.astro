@@ -1,0 +1,506 @@
+---
+// Recall from a fragment: a Hopfield network (Hopfield 1982) of 144 binary neurons on a 12 × 12 grid of dots. Each
+// stored picture is written into every connection at once with Hebb's rule, W = (1/N) Σ ξξᵀ with a zero diagonal; recall
+// updates one neuron at a time, s_i ← sign(Σ_j W_ij s_j), until nothing changes. The reader damages the picture on the
+// grid (scrambles dots, erases half, or draws) and presses Recall; erased dots start at 0 (unknown) and take a side on
+// their first update. Adding random memories pushes the load P/N towards the limit for random patterns, about 0.14
+// (Amit, Gutfreund & Sompolinsky 1985); the pictures, which look alike, fail sooner. Computed in the page. Styles are
+// global, scoped under .hopf, prefixed hf-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="hopf" data-hopfield>
+	<div class="hf-head">
+		<p class="hf-label">Recall from a fragment</p>
+		<p class="hf-hint">Damage it, then recall</p>
+	</div>
+
+	<div class="hf-body">
+		<div class="hf-gridwrap">
+			<svg class="hf-grid" viewBox="0 0 240 240" role="img" aria-labelledby="hf-title hf-desc" data-grid>
+				<title id="hf-title">The network's 144 neurons</title>
+				<desc id="hf-desc">
+					A 12 by 12 grid of dots, one per neuron: a filled dot is a neuron that is on, an empty one is off, and a faint
+					dot is unknown. It starts showing one of four stored pictures, a house, a heart, a key and a sun. Damaged and
+					then recalled, the grid settles back into the nearest stored picture, one neuron at a time.
+				</desc>
+			</svg>
+		</div>
+
+		<div class="hf-side">
+			<p class="hf-cname">Stored memories</p>
+			<div class="hf-thumbs" data-thumbs></div>
+			<p class="hf-small">Tap one to put it on the grid.</p>
+			<div class="hf-load">
+				<div class="hf-meter" aria-hidden="true">
+					<span class="hf-meter-fill" data-fill></span>
+					<span class="hf-meter-limit" data-limit title="about 0.14 memories per neuron"></span>
+				</div>
+				<p class="hf-small" data-loadtext>&nbsp;</p>
+			</div>
+			<div class="hf-row">
+				<button type="button" class="hf-btn" data-add>Add 4 random memories</button>
+				<button type="button" class="hf-btn hf-quiet" data-reset>Start over</button>
+			</div>
+		</div>
+	</div>
+
+	<div class="hf-controls">
+		<button type="button" class="hf-btn" data-scramble>Scramble a quarter</button>
+		<button type="button" class="hf-btn" data-erase>Erase half</button>
+		<button type="button" class="hf-btn hf-primary" data-recall>Recall</button>
+		<span class="hf-small hf-drawhint">or draw on the dots</span>
+	</div>
+
+	<p class="hf-status" role="status" aria-live="polite" data-status>&nbsp;</p>
+
+	<p class="hf-caption">
+		{
+			caption ??
+				'A Hopfield network (1982): 144 neurons, each connected to every other. Every picture is stored in all the connections at once, by Hebb’s rule, and none of them has an address. Damage the picture on the grid and press Recall: one neuron at a time takes the side its connections vote for, and the grid falls back into the stored picture closest to it. Add random memories and recall starts to fail. For random patterns the limit is about 0.14 memories per neuron; these four pictures share a mostly empty background, so they blur sooner. A model computed in your browser, not a picture of the hippocampus.'
+		}
+	</p>
+</section>
+
+<script>
+	import { GLYPHS, SIZE } from './hopfield-glyphs';
+
+	const SVGNS = 'http://www.w3.org/2000/svg';
+	const N = SIZE * SIZE;
+	const LIMIT = 0.14; // about 0.14: Amit, Gutfreund & Sompolinsky 1985, random patterns, large N
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) => {
+		const e = document.createElementNS(SVGNS, tag);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		parent?.append(e);
+		return e;
+	};
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-hopfield]')) {
+		const grid = root.querySelector<SVGSVGElement>('[data-grid]')!;
+		const thumbs = root.querySelector<HTMLElement>('[data-thumbs]')!;
+		const q = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s)!;
+		const status = q('[data-status]');
+
+		// A small seeded generator so "random memories" are the same on every visit.
+		let seed = 20261213;
+		const rnd = () => {
+			seed = (seed * 1664525 + 1013904223) >>> 0;
+			return seed / 4294967296;
+		};
+
+		type Memory = { name: string; pattern: number[]; random: boolean };
+		let memories: Memory[] = [];
+		let W = new Float64Array(N * N);
+		let state: number[] = [];
+		let running = false;
+		let randomCount = 0;
+
+		const learn = () => {
+			W = new Float64Array(N * N);
+			for (const m of memories) {
+				const p = m.pattern;
+				for (let i = 0; i < N; i++) {
+					if (!p[i]) continue;
+					const row = i * N;
+					for (let j = 0; j < N; j++) if (i !== j) W[row + j] += (p[i] * p[j]) / N;
+				}
+			}
+		};
+		const overlap = (a: number[], b: number[]) => {
+			let s = 0;
+			for (let i = 0; i < N; i++) s += a[i] * b[i];
+			return s / N;
+		};
+
+		// --- the grid ------------------------------------------------------------------------------------------------
+		const PITCH = 240 / SIZE;
+		const dots: SVGCircleElement[] = [];
+		for (let i = 0; i < N; i++) {
+			const x = (i % SIZE) * PITCH + PITCH / 2;
+			const y = Math.floor(i / SIZE) * PITCH + PITCH / 2;
+			dots.push(el('circle', { cx: x, cy: y, r: 6.6, class: 'hf-dot' }, grid));
+		}
+		const ring = el('circle', { r: 9.5, class: 'hf-ring' }, grid);
+		ring.style.display = 'none';
+		const paint = () => {
+			for (let i = 0; i < N; i++) dots[i].setAttribute('class', state[i] > 0 ? 'hf-dot hf-on' : state[i] < 0 ? 'hf-dot' : 'hf-dot hf-unknown');
+		};
+
+		const thumb = (m: Memory, idx: number) => {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.className = 'hf-thumb';
+			b.setAttribute('aria-label', m.random ? `Put random memory ${idx + 1} on the grid` : `Put the ${m.name} on the grid`);
+			const s = document.createElementNS(SVGNS, 'svg');
+			s.setAttribute('viewBox', `0 0 ${SIZE} ${SIZE}`);
+			s.setAttribute('aria-hidden', 'true');
+			for (let i = 0; i < N; i++) {
+				if (m.pattern[i] > 0) el('rect', { x: i % SIZE, y: Math.floor(i / SIZE), width: 1, height: 1, class: 'hf-px' }, s);
+			}
+			b.append(s);
+			b.addEventListener('click', () => {
+				if (running) return;
+				state = m.pattern.slice();
+				paint();
+				say(m.random ? 'A random memory, intact.' : `The ${m.name}, intact. Now damage it.`);
+			});
+			return b;
+		};
+		const renderSide = () => {
+			thumbs.replaceChildren(...memories.map(thumb));
+			const load = memories.length / N;
+			q('[data-fill]').style.width = `${Math.min(load / 0.2, 1) * 100}%`;
+			q('[data-limit]').style.left = `${(LIMIT / 0.2) * 100}%`;
+			q('[data-loadtext]').textContent = `${memories.length} memories in 144 neurons: ${load.toFixed(3)} per neuron. The line marks about 0.14, the limit for random ones.`;
+			q<HTMLButtonElement>('[data-add]').disabled = memories.length + 4 > 0.2 * N;
+		};
+
+		const say = (s: string) => (status.textContent = s);
+		const verdict = () => {
+			let best = -2;
+			let who: Memory | null = null;
+			for (const m of memories) {
+				const o = overlap(state, m.pattern);
+				if (o > best) {
+					best = o;
+					who = m;
+				}
+			}
+			const pct = Math.round(((best + 1) / 2) * 100);
+			if (!who) return;
+			if (best > 0.97) say(who.random ? `Settled on a random memory, ${pct}% of dots right.` : `Recalled the ${who.name}: ${pct}% of dots right.`);
+			else if (best > 0.8) say(`Close to the ${who.random ? 'random memory' : who.name}, but ${100 - pct}% of dots wrong: memories are starting to blur.`);
+			else say('Settled on a blend that matches no stored memory: too many memories, or too little left of the picture.');
+		};
+
+		// --- recall, one neuron at a time ---------------------------------------------------------------------------
+		const recall = () => {
+			if (running) return;
+			running = true;
+			root.classList.add('hf-busy');
+			let order: number[] = [];
+			let flips = 0;
+			let sweeps = 0;
+			const step = () => {
+				if (!order.length) {
+					if (sweeps > 0 && flips === 0) return done();
+					if (sweeps >= 20) return done();
+					order = [...Array(N).keys()];
+					for (let k = N - 1; k > 0; k--) {
+						const j = Math.floor(rnd() * (k + 1));
+						[order[k], order[j]] = [order[j], order[k]];
+					}
+					flips = 0;
+					sweeps++;
+				}
+				const i = order.pop()!;
+				let h = 0;
+				const row = i * N;
+				for (let j = 0; j < N; j++) h += W[row + j] * state[j];
+				const next = h > 0 ? 1 : h < 0 ? -1 : state[i] || (rnd() < 0.5 ? 1 : -1);
+				if (next !== state[i]) {
+					state[i] = next;
+					flips++;
+					return { i, changed: true };
+				}
+				return { i, changed: false };
+			};
+			const done = () => {
+				running = false;
+				root.classList.remove('hf-busy');
+				ring.style.display = 'none';
+				paint();
+				verdict();
+				return null;
+			};
+			if (reduced) {
+				while (running) if (step() === null) break;
+				return;
+			}
+			const frame = () => {
+				if (!running) return;
+				// Visit neurons quickly, but show each change: up to 12 visits, stopping after 2 changes, per frame.
+				let changes = 0;
+				for (let k = 0; k < 12 && changes < 2; k++) {
+					const r = step();
+					if (r === null) return;
+					if (r && r.changed) {
+						changes++;
+						ring.setAttribute('cx', dots[r.i].getAttribute('cx')!);
+						ring.setAttribute('cy', dots[r.i].getAttribute('cy')!);
+						ring.style.display = '';
+					}
+				}
+				paint();
+				requestAnimationFrame(frame);
+			};
+			say('Recalling: each neuron takes the side its connections vote for…');
+			requestAnimationFrame(frame);
+		};
+
+		// --- damage --------------------------------------------------------------------------------------------------
+		q('[data-scramble]').addEventListener('click', () => {
+			if (running) return;
+			for (const i of [...Array(N).keys()].sort(() => rnd() - 0.5).slice(0, N / 4)) state[i] = state[i] ? -state[i] : rnd() < 0.5 ? 1 : -1;
+			paint();
+			say('A quarter of the dots flipped. Press Recall.');
+		});
+		let eraseSide = 0;
+		q('[data-erase]').addEventListener('click', () => {
+			if (running) return;
+			for (let i = 0; i < N; i++) {
+				const x = i % SIZE;
+				const y = Math.floor(i / SIZE);
+				const gone = [x >= SIZE / 2, y >= SIZE / 2, x < SIZE / 2, y < SIZE / 2][eraseSide % 4];
+				if (gone) state[i] = 0;
+			}
+			eraseSide++;
+			paint();
+			say('Half the picture erased: those neurons are unknown. Press Recall.');
+		});
+		q('[data-recall]').addEventListener('click', recall);
+
+		// --- drawing ---------------------------------------------------------------------------------------------------
+		let drawing: number | null = null;
+		const hit = (ev: PointerEvent) => {
+			const r = grid.getBoundingClientRect();
+			const x = Math.floor(((ev.clientX - r.left) / r.width) * SIZE);
+			const y = Math.floor(((ev.clientY - r.top) / r.height) * SIZE);
+			return x >= 0 && x < SIZE && y >= 0 && y < SIZE ? y * SIZE + x : -1;
+		};
+		grid.addEventListener('pointerdown', (ev) => {
+			if (running) return;
+			const i = hit(ev);
+			if (i < 0) return;
+			drawing = state[i] > 0 ? -1 : 1;
+			state[i] = drawing;
+			grid.setPointerCapture(ev.pointerId);
+			paint();
+			say('Drawing. Press Recall to see which memory your drawing is closest to.');
+		});
+		grid.addEventListener('pointermove', (ev) => {
+			if (drawing === null) return;
+			const i = hit(ev);
+			if (i >= 0 && state[i] !== drawing) {
+				state[i] = drawing;
+				paint();
+			}
+		});
+		const stop = () => (drawing = null);
+		grid.addEventListener('pointerup', stop);
+		grid.addEventListener('pointercancel', stop);
+
+		// --- memories ----------------------------------------------------------------------------------------------------
+		q('[data-add]').addEventListener('click', () => {
+			if (running) return;
+			for (let k = 0; k < 4; k++) {
+				randomCount++;
+				memories.push({ name: `random ${randomCount}`, random: true, pattern: Array.from({ length: N }, () => (rnd() < 0.5 ? 1 : -1)) });
+			}
+			learn();
+			renderSide();
+			say(`${memories.length} memories stored. Put a picture on the grid, damage it, and see if it still comes back.`);
+		});
+		const reset = () => {
+			if (running) return;
+			seed = 20261213;
+			randomCount = 0;
+			memories = GLYPHS.map((g) => ({ name: g.name, pattern: g.pattern.slice(), random: false }));
+			learn();
+			renderSide();
+			state = memories[0].pattern.slice();
+			paint();
+			say('Four pictures stored. The house is on the grid: damage it, then press Recall.');
+		};
+		q('[data-reset]').addEventListener('click', reset);
+		reset();
+	}
+</script>
+
+<style is:global>
+	.hopf {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.hopf .hf-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.hopf .hf-label,
+	.hopf .hf-cname {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.hopf .hf-hint {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.hopf .hf-body {
+		display: grid;
+		grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+		gap: 1.5rem;
+		align-items: start;
+		padding-top: 1.25rem;
+	}
+	@media (max-width: 560px) {
+		.hopf .hf-body {
+			grid-template-columns: 1fr;
+		}
+	}
+	.hopf .hf-grid {
+		display: block;
+		width: 100%;
+		max-width: 340px;
+		margin: 0 auto;
+		touch-action: none;
+		cursor: crosshair;
+		user-select: none;
+	}
+	.hopf.hf-busy .hf-grid {
+		cursor: progress;
+	}
+	.hopf .hf-dot {
+		fill: var(--paper, #fff);
+		stroke: var(--hole, #d6d5d0);
+		stroke-width: 1.25;
+		transition: fill 120ms ease, stroke 120ms ease;
+	}
+	.hopf .hf-dot.hf-on {
+		fill: var(--ink, #0b0b0b);
+		stroke: var(--ink, #0b0b0b);
+	}
+	.hopf .hf-dot.hf-unknown {
+		fill: var(--wash, #f3f3f1);
+		stroke: var(--wash, #f3f3f1);
+	}
+	.hopf .hf-ring {
+		fill: none;
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 1.75;
+		pointer-events: none;
+	}
+	.hopf .hf-side {
+		display: flex;
+		flex-direction: column;
+		gap: 0.625rem;
+	}
+	.hopf .hf-thumbs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
+	}
+	.hopf .hf-thumb {
+		width: 2.5rem;
+		height: 2.5rem;
+		padding: 0.25rem;
+		background: var(--paper, #fff);
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 3px;
+		cursor: pointer;
+	}
+	.hopf .hf-thumb:hover,
+	.hopf .hf-thumb:focus-visible {
+		border-color: var(--accent, #1f4ebf);
+	}
+	.hopf .hf-thumb svg {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+	.hopf .hf-px {
+		fill: var(--ink, #0b0b0b);
+	}
+	.hopf .hf-small {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.4;
+		color: var(--ink-3, #6b6a66);
+	}
+	.hopf .hf-meter {
+		position: relative;
+		height: 6px;
+		margin: 0.25rem 0 0.5rem;
+		background: var(--wash, #f3f3f1);
+		border-radius: 3px;
+	}
+	.hopf .hf-meter-fill {
+		position: absolute;
+		inset: 0 auto 0 0;
+		background: var(--accent, #1f4ebf);
+		border-radius: 3px;
+		transition: width 200ms ease;
+	}
+	.hopf .hf-meter-limit {
+		position: absolute;
+		top: -4px;
+		bottom: -4px;
+		width: 0;
+		border-left: 1.5px solid var(--ink, #0b0b0b);
+	}
+	.hopf .hf-row,
+	.hopf .hf-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.hopf .hf-controls {
+		padding-top: 1rem;
+	}
+	.hopf .hf-btn {
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		padding: 0.375rem 0.75rem;
+		color: var(--text, #1b1b19);
+		background: var(--paper, #fff);
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 999px;
+		cursor: pointer;
+	}
+	.hopf .hf-btn:hover,
+	.hopf .hf-btn:focus-visible {
+		border-color: var(--ink-3, #6b6a66);
+	}
+	.hopf .hf-btn:disabled {
+		color: var(--ink-4, #8a8984);
+		cursor: default;
+		border-color: var(--rule, #e4e3df);
+	}
+	.hopf .hf-btn.hf-primary {
+		color: var(--paper, #fff);
+		background: var(--accent, #1f4ebf);
+		border-color: var(--accent, #1f4ebf);
+	}
+	.hopf .hf-btn.hf-quiet {
+		border-color: transparent;
+		color: var(--ink-3, #6b6a66);
+	}
+	.hopf .hf-status {
+		min-height: 1.4em;
+		margin: 1rem 0 0;
+		font-size: var(--fs-ui, 0.9375rem);
+		color: var(--text, #1b1b19);
+	}
+	.hopf .hf-caption {
+		margin: 1rem 0 0;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+</style>

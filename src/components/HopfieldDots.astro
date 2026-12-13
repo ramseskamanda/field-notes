@@ -1,0 +1,381 @@
+---
+// Memory's card figure: a Hopfield network of 144 neurons, drawn as a 12 by 12 grid of dots (on: black; off: an empty
+// ring), holding part 1's four pictures (a house, a heart, a key, a sun) in its connections by Hebb's rule. Below the
+// grid, the four pictures it stores. Each picture in turn dissolves into a damaged copy of the next, with a fifth of
+// its dots flipped, and the network pulls it back one neuron at a time; every dot it corrects flashes blue. A press
+// damages the picture again. At that damage a simulation brings the right picture back about 19 times in 20 (92 to 99%
+// by picture); when the network settles somewhere else, the figure says so.
+
+interface Props {
+	compact?: boolean;
+}
+const { compact = false } = Astro.props;
+---
+
+<figure class="recall" data-recall data-compact={compact ? '' : undefined}>
+	<button class="recall-press" type="button" aria-label="Damage the picture" aria-describedby="recall-drawn recall-status">
+		<canvas class="recall-canvas" aria-hidden="true"></canvas>
+	</button>
+	<span class="sr-only" id="recall-drawn">
+		A grid of 12 by 12 dots, each a neuron that is on (black) or off (an empty ring), connected to every other. Below
+		it, the four small pictures the network stores: a house, a heart, a key and a sun. One picture at a time dissolves
+		into a damaged copy of the next, with a fifth of its dots flipped; then the neurons, one at a time, take the side
+		their connections vote for, each correction flashing blue, until the whole picture is back.
+	</span>
+	<figcaption>
+		<span class="recall-meta">
+			<span class="label">Live · a Hopfield network, 144 neurons</span>
+			<span class="label recall-status" id="recall-status" role="status" aria-live="off" data-status>Recalled · the house</span>
+		</span>
+		<span class="recall-caption">
+			{
+				compact
+					? 'Four pictures stored in the same connections, none at an address. Damage one and the network rebuilds it from what is left, one dot at a time. Press to damage it again.'
+					: 'A Hopfield network of 144 neurons stores four pictures, all of them in the same connections and none at an address. A fifth of a picture’s dots are flipped; then each neuron in turn takes the side its connections vote for, and every dot it corrects flashes blue, until the picture is whole again. Press to damage it again. A model from part 1.'
+			}
+		</span>
+	</figcaption>
+</figure>
+
+<script>
+	import { GLYPHS, SIZE } from './memory/hopfield-glyphs';
+
+	// --- the network --------------------------------------------------------------------------------------------------
+	const N = SIZE * SIZE;
+	const STORED = GLYPHS.map((g) => g.pattern);
+	const W = Array.from({ length: N }, () => new Float32Array(N)); // Hebb's rule, W_ii = 0
+	for (const p of STORED) for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (i !== j) W[i][j] += (p[i] * p[j]) / N;
+	const field = (s: Int8Array, i: number) => {
+		let h = 0;
+		for (let j = 0; j < N; j++) h += W[i][j] * s[j];
+		return h;
+	};
+	const shuffled = () => {
+		const a = Array.from({ length: N }, (_, i) => i);
+		for (let i = N - 1; i > 0; i--) {
+			const j = Math.floor(Math.random() * (i + 1));
+			[a[i], a[j]] = [a[j], a[i]];
+		}
+		return a;
+	};
+	const DAMAGE = Math.round(0.2 * N); // dots flipped in a damaged copy
+
+	// --- timing (real seconds) ----------------------------------------------------------------------------------------
+	const HOLD = 2.6; // a whole picture rests
+	const DISSOLVE = 1.1; // into the damaged copy of the next one
+	const PAUSE = 0.6; // before recall starts
+	const STEP = 0.075; // each correction; checking a neuron that is already right takes no time
+	const FLASH = 0.9; // a corrected dot fades from blue
+	const TAP = 0.35; // a press damages the picture this fast
+	const LABELS = GLYPHS.map((g) => `the ${g.name}`);
+
+	const css = getComputedStyle(document.documentElement);
+	const colour = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+	const C = {
+		ink: colour('--ink', '#0b0b0b'),
+		accent: colour('--accent', '#1f4ebf'),
+		hole: colour('--hole', '#d6d5d0'),
+		paper: colour('--paper', '#ffffff'),
+	};
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-recall]')) {
+		const press = root.querySelector<HTMLButtonElement>('.recall-press')!;
+		const canvas = root.querySelector('canvas')!;
+		const ctx = canvas.getContext('2d')!;
+		const status = root.querySelector<HTMLElement>('[data-status]')!;
+		const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		let size = 0;
+		const resize = () => {
+			const ratio = window.devicePixelRatio || 1;
+			size = canvas.clientWidth;
+			canvas.width = Math.round(size * ratio);
+			canvas.height = Math.round(size * ratio);
+			ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+		};
+
+		// --- state ---------------------------------------------------------------------------------------------------
+		type Phase = 'hold' | 'dissolve' | 'pause' | 'recall';
+		let target = 0; // the stored picture the current cue was made from
+		let s = Int8Array.from(STORED[0]); // the network's state
+		let phase: Phase = 'hold';
+		let clock = 0; // seconds into the phase
+		let from = s.slice(); // dissolve: the starting state, the cue and the order the dots change in
+		let cue = s.slice();
+		let order: number[] = [];
+		let changed = 0; // dissolve: dots changed so far
+		let queue: number[] = []; // recall: neurons still to check in this pass
+		let passFlips = 0;
+		let since = 0; // recall: seconds since the last correction
+		const flash = new Float32Array(N); // seconds since each dot was corrected (large: not recently)
+		flash.fill(99);
+		let recalled: number | null = 0; // which stored picture the network holds, or null
+		let dissolveFor = DISSOLVE;
+
+		const say = (text: string) => {
+			if (status.textContent !== text) status.textContent = text;
+		};
+		const match = () => STORED.findIndex((p) => p.every((v, i) => v === s[i]));
+		const wrong = () => {
+			const n = s.reduce((n, v, i) => n + (v !== STORED[target][i] ? 1 : 0), 0);
+			return `${n} dot${n === 1 ? '' : 's'} wrong`;
+		};
+		const damaged = (k: number) => {
+			const c = Int8Array.from(STORED[k]);
+			for (const i of shuffled().slice(0, DAMAGE)) c[i] = -c[i] as -1 | 1;
+			return c;
+		};
+		const begin = (p: Phase) => {
+			phase = p;
+			clock = 0;
+			if (p === 'recall') {
+				queue = shuffled();
+				passFlips = 0;
+				since = 0;
+				say(`Recalling · ${wrong()}`);
+			}
+			if (p === 'hold') {
+				recalled = match();
+				say(recalled >= 0 ? `Recalled · ${LABELS[recalled]}` : 'Stuck · a blend, not a stored picture');
+				if (recalled < 0) recalled = null;
+			}
+		};
+		// Start a dissolve from whatever is on the grid into a damaged copy of picture k.
+		const damage = (k: number, seconds: number) => {
+			target = k;
+			from = s.slice();
+			cue = damaged(k);
+			order = shuffled().filter((i) => from[i] !== cue[i]);
+			changed = 0;
+			recalled = null;
+			say(`Damaged · ${DAMAGE} of ${N} dots flipped`);
+			dissolveFor = seconds;
+			begin('dissolve');
+		};
+
+		// One step of recall: check neurons in random order until one changes or a whole pass changes nothing.
+		const correct = (): boolean => {
+			for (;;) {
+				if (!queue.length) {
+					if (!passFlips) return false; // settled
+					queue = shuffled();
+					passFlips = 0;
+				}
+				const i = queue.pop()!;
+				const v = field(s, i) >= 0 ? 1 : -1;
+				if (v !== s[i]) {
+					s[i] = v;
+					passFlips++;
+					flash[i] = 0;
+					return true;
+				}
+			}
+		};
+
+		// --- drawing -------------------------------------------------------------------------------------------------
+		const draw = () => {
+			ctx.clearRect(0, 0, size, size);
+			// The grid, with the four stored pictures in a row below it.
+			const pitch = (0.74 * size) / SIZE;
+			const left = (size - pitch * SIZE) / 2;
+			const top = 0.03 * size;
+			const onR = 0.36 * pitch;
+			const offR = 0.3 * pitch;
+			const line = Math.max(1, 0.05 * pitch);
+			ctx.lineWidth = line;
+			ctx.strokeStyle = C.hole;
+			ctx.beginPath();
+			for (let i = 0; i < N; i++) {
+				if (s[i] > 0) continue;
+				const x = left + (i % SIZE + 0.5) * pitch;
+				const y = top + (Math.floor(i / SIZE) + 0.5) * pitch;
+				ctx.moveTo(x + offR, y);
+				ctx.arc(x, y, offR, 0, 2 * Math.PI);
+			}
+			ctx.stroke();
+			ctx.fillStyle = C.ink;
+			ctx.beginPath();
+			for (let i = 0; i < N; i++) {
+				if (s[i] < 0) continue;
+				const x = left + (i % SIZE + 0.5) * pitch;
+				const y = top + (Math.floor(i / SIZE) + 0.5) * pitch;
+				ctx.moveTo(x + onR, y);
+				ctx.arc(x, y, onR, 0, 2 * Math.PI);
+			}
+			ctx.fill();
+			// Corrections fade from blue to their own colour.
+			ctx.fillStyle = C.accent;
+			for (let i = 0; i < N; i++) {
+				const a = reduced ? (flash[i] < 99 ? 1 : 0) : 1 - flash[i] / FLASH;
+				if (a <= 0) continue;
+				const x = left + (i % SIZE + 0.5) * pitch;
+				const y = top + (Math.floor(i / SIZE) + 0.5) * pitch;
+				ctx.globalAlpha = a;
+				ctx.beginPath();
+				ctx.arc(x, y, s[i] > 0 ? onR : offR, 0, 2 * Math.PI);
+				ctx.fill();
+			}
+			ctx.globalAlpha = 1;
+
+			// What it stores: each picture small, the one on the grid in black once it is whole.
+			const mini = Math.max(2.6, 0.0105 * size);
+			const gap = 3.2 * mini;
+			const width = STORED.length * SIZE * mini + (STORED.length - 1) * gap;
+			const y0 = top + SIZE * pitch + 0.06 * size;
+			for (let k = 0; k < STORED.length; k++) {
+				const x0 = (size - width) / 2 + k * (SIZE * mini + gap);
+				ctx.fillStyle = phase === 'hold' && recalled === k ? C.ink : C.hole;
+				ctx.beginPath();
+				for (let i = 0; i < N; i++) {
+					if (STORED[k][i] < 0) continue;
+					const x = x0 + (i % SIZE + 0.5) * mini;
+					const y = y0 + (Math.floor(i / SIZE) + 0.5) * mini;
+					ctx.moveTo(x + 0.42 * mini, y);
+					ctx.arc(x, y, 0.42 * mini, 0, 2 * Math.PI);
+				}
+				ctx.fill();
+			}
+		};
+
+		// --- one tick of time --------------------------------------------------------------------------------------------
+		const tick = (dt: number) => {
+			for (let i = 0; i < N; i++) if (flash[i] < 99) flash[i] += dt;
+			clock += dt;
+			if (phase === 'hold' && clock >= HOLD) damage((target + 1) % STORED.length, DISSOLVE);
+			else if (phase === 'dissolve') {
+				const want = Math.min(order.length, Math.round((clock / dissolveFor) * order.length));
+				for (; changed < want; changed++) s[order[changed]] = cue[order[changed]];
+				if (clock >= dissolveFor) {
+					s = cue.slice();
+					begin('pause');
+				}
+			} else if (phase === 'pause' && clock >= PAUSE) begin('recall');
+			else if (phase === 'recall') {
+				since += dt;
+				while (since >= STEP) {
+					since -= STEP;
+					if (!correct()) {
+						begin('hold');
+						return;
+					}
+					say(`Recalling · ${wrong()}`);
+				}
+			}
+		};
+
+		// --- the reader's hand -----------------------------------------------------------------------------------------
+		const act = () => {
+			status.setAttribute('aria-live', 'polite');
+			if (!reduced) {
+				damage(target, TAP);
+				return;
+			}
+			// Without motion, each press is one step: damage the picture, then recall it at once, corrections in blue.
+			flash.fill(99);
+			if (phase === 'hold') {
+				damage((target + 1) % STORED.length, 0); // the next picture, as the animation does
+				s = cue.slice();
+				phase = 'pause';
+			} else {
+				queue = shuffled();
+				passFlips = 0;
+				while (correct());
+				begin('hold');
+			}
+			draw();
+		};
+		press.addEventListener('click', act);
+
+		resize();
+		new ResizeObserver(() => {
+			resize();
+			draw();
+		}).observe(canvas);
+		draw();
+		if (reduced) continue;
+
+		let visible = true;
+		let running = false;
+		let then = 0;
+		const frame = (stamp: number) => {
+			if (!visible) {
+				running = false;
+				return;
+			}
+			tick(Math.min(0.1, (stamp - then) / 1000)); // a long gap (a background tab) is not caught up
+			then = stamp;
+			draw();
+			requestAnimationFrame(frame);
+		};
+		new IntersectionObserver(([entry]) => {
+			visible = entry.isIntersecting;
+			if (visible && !running) {
+				running = true;
+				then = performance.now();
+				requestAnimationFrame(frame);
+			}
+		}).observe(canvas);
+	}
+</script>
+
+<style>
+	.recall {
+		width: min(100%, 26rem);
+		margin: 0;
+	}
+	@media (min-width: 60rem) {
+		.recall {
+			width: clamp(17rem, 29vw, 26rem);
+		}
+	}
+	.recall[data-compact] {
+		width: min(100%, 23.5rem);
+	}
+	.recall-press {
+		display: block;
+		width: 100%;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+		touch-action: pan-y;
+		user-select: none;
+		-webkit-user-select: none;
+		-webkit-tap-highlight-color: transparent;
+	}
+	.recall-press:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 6px;
+	}
+	.recall-canvas {
+		display: block;
+		width: 100%;
+		aspect-ratio: 1;
+	}
+	figcaption {
+		display: grid;
+		gap: 0.4rem;
+		margin-top: 1.25rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule);
+		color: var(--ink-3);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.45;
+		text-wrap: pretty;
+	}
+	.recall-meta {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.25rem 1rem;
+	}
+	.recall .label {
+		margin: 0;
+	}
+	.recall-status {
+		color: var(--accent);
+		font-variant-numeric: tabular-nums;
+	}
+</style>

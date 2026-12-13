@@ -1,0 +1,513 @@
+---
+// The coincidence detector: an NMDA receptor passes calcium only when glutamate has been released onto it AND the
+// receiving membrane is depolarised, because at rest a magnesium ion plugs its pore. The share of channels free of
+// magnesium follows Jahr & Stevens (1990), B(V) = 1 / (1 + exp(−kV)·[Mg]/K); calcium flow through open channels is taken
+// as B(V)·(E − V), with the calcium reversal E as in Shouval, Bear & Cooper (2002). The reader sets the voltage and
+// releases glutamate; each release adds calcium, and the synapse's strength moves after the calcium-control idea: a
+// little calcium does nothing, a moderate amount weakens the synapse, a lot strengthens it (thresholds illustrative,
+// scaled after Shouval et al.). Constants come from nmda-data.ts. Styles are global, scoped under .coinc, prefixed cd-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="coinc" data-coinc>
+	<div class="cd-head">
+		<p class="cd-label">The coincidence detector</p>
+		<p class="cd-hint">Set the voltage, release glutamate</p>
+	</div>
+
+	<div class="cd-body">
+		<svg class="cd-syn" viewBox="0 0 300 260" role="img" aria-labelledby="cd-t1 cd-d1" data-syn>
+			<title id="cd-t1">A synapse with two kinds of glutamate receptor</title>
+			<desc id="cd-d1">
+				A schematic synapse. At the top, the sending neuron's terminal releases glutamate, drawn as small dots, into the
+				narrow gap. At the bottom, the receiving neuron's membrane holds two receptors. The AMPA receptor opens whenever
+				glutamate binds it and lets sodium in. The NMDA receptor also needs glutamate, but at rest a magnesium ion sits in
+				its pore; only when the membrane is depolarised does the magnesium leave, and then calcium flows in.
+			</desc>
+		</svg>
+		<svg class="cd-plot" viewBox="0 0 300 260" role="img" aria-labelledby="cd-t2 cd-d2" data-plot>
+			<title id="cd-t2">Magnesium block against voltage</title>
+			<desc id="cd-d2">
+				Two curves against the membrane's voltage, from −90 to +20 millivolts. The share of NMDA channels free of
+				magnesium is near zero at rest, about −65 millivolts, and rises steeply above −50. The calcium that could flow
+				through them, which also depends on the pull on calcium, rises from almost nothing at rest to its most near 0 to
+				+20 millivolts. A dot marks the voltage chosen.
+			</desc>
+		</svg>
+	</div>
+
+	<div class="cd-slide">
+		<label class="cd-cname" for="cd-range">Voltage of the receiving neuron</label>
+		<input id="cd-range" class="cd-range" type="range" min="-90" max="20" step="1" value="-65" data-range />
+		<output class="cd-value" for="cd-range" data-value>&nbsp;</output>
+	</div>
+	<div class="cd-row">
+		<button type="button" class="cd-btn cd-primary" data-release>Release glutamate</button>
+		<button type="button" class="cd-btn" data-fire>Release while it fires</button>
+		<button type="button" class="cd-btn cd-quiet" data-reset>Reset the synapse</button>
+	</div>
+
+	<div class="cd-stats" role="status" aria-live="polite">
+		<div class="cd-stat">
+			<p class="cd-stat-label">Magnesium plug</p>
+			<p class="cd-stat-value" data-plug>&nbsp;</p>
+			<p class="cd-stat-note">of NMDA channels blocked</p>
+		</div>
+		<div class="cd-stat">
+			<p class="cd-stat-label">Calcium in, last release</p>
+			<p class="cd-stat-value" data-ca>—</p>
+			<p class="cd-stat-note" data-ca-note>no glutamate yet</p>
+		</div>
+		<div class="cd-stat">
+			<p class="cd-stat-label">Synapse strength</p>
+			<div class="cd-meter" aria-hidden="true"><span class="cd-zero"></span><span class="cd-fill" data-fill></span></div>
+			<p class="cd-stat-note" data-w>unchanged</p>
+		</div>
+	</div>
+
+	<p class="cd-caption">
+		{
+			caption ??
+				'An NMDA receptor opens only when two things happen together: glutamate from the sending neuron, and a depolarised receiving neuron, which pulls the magnesium ion out of its pore. Release glutamate at rest and only the AMPA receptor answers; depolarise the membrane first, or release while it fires, and calcium pours in. A modest dose of calcium weakens the synapse, a large one strengthens it. The block follows Jahr & Stevens (1990), with 1 mM magnesium outside, and calcium’s pull as in Shouval, Bear & Cooper (2002); the thresholds for weakening and strengthening are illustrative, scaled after theirs. A schematic, not to scale.'
+		}
+	</p>
+</section>
+
+<script>
+	import { NMDA } from './nmda-data';
+
+	const SVGNS = 'http://www.w3.org/2000/svg';
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) => {
+		const e = document.createElementNS(SVGNS, tag);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		parent?.append(e);
+		return e;
+	};
+
+	// Share of channels free of magnesium (Jahr & Stevens 1990) and the relative calcium flow through them.
+	const free = (v: number) => 1 / (1 + Math.exp(-NMDA.k * v) * (NMDA.mg / NMDA.K));
+	const caFlow = (v: number) => free(v) * (NMDA.eCa - v);
+	let caMax = 0;
+	for (let v = -90; v <= 20; v += 0.5) caMax = Math.max(caMax, caFlow(v));
+	const caRel = (v: number) => caFlow(v) / caMax;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-coinc]')) {
+		const syn = root.querySelector<SVGSVGElement>('[data-syn]')!;
+		const plot = root.querySelector<SVGSVGElement>('[data-plot]')!;
+		const range = root.querySelector<HTMLInputElement>('[data-range]')!;
+		const q = (s: string) => root.querySelector<HTMLElement>(s)!;
+
+		// --- the synapse -------------------------------------------------------------------------------------------
+		el('path', { d: 'M40,10 C40,70 60,88 150,88 C240,88 260,70 260,10', class: 'cd-pre' }, syn);
+		for (const [x, y] of [[112, 48], [142, 40], [172, 50], [198, 40], [128, 68], [160, 70]]) el('circle', { cx: x, cy: y, r: 9, class: 'cd-ves' }, syn);
+		const t1 = el('text', { x: 150, y: 24, class: 'cd-tag cd-mid' }, syn);
+		t1.textContent = 'sending neuron';
+		el('path', { d: 'M20,250 L20,170 L280,170 L280,250', class: 'cd-post' }, syn);
+		const t2 = el('text', { x: 150, y: 246, class: 'cd-tag cd-mid' }, syn);
+		t2.textContent = 'receiving neuron';
+		const volt = el('text', { x: 150, y: 228, class: 'cd-tag cd-mid cd-volt' }, syn);
+		// Receptors: AMPA left, NMDA right, each a channel through the membrane.
+		const receptor = (x: number, name: string) => {
+			el('rect', { x: x - 22, y: 150, width: 16, height: 44, rx: 5, class: 'cd-rec' }, syn);
+			el('rect', { x: x + 6, y: 150, width: 16, height: 44, rx: 5, class: 'cd-rec' }, syn);
+			const t = el('text', { x, y: 212, class: 'cd-tag cd-mid' }, syn);
+			t.textContent = name;
+		};
+		receptor(95, 'AMPA');
+		receptor(205, 'NMDA');
+		const mg = el('circle', { cx: 205, cy: 164, r: 6, class: 'cd-mg' }, syn);
+		const mgl = el('text', { x: 232, y: 140, class: 'cd-tag' }, syn);
+		mgl.textContent = 'Mg²⁺';
+		const glu = el('g', {}, syn);
+		const ions = el('g', {}, syn);
+
+		// --- the plot ----------------------------------------------------------------------------------------------
+		const m = { l: 34, r: 10, t: 16, b: 34 };
+		const xs = (v: number) => m.l + ((v + 90) / 110) * (300 - m.l - m.r);
+		const ys = (f: number) => 260 - m.b - f * (260 - m.t - m.b);
+		for (const f of [0, 0.5, 1]) {
+			el('line', { x1: m.l, x2: 300 - m.r, y1: ys(f), y2: ys(f), class: f ? 'cd-grid' : 'cd-axis' }, plot);
+			const t = el('text', { x: m.l - 6, y: ys(f) + 4, class: 'cd-tick cd-end' }, plot);
+			t.textContent = f === 1 ? 'all' : f === 0.5 ? 'half' : '0';
+		}
+		for (const v of [-80, -60, -40, -20, 0, 20]) {
+			el('line', { x1: xs(v), x2: xs(v), y1: ys(0), y2: ys(0) + 4, class: 'cd-axis' }, plot);
+			const t = el('text', { x: xs(v), y: ys(0) + 16, class: 'cd-tick cd-mid' }, plot);
+			t.textContent = v === 0 ? '0 mV' : `${v < 0 ? '−' : '+'}${Math.abs(v)}`;
+		}
+		el('line', { x1: xs(NMDA.rest), x2: xs(NMDA.rest), y1: ys(0), y2: ys(1), class: 'cd-rest' }, plot);
+		const rl = el('text', { x: xs(NMDA.rest) + 4, y: ys(1) + 10, class: 'cd-tick' }, plot);
+		rl.textContent = 'rest';
+		let p1 = '';
+		let p2 = '';
+		for (let v = -90; v <= 20.01; v += 1) {
+			p1 += `${xs(v).toFixed(1)},${ys(free(v)).toFixed(1)} `;
+			p2 += `${xs(v).toFixed(1)},${ys(caRel(v)).toFixed(1)} `;
+		}
+		el('polyline', { points: p1, class: 'cd-c1' }, plot);
+		el('polyline', { points: p2, class: 'cd-c2' }, plot);
+		for (const [i, t] of ['channels free', 'of Mg²⁺'].entries()) {
+			const l1 = el('text', { x: xs(-22) + 8, y: ys(free(-22)) + 16 + i * 13, class: 'cd-tick cd-l1' }, plot);
+			l1.textContent = t;
+		}
+		for (const [i, t] of ['calcium that', 'can flow'].entries()) {
+			const l2 = el('text', { x: xs(-62), y: ys(0.8) + i * 13, class: 'cd-tick cd-l2' }, plot);
+			l2.textContent = t;
+		}
+		const guide = el('line', { class: 'cd-guide' }, plot);
+		const dot1 = el('circle', { r: 4.5, class: 'cd-dot1' }, plot);
+		const dot2 = el('circle', { r: 4.5, class: 'cd-dot2' }, plot);
+
+		// --- state ----------------------------------------------------------------------------------------------------
+		let v = Number(range.value);
+		let w = 0; // synapse strength change, −1..1 shown as a meter around the middle
+		let busy = false;
+
+		const render = () => {
+			const b = free(v);
+			q('[data-value]').textContent = `${v !== Number(range.value) ? 'firing ' : ''}${v < 0 ? '−' : v > 0 ? '+' : ''}${Math.abs(v)} mV`;
+			q('[data-plug]').textContent = `${Math.round((1 - b) * 100)}%`;
+			volt.textContent = v <= NMDA.rest + 5 ? 'at rest' : v < -35 ? 'partly depolarised' : 'depolarised';
+			// The magnesium ion sits in the pore when most channels are blocked, and drifts out as the block lifts.
+			mg.setAttribute('cy', String(164 - 34 * b));
+			mg.setAttribute('cx', String(205 + 16 * b));
+			guide.setAttribute('x1', String(xs(v)));
+			guide.setAttribute('x2', String(xs(v)));
+			guide.setAttribute('y1', String(ys(0)));
+			guide.setAttribute('y2', String(ys(1)));
+			dot1.setAttribute('cx', String(xs(v)));
+			dot1.setAttribute('cy', String(ys(b)));
+			dot2.setAttribute('cx', String(xs(v)));
+			dot2.setAttribute('cy', String(ys(caRel(v))));
+			const fill = q('[data-fill]');
+			fill.style.left = w >= 0 ? '50%' : `${50 + w * 50}%`;
+			fill.style.width = `${Math.abs(w) * 50}%`;
+			fill.classList.toggle('cd-down', w < 0);
+			q('[data-w]').textContent = Math.abs(w) < 0.005 ? 'unchanged' : w > 0 ? `stronger (+${Math.round(w * 100)})` : `weaker (−${Math.round(-w * 100)})`;
+		};
+
+		// One release: glutamate drifts across the gap; AMPA lets sodium in; NMDA lets calcium in if unblocked.
+		const release = (vRelease: number) => {
+			if (busy) return;
+			busy = true;
+			const ca = caRel(vRelease);
+			const T = NMDA.theta;
+			let verdict: string;
+			if (ca < T.d) verdict = 'too little to change the synapse';
+			else if (ca < T.p) verdict = 'a moderate dose: the synapse weakens';
+			else verdict = 'a large dose: the synapse strengthens';
+			q('[data-ca]').textContent = `${Math.round(ca * 100)}%`;
+			q('[data-ca-note]').textContent = `of the most · ${verdict}`;
+			const dw = ca < T.d ? 0 : ca < T.p ? -0.12 * ((ca - T.d) / (T.p - T.d) + 0.5) : 0.2 * (0.5 + (ca - T.p) / (1 - T.p));
+			glu.replaceChildren();
+			ions.replaceChildren();
+			const dots = Array.from({ length: 14 }, (_, i) => el('circle', { cx: 120 + (i % 7) * 10, cy: 92, r: 2.6, class: 'cd-glu' }, glu));
+			const nNa = 5;
+			const nCa = Math.round(ca * 7);
+			const na = Array.from({ length: nNa }, () => el('circle', { cx: 95, cy: 140, r: 2.6, class: 'cd-na', opacity: 0 }, ions));
+			const cas = Array.from({ length: nCa }, () => el('circle', { cx: 205, cy: 140, r: 3, class: 'cd-ca', opacity: 0 }, ions));
+			const start = performance.now();
+			const dur = reduced ? 1 : 1400;
+			const frame = (now: number) => {
+				const t = Math.min((now - start) / dur, 1);
+				dots.forEach((d, i) => {
+					const tx = i % 2 ? 95 : 205;
+					const k = Math.min(t * 1.8, 1);
+					d.setAttribute('cx', String(120 + (i % 7) * 10 + (tx - 120 - (i % 7) * 10) * k * 0.6 + Math.sin(i * 7 + t * 6) * 3));
+					d.setAttribute('cy', String(92 + 52 * k));
+					d.setAttribute('opacity', String(t < 0.85 ? 1 : (1 - t) / 0.15));
+				});
+				const flow = Math.max(0, (t - 0.45) / 0.55);
+				na.forEach((d, i) => {
+					const s = Math.max(0, Math.min(1, flow * 1.6 - i * 0.12));
+					d.setAttribute('cy', String(140 + 70 * s));
+					d.setAttribute('cx', String(95 + (i - 2) * 4));
+					d.setAttribute('opacity', String(s > 0 && s < 1 ? 1 : 0));
+				});
+				cas.forEach((d, i) => {
+					const s = Math.max(0, Math.min(1, flow * 1.6 - i * 0.1));
+					d.setAttribute('cy', String(140 + 70 * s));
+					d.setAttribute('cx', String(205 + (i - 3) * 4));
+					d.setAttribute('opacity', String(s > 0 && s < 1 ? 1 : 0));
+				});
+				if (t < 1) requestAnimationFrame(frame);
+				else {
+					w = Math.max(-1, Math.min(1, w + dw));
+					busy = false;
+					v = Number(range.value);
+					render();
+				}
+			};
+			requestAnimationFrame(frame);
+		};
+
+		range.addEventListener('input', () => {
+			v = Number(range.value);
+			render();
+		});
+		q('[data-release]').addEventListener('click', () => release(v));
+		q('[data-fire]').addEventListener('click', () => {
+			// Firing: the membrane is briefly depolarised by the neuron's own spike, here to −10 mV (illustrative), during the release.
+			v = NMDA.fireV;
+			render();
+			release(NMDA.fireV);
+		});
+		q('[data-reset]').addEventListener('click', () => {
+			w = 0;
+			q('[data-ca]').textContent = '—';
+			q('[data-ca-note]').textContent = 'no glutamate yet';
+			render();
+		});
+		render();
+	}
+</script>
+
+<style is:global>
+	.coinc {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.coinc .cd-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.coinc .cd-label,
+	.coinc .cd-stat-label,
+	.coinc .cd-cname {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.coinc .cd-hint {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.coinc .cd-body {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 1rem;
+		padding-top: 1rem;
+	}
+	@media (max-width: 560px) {
+		.coinc .cd-body {
+			grid-template-columns: 1fr;
+		}
+	}
+	.coinc .cd-body svg {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.coinc .cd-pre {
+		fill: var(--wash, #f3f3f1);
+		stroke: var(--ink-3, #6b6a66);
+		stroke-width: 1;
+	}
+	.coinc .cd-post {
+		fill: var(--wash, #f3f3f1);
+		stroke: var(--ink-3, #6b6a66);
+		stroke-width: 1;
+	}
+	.coinc .cd-ves {
+		fill: var(--paper, #fff);
+		stroke: var(--ink-3, #6b6a66);
+		stroke-width: 1;
+	}
+	.coinc .cd-rec {
+		fill: var(--paper, #fff);
+		stroke: var(--ink-2, #52514e);
+		stroke-width: 1.25;
+	}
+	.coinc .cd-mg {
+		fill: var(--ink, #0b0b0b);
+		transition: cx 300ms ease, cy 300ms ease;
+	}
+	.coinc .cd-glu {
+		fill: var(--accent, #1f4ebf);
+		opacity: 0.85;
+	}
+	.coinc .cd-na {
+		fill: var(--ink-3, #6b6a66);
+	}
+	.coinc .cd-ca {
+		fill: var(--accent, #1f4ebf);
+	}
+	.coinc .cd-tag {
+		font-size: 11px;
+		fill: var(--ink-3, #6b6a66);
+	}
+	.coinc .cd-volt {
+		fill: var(--ink-2, #52514e);
+	}
+	.coinc .cd-mid {
+		text-anchor: middle;
+	}
+	.coinc .cd-end {
+		text-anchor: end;
+	}
+	.coinc .cd-grid {
+		stroke: var(--rule, #e4e3df);
+		stroke-width: 1;
+	}
+	.coinc .cd-axis {
+		stroke: var(--ink-3, #6b6a66);
+		stroke-width: 1;
+	}
+	.coinc .cd-rest {
+		stroke: var(--ink-4, #8a8984);
+		stroke-width: 1;
+		stroke-dasharray: 3 3;
+	}
+	.coinc .cd-tick {
+		font-size: 11px;
+		fill: var(--ink-3, #6b6a66);
+	}
+	.coinc .cd-c1 {
+		fill: none;
+		stroke: var(--ink, #0b0b0b);
+		stroke-width: 1.75;
+	}
+	.coinc .cd-c2 {
+		fill: none;
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 1.75;
+	}
+	.coinc .cd-l1 {
+		fill: var(--ink, #0b0b0b);
+	}
+	.coinc .cd-l2 {
+		fill: var(--accent, #1f4ebf);
+	}
+	.coinc .cd-guide {
+		stroke: var(--ink-4, #8a8984);
+		stroke-width: 1;
+	}
+	.coinc .cd-dot1 {
+		fill: var(--ink, #0b0b0b);
+	}
+	.coinc .cd-dot2 {
+		fill: var(--accent, #1f4ebf);
+	}
+	.coinc .cd-slide {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		align-items: center;
+		gap: 0.75rem;
+		padding-top: 1rem;
+	}
+	@media (max-width: 560px) {
+		.coinc .cd-slide {
+			grid-template-columns: 1fr auto;
+		}
+		.coinc .cd-slide .cd-cname {
+			grid-column: 1 / -1;
+		}
+	}
+	.coinc .cd-range {
+		width: 100%;
+		accent-color: var(--accent, #1f4ebf);
+	}
+	.coinc .cd-value {
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-small, 0.8125rem);
+		min-width: 4.5rem;
+		text-align: right;
+	}
+	.coinc .cd-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		padding-top: 0.75rem;
+	}
+	.coinc .cd-btn {
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		padding: 0.375rem 0.75rem;
+		color: var(--text, #1b1b19);
+		background: var(--paper, #fff);
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 999px;
+		cursor: pointer;
+	}
+	.coinc .cd-btn:hover,
+	.coinc .cd-btn:focus-visible {
+		border-color: var(--ink-3, #6b6a66);
+	}
+	.coinc .cd-btn.cd-primary {
+		color: var(--paper, #fff);
+		background: var(--accent, #1f4ebf);
+		border-color: var(--accent, #1f4ebf);
+	}
+	.coinc .cd-btn.cd-quiet {
+		border-color: transparent;
+		color: var(--ink-3, #6b6a66);
+	}
+	.coinc .cd-stats {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 1rem;
+		padding-top: 1.25rem;
+	}
+	@media (max-width: 560px) {
+		.coinc .cd-stats {
+			grid-template-columns: 1fr;
+		}
+	}
+	.coinc .cd-stat-value {
+		margin: 0.25rem 0 0;
+		font-size: 1.375rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.coinc .cd-stat-note {
+		margin: 0.125rem 0 0;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.4;
+		color: var(--ink-3, #6b6a66);
+	}
+	.coinc .cd-meter {
+		position: relative;
+		height: 8px;
+		margin: 0.75rem 0 0.5rem;
+		background: var(--wash, #f3f3f1);
+		border-radius: 4px;
+	}
+	.coinc .cd-meter .cd-zero {
+		position: absolute;
+		left: 50%;
+		top: -4px;
+		bottom: -4px;
+		border-left: 1px solid var(--ink-3, #6b6a66);
+	}
+	.coinc .cd-fill {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		background: var(--accent, #1f4ebf);
+		border-radius: 4px;
+		transition: width 300ms ease, left 300ms ease;
+	}
+	.coinc .cd-fill.cd-down {
+		background: var(--ink-2, #52514e);
+	}
+	.coinc .cd-caption {
+		margin: 1.25rem 0 0;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+</style>

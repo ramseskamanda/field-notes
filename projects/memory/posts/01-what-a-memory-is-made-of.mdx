@@ -1,0 +1,218 @@
+---
+title: "What a memory is made of"
+description: "What kinds of memory does a brain keep, how long does each last, and what physically changes when something is remembered? From the forgetting curve to a synapse that strengthens, cells that hold one memory, and a network that rebuilds a whole picture from a fragment."
+date: 2026-12-13
+part: 1
+draft: false
+---
+
+import CoincidenceDetector from '../site/src/components/CoincidenceDetector.astro';
+import HopfieldRecall from '../site/src/components/HopfieldRecall.astro';
+
+# What a memory is made of
+
+*Memory, part 1. December 2026.*
+
+**Short version:** a brain keeps many memories, each on its own clock: a glimpse that lasts under a second, a handful of items held for seconds, and memories of facts, events and skills that can last a lifetime. Long-term memories are written into synapses. When the sending and the receiving neuron are active together, a receptor that works as a coincidence detector lets calcium in, and the synapse strengthens: for an hour on what is already there, for days to months if new proteins are made. A memory lives in a small set of cells spread across several regions, and it is read by content, not by address: a fragment brings back the whole. Counting synapses suggests room for tens of terabytes; the best estimate of what a person actually keeps is about a hundred megabytes. Neither number means what it would on a drive.
+
+## A new series
+
+A computer keeps two kinds of memory, for good engineering reasons. **RAM** is fast, small and volatile: it holds what the processor is working on, and it is wiped when the power goes. An **SSD** is slower and much larger, and it keeps what it is given for years; anything on it has to be copied into RAM before it can be used. It is tempting to map a brain onto that split. Working memory would be the RAM, long-term memory the drive, and sleep the nightly backup. It is just as tempting to map a language model onto it: the context window as RAM, the weights as the drive, a document search as a file system.
+
+**Memory** takes the metaphor seriously enough to test it. It has three movements:
+
+1. **How a brain remembers** (parts 1 to 3): what a memory is made of; how a new memory lasts a lifetime, and what sleep has to do with it; how the brain holds a thought for a few seconds, rewrites old memories, and forgets on purpose.
+2. **How frontier language models remember** (parts 4 to 7): in their weights, in their context window, in the stores bolted onto them, and when someone tries to change what a finished model knows.
+3. **RAM or SSD?** (part 8): every property the metaphor implies, tested against the brain and against the models.
+
+Two of my other series touch memory, and this one links to them rather than repeating them. Breadboard Brain builds synapses that change with use as circuits you can play with, in [Synapses that change](https://ramseskamanda.github.io/field-notes/breadboard-brain/synapses/). Continuous Learning asks where a model could keep learning after it ships; its [second part](https://ramseskamanda.github.io/field-notes/continuous-learning/state/) explains what a model carries in its context while it reads.
+
+This first part is a parts list. Which memories does a brain keep, and for how long? What physically changes when something is remembered? Where does a memory live, how is it read, and how much fits? Every number below comes from a source I checked, linked where it appears. Every drawing is my own, and the two live figures run small published models in your browser.
+
+## Many memories, many clocks
+
+"Memory" is several things. In 1968 Richard Atkinson and Richard Shiffrin drew the arrangement that came to be called the modal model: short-lived sensory memories, a short-term store, and a relatively permanent long-term memory, with rehearsal moving information from one to the next ([Atkinson & Shiffrin 1968](https://doi.org/10.1016/S0079-7421(08)60422-3); described in their own [2016 retrospective](https://doi.org/10.1017/CBO9781316422250.025)). The boxes have been redrawn many times since, but each kind of memory still has its own clock.
+
+**A glimpse.** In 1960 George Sperling flashed a grid of 12 characters for a twentieth of a second. Asked for all of them, people reported slightly more than four. But if a tone just after the flash told them which row of four to report, they got 76% of that row right, so about 9 of the 12 characters must have been there to read. The advantage lasted a few tenths of a second and was gone within a second ([Sperling 1960](https://doi.org/10.1037/h0093759)). A glimpse is held whole, briefly, and then most of it is lost.
+
+**A few seconds.** In 1959 Lloyd and Margaret Peterson read people three consonants, then had them count backwards in threes so they couldn't rehearse. After 3 seconds, people recalled the letters about 80% of the time; after 18 seconds, under 10% ([Peterson & Peterson 1959](https://doi.org/10.1037/h0049234); values read off their figure). How much fits in this short-term store is a famous number with a footnote. George Miller's "magical number seven" was about items, not bits, and he suspected that the sevens he found in different experiments were a coincidence ([Miller 1956](https://doi.org/10.1037/h0043158)). Nelson Cowan later argued that when people can't rehearse or group items into larger chunks, the real limit averages about four chunks ([Cowan 2001](https://doi.org/10.1017/S0140525X01003922)).
+
+**A workspace.** Short-term memory is not only a waiting room. Alan Baddeley and Graham Hitch recast it as **working memory**: an attentional controller with two helpers, one holding speech-like material and one holding visual and spatial material ([Baddeley & Hitch 1974](https://doi.org/10.1016/S0079-7421(08)60452-1)); Baddeley later added a fourth part that binds them into episodes ([Baddeley 2000](https://doi.org/10.1016/S1364-6613(00)01538-2)). Part 3 comes back to it.
+
+**A lifetime, in several kinds.** Long-term memory isn't one store either. Endel Tulving separated memories of events you lived through (episodic) from facts you know (semantic) ([Tulving 2002](https://doi.org/10.1146/annurev.psych.53.100901.135114)). Larry Squire's map divides long-term memory into **declarative** memory, of facts and events, which depends on the medial temporal lobe (the hippocampus and the cortex around it) and parts of the diencephalon, and **nondeclarative** memory, which shows in performance rather than recollection: skills and habits (the striatum), priming (the neocortex), simple conditioning (the amygdala and the cerebellum) and reflexes that adapt ([Squire 2004](https://doi.org/10.1016/j.nlm.2004.06.005); [Squire & Dede 2015](https://doi.org/10.1101/cshperspect.a021667), Fig. 1).
+
+![Memory at every timescale](../journal/2026-12-13-part1-figures/timescales.svg "How long memories (black) and changes in synapses (blue) last, on one logarithmic time axis from a tenth of a second to a century. A glimpse of letters lasts under a second; three letters fade within 18 seconds when rehearsal is prevented; nonsense syllables still show savings a month later; Spanish learned at school loses one part over the first 3 to 6 years and keeps another for decades. Below, long-term potentiation of synapses, from the next sections: about an hour without new proteins, up to 10 hours in anaesthetised rabbits, up to 3 days after one train in awake rabbits (when it took), and months in rats, in one case 369 days. Each bar is a span a study measured, not a hard limit.")
+
+The figure puts these clocks on one axis, and adds, in blue, the clocks of the synaptic change the rest of this post is about. About ten powers of ten separate a glimpse from a language learned at school.
+
+## The man who couldn't make new memories
+
+On 1 September 1953 the surgeon William Scoville removed the inner part of both temporal lobes of a young man whose epilepsy no drug could control. The removal took the front of the hippocampus on both sides, the amygdala and the cortex around them ([Scoville & Milner 1957](https://doi.org/10.1136/jnnp.20.1.11)). The man, Henry Molaison, was known to science for decades as H.M.
+
+He was tested twenty months after the operation. His IQ was 112, higher than before the surgery; his personality was unchanged; his early memories seemed normal. But he could not keep anything new. He lost the content of a task as soon as his attention moved to something else, and he had a partial loss of memory for the three years before the operation ([Scoville & Milner 1957](https://doi.org/10.1136/jnnp.20.1.11)). He could hold a three-digit number for 15 minutes by repeating it to himself without a break ([Squire 2009](https://doi.org/10.1016/j.neuron.2008.12.023)).
+
+And he could still learn, of a kind. Brenda Milner had him trace a star that he could see only in a mirror. Over ten attempts he got better, and he kept the skill across three days, yet by the end he did not remember having done the task at all ([Milner 1962, as described by Squire 2009](https://doi.org/10.1016/j.neuron.2008.12.023)).
+
+After his death, his brain was cut into thin sections and reconstructed. About 2 cm³ of hippocampus survived at the back of each side, and the damage ran 54.5 mm into the left temporal lobe and 44.0 mm into the right ([Annese et al. 2014](https://doi.org/10.1038/ncomms4122)).
+
+H.M. taught three things that still hold. Memory is not one faculty: skills were spared when facts and events were not. The structures he lost are needed to *make* new memories of facts and events, not to hold a thought for a few seconds. And at least some older memories don't live there, since many survived. How old memories come to stand on their own is part 2's subject. (Later testing found that even his oldest memories were more like known facts than relived episodes ([Squire 2009](https://doi.org/10.1016/j.neuron.2008.12.023)), and the damage went beyond the hippocampus, as Milner herself pointed out.)
+
+
+## How fast we forget
+
+In the 1880s Hermann Ebbinghaus, working alone and on himself, learned lists of nonsense syllables by heart, waited, and learned them again. The time he saved the second time, his **savings**, measured what was left. After 20 minutes he saved 58% of the original effort; after a day, 34%; after a month, 21% ([Murre & Dros 2015](https://doi.org/10.1371/journal.pone.0120644), Table 3, from Ebbinghaus's 1885 table).
+
+In 2015 Jaap Murre and Joeri Dros repeated the experiment as closely as they could, with Dros as the only learner: about 70 hours of nonsense syllables over three months ([Murre & Dros 2015](https://doi.org/10.1371/journal.pone.0120644)).
+
+![The forgetting curve](../journal/2026-12-13-part1-figures/forgetting.svg "Savings when relearning lists of nonsense syllables, against the time since they were learned, on a logarithmic time axis. Ebbinghaus in 1885 (black): 58% saved after 20 minutes, 44% after an hour, 34% after a day, 21% after a month. Dros in 2015 (blue), and two learners in an earlier German replication (grey), follow the same shape: a steep loss in the first hours, then a slow one. Dros's month-long point, 4%, is much lower than the others'.")
+
+The shape held: most of the loss comes in the first hours, and what is left fades slowly. A curve that falls as a power of time fits this shape far better than a single exponential, in Ebbinghaus's data and in experiments on words, faces and pigeons ([Wixted & Ebbesen 1991](https://doi.org/10.1111/j.1467-9280.1991.tb00175.x)), though a sum of two exponentials, a fast and a slow, fits as well ([Murre & Dros 2015](https://doi.org/10.1371/journal.pone.0120644)). Both readings say the same thing: there is more than one rate of forgetting at work. Murre and Dros's analysis of four learners' curves also points to a small upward jump at one day, which they link, tentatively, to sleep. Ebbinghaus himself noted his one-day value as out of line and repeated it; the repeat gave much the same score.
+
+How long can the slow part last? Harry Bahrick tested 733 people on Spanish they had learned at school, up to 50 years earlier. Their knowledge declined for the first 3 to 6 years, then stayed unchanged for up to 30 years before a final decline, and large parts were still there after half a century without use. He called the surviving part a **permastore** ([Bahrick 1984](https://doi.org/10.1037/0096-3445.113.1.1)). The forgetting curve has a floor.
+
+
+## Writing to a synapse
+
+In 1949 the psychologist Donald Hebb proposed where learning lives: in the connections between neurons. When one neuron repeatedly helps to make another fire, he suggested, something changes in one or both of them, so that the first gets better at firing the second (Hebb, *The Organization of Behavior*, 1949, as quoted by [Markram, Gerstner & Sjöström 2011](https://doi.org/10.3389/fnsyn.2011.00004)). It was a guess about something no one could yet measure.
+
+The first evidence that a synapse can be written to, and stay written, came in 1973. Timothy Bliss and Terje Lømo stimulated the bundle of fibres that carries signals into the hippocampus of anaesthetised rabbits, in short bursts: 10 to 20 pulses a second for 10 to 15 seconds, or 100 a second for 3 to 4 seconds. Afterwards, a single test pulse gave a bigger response than before, in 15 of 18 rabbits, for anything from half an hour to 10 hours ([Bliss & Lømo 1973](https://doi.org/10.1113/jphysiol.1973.sp010273)). In rabbits that were awake, with electrodes implanted, one 15-to-20-second train of stimulation sometimes, about a quarter of the time, left an effect lasting from an hour to three days ([Bliss & Gardner-Medwin 1973](https://doi.org/10.1113/jphysiol.1973.sp010274)). They called it long-lasting potentiation. Its name now is **long-term potentiation**, or **LTP**. It can last much longer: in rats given strong enough stimulation, stable LTP has been followed for months, and in one rat for 369 days. In the same study, weaker stimulation gave LTP that faded within days, and the authors suspect that in daily life hippocampal LTP is usually short-lived ([Abraham et al. 2002](https://doi.org/10.1523/JNEUROSCI.22-21-09626.2002)).
+
+### A lock with two keys
+
+At most excitatory synapses in the hippocampus, the chemical messenger is glutamate, and it lands on two kinds of receptor. **AMPA receptors** open whenever glutamate binds them, and let sodium in. **NMDA receptors** bind glutamate too, but at rest a magnesium ion from the fluid outside sits in their pore and blocks it ([Nowak et al. 1984](https://doi.org/10.1038/307462a0); [Mayer, Westbrook & Guthrie 1984](https://doi.org/10.1038/309261a0)). Only when the receiving membrane is depolarised, because the cell is firing or many of its inputs are active at once, is the magnesium pushed out. Then the channel passes calcium as well as sodium ([MacDermott et al. 1986](https://doi.org/10.1038/321519a0)).
+
+So an NMDA receptor answers only when the sending neuron releases glutamate *and* the receiving neuron is already active: Hebb's condition, in one molecule. Block NMDA receptors with a drug called AP5 and a burst of stimulation no longer produces LTP, while ordinary transmission carries on ([Collingridge, Kehl & McLennan 1983](https://doi.org/10.1113/jphysiol.1983.sp014478)).
+
+<CoincidenceDetector caption="An NMDA receptor opens only when two things happen together: glutamate from the sending neuron, and a depolarised receiving neuron, which pulls the magnesium ion out of its pore. Release glutamate at rest and only the AMPA receptor answers; depolarise the membrane first, or release while it fires, and calcium pours in. A modest dose of calcium weakens the synapse, a large one strengthens it. The block follows Jahr & Stevens (1990), with 1 mM magnesium outside, and calcium's pull as in Shouval, Bear & Cooper (2002); the thresholds for weakening and strengthening are illustrative, scaled after theirs. A schematic, not to scale." />
+
+The magnesium block is steep. Jahr and Stevens fitted it with a simple formula ([Jahr & Stevens 1990](https://doi.org/10.1523/JNEUROSCI.10-09-03178.1990)), the one the live figure uses. With the usual 1 mM of magnesium outside, it leaves only about 6% of channels free at −65 mV, near rest, and half of them free at about −20 mV.
+
+### What the calcium does
+
+Calcium switches on an enzyme, **CaMKII**. CaMKII moves to the synapse, binds the NMDA receptors there and adds phosphate groups to AMPA receptors and the proteins around them. These steps stay inside the stimulated spine, which is why LTP strengthens only the synapses that were active ([Lisman, Yasuda & Raghavachari 2012](https://doi.org/10.1038/nrn3192)). The main lasting change is more AMPA receptors in the membrane ([Malenka & Bear 2004](https://doi.org/10.1016/j.neuron.2004.09.012)): LTP, or raising CaMKII's activity on its own, drives new AMPA receptors into synapses ([Hayashi et al. 2000](https://doi.org/10.1126/science.287.5461.2262)). Later, CaMKII also helps the synapse itself grow. The same release of glutamate now opens more channels, and the receiving cell feels it more.
+
+![A synapse before, during and after long-term potentiation](../journal/2026-12-13-part1-figures/synapse.svg "A synapse, drawn schematically, in three moments. At rest, glutamate (blue dots) opens AMPA receptors, which let sodium in, while a magnesium ion plugs each NMDA receptor. When the receiving neuron is depolarised at the same moment, the magnesium leaves, calcium flows in, and the enzyme CaMKII switches on. Afterwards the synapse holds more AMPA receptors and a larger spine, so the same release gives a bigger response.")
+
+### Early and late
+
+The first hour or so of LTP needs nothing new: it runs on proteins already in the synapse ([Malenka & Bear 2004](https://doi.org/10.1016/j.neuron.2004.09.012)). Lasting longer takes new proteins. In freely moving rats given a drug that blocks protein synthesis, LTP began to decay 3 to 4 hours after the stimulation began, against about three days without the drug ([Krug, Lössner & Ott 1984](https://doi.org/10.1016/0361-9230(84)90005-4)). In slices of hippocampus, eight hours after stimulation, the population spike (the summed firing of the receiving cells) was 15% above baseline with the drug and 96% without it ([Frey et al. 1988](https://doi.org/10.1016/0006-8993(88)90008-X)). A synapse, in other words, has its own short-term and long-term memory, and a step between them that needs a factory. Part 2 starts there.
+
+### Down as well as up
+
+Synapses can be weakened as well. Stimulating the same pathway slowly, 900 pulses at 1 to 3 a second, depresses its response for more than an hour, and only in the pathway stimulated. At 10 pulses a second the same 900 pulses do nothing lasting; at 50 a second they usually potentiate; and AP5 blocks the depression as it blocks LTP ([Dudek & Bear 1992](https://doi.org/10.1073/pnas.89.10.4363)). This is **long-term depression**, LTD. One idea ties the two together: a little calcium through NMDA receptors does nothing, a moderate amount weakens the synapse, and a lot strengthens it. It is called the calcium-control hypothesis, and it was turned into a working model ([Shouval, Bear & Cooper 2002](https://doi.org/10.1073/pnas.152343099)). It remains a hypothesis: how much calcium, where and for how long each direction needs is still open ([Malenka & Bear 2004](https://doi.org/10.1016/j.neuron.2004.09.012)).
+
+Timing matters too: whether the sending neuron fires just before or just after the receiving one can decide which way a synapse changes. Breadboard Brain built that rule, and synapses that tire within a second, as [circuits you can play with](https://ramseskamanda.github.io/field-notes/breadboard-brain/synapses/).
+
+### Is this what learning uses?
+
+LTP is something experimenters do to a synapse. Does learning do it too? Two experiments, years apart, say yes. Rats given AP5 in the brain were impaired at learning a place, and LTP could not be induced in them ([Morris et al. 1986](https://doi.org/10.1038/319774a0)). And the converse: in rats that learned, in a single trial, to avoid a place where they had been given a shock, synapses in one region of the hippocampus (CA1) showed the same molecular changes as LTP, their responses grew, and the learning left them unable to be potentiated further, as if it had already used up part of their LTP ([Whitlock et al. 2006](https://doi.org/10.1126/science.1128134)). It was the first time learning had been shown to produce LTP there.
+
+
+## Finding the engram
+
+If learning changes synapses, a particular memory should be a particular set of changed synapses, in a particular set of cells. Finding that set has taken a century.
+
+The word for it is old. In 1904 the German zoologist Richard Semon called the lasting, mostly dormant physical change that an experience leaves behind an **engram**, and he called its reawakening by part of the original experience **ecphory** ([Josselyn, Köhler & Frankland 2017](https://doi.org/10.1523/JNEUROSCI.0056-17.2017); [Josselyn & Tonegawa 2020](https://doi.org/10.1126/science.aaw4325)). The psychologist Karl Lashley then spent more than 30 years training rats on mazes and removing different parts of their cortex. How much he removed predicted how much they forgot; where he removed it did not. In 1950 he published "In search of the engram" and concluded that it could not be pinned to any one place ([Josselyn, Köhler & Frankland 2017](https://doi.org/10.1523/JNEUROSCI.0056-17.2017)). Meanwhile the neurosurgeon Wilder Penfield, operating on patients with epilepsy, found that stimulating the temporal lobe sometimes brought back something the patient recognised from their past, such as a mother's voice. Whether those were true memories is still argued over (described in the same review).
+
+The modern search had two tools Lashley lacked: ways to mark the few cells active while an animal learns, and ways to switch exactly those cells on or off later.
+
+**Which cells?** Neurons in a mouse's amygdala that happened to hold more of a protein called CREB were more likely to be recruited into a new fear memory ([Han et al. 2007](https://doi.org/10.1126/science.1139438)). Killing just those neurons after learning erased the memory, while the mouse could still learn new things, and killing random neurons instead did no harm ([Han et al. 2009](https://doi.org/10.1126/science.1164139)). A memory, it seems, goes to the cells that are most excitable at the moment it is made. (Why the amygdala, and what attaching fear to a cue does to the body, belong to my series on emotions: [How a brain makes a feeling](https://ramseskamanda.github.io/field-notes/emotional-machines/how-a-brain-makes-a-feeling/).)
+
+**Switching a memory on.** Reijmers and colleagues built mice in which cells active during a chosen window of time make a lasting tag ([Reijmers et al. 2007](https://doi.org/10.1126/science.1143839)). In 2012 Liu, Ramirez and colleagues, working with Susumu Tonegawa, made the tag a light switch:
+
+![Finding an engram: tag the cells, then switch them on](../journal/2026-12-13-part1-figures/engram.svg "The tag-and-reactivate experiment of Liu et al. 2012, drawn schematically. 1: mice learn to fear a box (a tone, then a shock) while a genetic tag is switched on, so cells in the dentate gyrus that are active during the learning make a light-sensitive channel. 2: in a different box, where nothing bad has happened, blue light switches the tagged cells on, and the mice freeze. 3: how much, as the paper states it: about 15% freezing with light on one side, 25% with a shorter tagging window, 35% with light on both sides, against the 60% or so that other studies typically report in the real place. Controls tagged without a shock, without the light switch, or in another place did not freeze to light.")
+
+Mice learned to fear a box while the tag was on, so the few cells in the dentate gyrus (a part of the hippocampus) that were active then made a light-sensitive channel. Days later, in a different box where nothing had ever happened to them, a pulse of blue light through an optical fibre switched those cells on, and the mice froze, as if they were back in the box where they had been shocked. Mice tagged without a shock, mice whose tagged cells had no light switch, and mice tagged in a third place did not freeze to light ([Liu et al. 2012](https://doi.org/10.1038/nature11028)).
+
+The effect was real but partial. With the light on one side of the brain, the mice froze about 15% of the time; with light on both sides, about 35%, against the 60% or so that the real place typically produces ([Liu et al. 2012](https://doi.org/10.1038/nature11028)). Switching on a small set of cells in one region brings back some of a memory, not all of it.
+
+Two follow-ups made the result stranger. The same team reactivated cells tagged in a safe box while giving the mice a shock in another box. Afterwards the mice froze in the safe box, where they had never been hurt: a **false memory**, made by joining a real memory of a place to a real fear ([Ramirez et al. 2013](https://doi.org/10.1126/science.1239073)). And they gave mice a drug that blocks protein synthesis right after learning, which causes amnesia: put back in the box, the mice froze much less than untreated mice. Yet switching the tagged cells on with light still brought the fear back. In the amnesic mice, the tagged cells had *not* gained the extra synaptic strength and spines that normal engram cells gain, but they kept their specific connections to each other. The authors concluded that stronger synapses matter for making a memory, but may not be what stores it; the pattern of connections might be ([Ryan et al. 2015](https://doi.org/10.1126/science.aaa5542)).
+
+That last result unsettles the tidy story of the previous section. It also raises a question this series will keep asking: whether "storing" and "being able to retrieve" are the same thing. In a computer they are. In a brain, an engram can sit intact but unreachable.
+
+<details>
+<summary>The details: what an engram is, and the caveats</summary>
+
+Researchers now ask four things of a candidate engram ([Josselyn, Köhler & Frankland 2015](https://doi.org/10.1038/nrn4000)): that it **persists**; that it can be reawakened by retrieval cues (**ecphory**); that it carries the memory's **content**; and that it can lie **dormant** between uses. No single brain region holds the whole thing. The current picture is an **engram complex**: ensembles of engram cells in several regions, connected to one another ([Josselyn & Tonegawa 2020](https://doi.org/10.1126/science.aaw4325)).
+
+The caveats are the authors' own. The evidence is for engrams in rodent brains; in humans there are, so far, no compelling findings at the level of cell ensembles. The cells active when a memory is made and those active when it is recalled overlap more than chance, but only by roughly 10 to 40%, depending on the study ([Josselyn & Tonegawa 2020](https://doi.org/10.1126/science.aaw4325)). Fear conditioning dominates the experiments. And a failure to recall can't, from behaviour alone, be told apart from a failure to encode, consolidate or store: how memories are stored for the long term is, in one recent review's words, "still ultimately a mystery" ([Ortega-de San Luis & Ryan 2022](https://doi.org/10.1016/j.jbc.2022.101866)).
+
+</details>
+
+
+## Recall from a fragment
+
+A memory in a brain isn't looked up by its address. A few notes bring back a song; a smell brings back a kitchen. In 1971 David Marr proposed that part of the hippocampus works as a simple memory of exactly this kind: an event is stored as the firing of a small set of cells, about 200 out of 100,000 in his model, and so many events fit that a small part of one is enough to bring back the whole ([Marr 1971](https://doi.org/10.1098/rstb.1971.0078)). Later work placed the idea in **CA3**, a region of the hippocampus whose cells are heavily wired to one another: in the rat, each CA3 cell receives about 12,000 synapses from other CA3 cells, its largest single input ([Rolls 2013](https://doi.org/10.3389/fnsys.2013.00074)). Mice whose CA3 cells lacked NMDA receptors learned to find a hidden platform in a pool, and remembered it as well as other mice when all the landmarks around the pool were there. With three of the four landmarks taken away, they searched in the right quarter of the pool much less often: 45% of the time, against 56 to 59% for the control mice ([Nakazawa et al. 2002](https://doi.org/10.1126/science.1071795)).
+
+In 1982 John Hopfield, a physicist, showed how a network could do this. Take a set of neurons, each either on or off, all connected to each other. To store a pattern, strengthen the connection between every two neurons that are on together, and between every two that are off together, and weaken it between every two that disagree: Hebb's rule from the section above, written into every connection at once. To recall, set the network to a damaged copy and let each neuron, one at a time, take the side its connections vote for. The network slides downhill into the nearest stored pattern and stops. His paper opens by imagining such a memory: one that retrieves a whole reference, "H. A. Kramers & G. H. Wannier Phys. Rev. 60, 252 (1941)", from a fragment as small as "& Wannier, (1941)", and, ideally, even from the misspelt "Vannier, (1941)" ([Hopfield 1982](https://doi.org/10.1073/pnas.79.8.2554), p. 2554). In 2024 the Nobel Prize in Physics went to Hopfield and Geoffrey Hinton for the discoveries that made machine learning with artificial neural networks possible ([Nobel Prize press release, 8 October 2024](https://www.nobelprize.org/prizes/physics/2024/press-release/)).
+
+<HopfieldRecall caption="A Hopfield network (1982): 144 neurons, each connected to every other. Every picture is stored in all the connections at once, by Hebb's rule, and none of them has an address. Damage the picture on the grid and press Recall: one neuron at a time takes the side its connections vote for, and the grid falls back into the stored picture closest to it. Add random memories and recall starts to fail. For random patterns the limit is about 0.14 memories per neuron; these four pictures share a mostly empty background, so they blur sooner. A model computed in your browser, not a picture of the hippocampus." />
+
+Three things about this memory matter for the rest of the series.
+
+**It is read by content, not by address.** Nothing in the network says where the house is stored. Every connection holds a little of every picture, and a fragment of the house is the only "address" it needs.
+
+**It has a capacity, and it fails all at once.** Hopfield found that a network of N neurons held about 0.15 N memories before recall went badly wrong; at that load about half of them still came back well ([Hopfield 1982](https://doi.org/10.1073/pnas.79.8.2554), p. 2556). A physicist's analysis of very large networks put the limit for random patterns at about 0.14 N ([Amit, Gutfreund & Sompolinsky 1985](https://doi.org/10.1103/PhysRevLett.55.1530)). I ran the network myself, with 1,000 neurons and random memories:
+
+![A Hopfield network's capacity cliff](../journal/2026-12-13-part1-figures/hopfield_capacity.svg "Share of memories a 1,000-neuron Hopfield network recalls, against the number of memories stored per neuron, over 10 random seeds. Recall is perfect up to 0.1 memories per neuron, still 99% at 0.12, and falls to half at about 0.15 to 0.16. By 0.2 almost nothing comes back, and the network settles into blends that match no memory. Cued with a damaged copy (a tenth of its neurons flipped), it fails a little sooner than when cued with the memory itself. A simulation of Hopfield's model, not a measurement of a brain.")
+
+Up to a load of 0.1, every memory came back in every seed, even from a damaged cue. Past about 0.12, recall collapses within a few hundredths more load, and past about 0.2 memories per neuron nothing comes back at all: the network settles into blends of everything it has stored. Hopfield noticed the same thing. Adding memories beyond capacity doesn't lose the newest ones; it makes all of them unrecoverable, unless old ones are forgotten (p. 2557).
+
+**It is a simplification, with a modern twin.** Real neurons are not on or off, real connections are not symmetric, and the hippocampus is not one network of 1,000 cells. The model's value is the principle: storage spread over every connection, recall by completing a pattern. That principle came back in 2020 in an unexpected place. A continuous version of Hopfield's network, with a new energy function, stores exponentially many patterns, and its update rule turns out to be the attention mechanism at the heart of today's language models ([Ramsauer et al. 2020](https://arxiv.org/abs/2008.02217)). Part 5 picks that up.
+
+<details>
+<summary>The details: Hopfield's rule and the run behind the figure</summary>
+
+Each neuron $i$ is on ($s_i = +1$) or off ($s_i = -1$). Storing $P$ patterns $\xi^1 \dots \xi^P$ in $N$ neurons sets each connection to
+
+$$
+W_{ij} = \frac{1}{N}\sum_{p} \xi^{p}_{i}\,\xi^{p}_{j}, \qquad W_{ii} = 0,
+$$
+
+and recall updates one neuron at a time, $s_i \leftarrow \operatorname{sign}\big(\sum_j W_{ij}\, s_j\big)$, in random order, until a full pass changes nothing.
+
+In the figure, $N = 1{,}000$. For each load from 0.02 to 0.24 memories per neuron and each of 10 seeds, I stored that many random patterns, then tried to recall 40 of them: once from the pattern itself, once from a copy with 100 of its 1,000 neurons flipped. A memory counts as recalled if the network settles within 5% of it (an overlap of at least 0.95). The run took about seven minutes on a laptop, in plain Python. The curves are the mean over seeds; the bands run from the worst seed to the best.
+
+The finite network holds a little more than the infinite-network limit of about 0.14 (half its memories survive at about 0.15 to 0.16), as Hopfield's own small networks did.
+
+</details>
+
+## How big is the drive?
+
+If a memory is stored in the strengths of synapses, a brain's capacity is a matter of counting: how many synapses, and how many distinguishable strengths each can take.
+
+The counting has been done. An adult man's brain holds about 86 billion neurons ([Azevedo et al. 2009](https://doi.org/10.1002/cne.21974)). The neocortex alone holds about 150 trillion synapses ([Pakkenberg et al. 2003](https://doi.org/10.1016/S0531-5565(02)00151-1)); a careful count in five young men's brains gave 164 trillion ([Tang et al. 2001](https://doi.org/10.1002/syn.1083)). How many strengths can a synapse take? Bartol and colleagues reconstructed a small block of rat hippocampus (CA1) under the electron microscope and found pairs of synapses made by the same axon onto the same dendrite. Such pairs share their history, so they should have the same strength, and their sizes differed by only about 8%. Across a 60-fold range of synapse sizes, that precision leaves room for about 26 distinguishable sizes: about 4.7 bits per synapse ([Bartol et al. 2015](https://doi.org/10.7554/eLife.10778)).
+
+Multiply them and you get about 7 × 10¹⁴ bits, roughly 88 terabytes. That is my arithmetic, not anyone's measurement, and it borrows a rat's number for a human's synapses.
+
+How much do people actually keep? In 1986 Thomas Landauer tried to estimate it from the other end. He measured how fast people take in information they can later recognise or recall, from reading and from pictures, and multiplied by a lifetime of waking hours, allowing for loss. His estimates came to about a billion bits by mid-life, between 0.5 and 3.4 billion depending on the method ([Landauer 1986](https://doi.org/10.1207/s15516709cog1004_4)). That is about 125 megabytes.
+
+![How big is the drive?](../journal/2026-12-13-part1-figures/capacity.svg "Four quantities in bits on a logarithmic axis. Landauer's estimate of what an adult has learned, about a billion bits (the line spans his estimates, 0.5 to 3.4 billion), or about 125 MB. A laptop's 16 GB of RAM. A 1 TB SSD. And the synapses of the neocortex times 4.7 bits each, about 7 × 10¹⁴ bits, an upper bound by arithmetic, about 700,000 times Landauer's estimate.")
+
+The two numbers are about 700,000 times apart, and both are rough. The gap is the interesting part. Landauer's estimate is too low in at least one way: people's memory for pictures is far richer than a few bits each. Shown 2,500 objects for three seconds apiece, 14 people later picked the object they had seen from a pair 92.5% of the time when the other was a different kind of object, and 87.6% of the time when it was another of the same kind, a different mug for their mug ([Brady et al. 2008](https://doi.org/10.1073/pnas.0803390105)). But the synapse count is too high in many ways. Synapses are not independent storage cells: a memory is spread over many of them (the Hopfield network above stores only about 0.14 memories per neuron, far below one bit per connection), many synapses serve computation rather than storage, and the brain spends much of its effort on forgetting, as part 3 will show.
+
+So the brain is not a 100-terabyte drive that is mostly empty. It is something that doesn't divide cleanly into "capacity" and "contents" at all. That is the first place where the computer metaphor creaks, and part 8 comes back to it.
+
+## Memory's spec sheet, first rows
+
+Mechanical Muscles ended its first part by describing [muscle as an engineer would see it](https://ramseskamanda.github.io/field-notes/mechanical-muscles/how-a-muscle-moves-a-finger/), like a motor on a spec sheet. This series does the same for memory, a few rows at a time. Here is what this post can fill in. Parts 2 and 3 fill the empty cells, parts 4 to 7 add columns for language models, and part 8 adds RAM and an SSD.
+
+| | A glimpse | Working memory | Long-term memory |
+| --- | --- | --- | --- |
+| **Holds** | about 9 of 12 characters, for a moment ([Sperling 1960](https://doi.org/10.1037/h0093759)) | about four chunks ([Cowan 2001](https://doi.org/10.1017/S0140525X01003922)) | about a billion bits learned by mid-life, by one estimate ([Landauer 1986](https://doi.org/10.1207/s15516709cog1004_4)); synapses enough for far more |
+| **Lasts** | under a second | seconds, unless rehearsed ([Peterson & Peterson 1959](https://doi.org/10.1037/h0049234)) | minutes to 50 years: fast loss, then a long tail with a floor ([Murre & Dros 2015](https://doi.org/10.1371/journal.pone.0120644); [Bahrick 1984](https://doi.org/10.1037/0096-3445.113.1.1)) |
+| **Written by** | looking | paying attention | changing synapses, stronger or weaker ([Bliss & Lømo 1973](https://doi.org/10.1113/jphysiol.1973.sp010273); [Dudek & Bear 1992](https://doi.org/10.1073/pnas.89.10.4363)) |
+| **Made to last by** | nothing | rehearsal | new proteins, within hours ([Krug, Lössner & Ott 1984](https://doi.org/10.1016/0361-9230(84)90005-4)); part 2 |
+| **Stored in** | a fading visual image | part 3 | sparse sets of cells across several regions ([Josselyn & Tonegawa 2020](https://doi.org/10.1126/science.aaw4325)) |
+| **Read by** | picking out part of it in time | attention | content: a fragment brings back the rest ([Marr 1971](https://doi.org/10.1098/rstb.1971.0078); [Hopfield 1982](https://doi.org/10.1073/pnas.79.8.2554)) |
+| **Lost by** | fading, or a bright field seen just after ([Sperling 1960](https://doi.org/10.1037/h0093759)) | part 3 | fading, slowly; part 3 adds forgetting on purpose |
+
+Already one row breaks the computer analogy: in a computer, "stored" and "readable" are the same thing, and in a brain they are not. An engram can be intact and out of reach.
+
+## What this means for machines
+
+The comparisons come later, but this post sets up four of them. Attention in a language model turns out to be a content-addressed memory, a descendant of Hopfield's network (part 5). Language models have their own capacity numbers, in bits per parameter, to set beside bits per synapse (part 4). The few seconds of working memory have an obvious counterpart in a model's context window, and an obvious difference: as of December 2026, the flagship models' windows hold about a million tokens, not four chunks (part 5). And whether something a model has been made to "forget" is gone or only out of reach is as live a question for machines as it is for mice (part 7).
+
+## Next
+
+Part 2 asks how a new memory becomes an old one: why making a synaptic change last takes new proteins, how memories that first need the hippocampus come to stand without it, and what sleep does to them overnight.

@@ -3,6 +3,7 @@
 import BitSqueeze from './BitSqueeze.astro';
 import ExcitableField from './ExcitableField.astro';
 import FibreTwitch from './FibreTwitch.astro';
+import HopfieldDots from './HopfieldDots.astro';
 import PlayBoard from './PlayBoard.astro';
 import RewiringNet from './RewiringNet.astro';
 import type { Project } from '../projects';
@@ -19,3 +20,4 @@ const { figure, compact = false } = Astro.props;
 {figure === 'wiring' && <RewiringNet compact={compact} />}
 {figure === 'squeeze' && <BitSqueeze compact={compact} />}
 {figure === 'twitch' && <FibreTwitch compact={compact} />}
+{figure === 'recall' && <HopfieldDots compact={compact} />}

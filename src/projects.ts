@@ -9,8 +9,8 @@ export interface Project {
 	about: string;
 	/** The project's repository, relative to this one; read only by `bun run sync`. */
 	source: string;
-	mark: 'spike' | 'pieces' | 'loop' | 'bits' | 'arm';
-	figure: 'board' | 'field' | 'wiring' | 'squeeze' | 'twitch';
+	mark: 'spike' | 'pieces' | 'loop' | 'bits' | 'arm' | 'knot';
+	figure: 'board' | 'field' | 'wiring' | 'squeeze' | 'twitch' | 'recall';
 }
 
 export const PROJECTS: Project[] = [
@@ -72,6 +72,18 @@ export const PROJECTS: Project[] = [
 		source: '../mechanical-muscles',
 		mark: 'arm',
 		figure: 'twitch',
+	},
+	{
+		id: 'memory',
+		title: 'Memory',
+		tagline: 'Is it RAM or SSDs up there?',
+		description:
+			'How does a brain remember, and how does a language model? From synapses and sleep to weights, context windows and memory features, and whether a computer’s RAM and SSD describe either.',
+		about:
+			'A computer keeps a small, fast memory that forgets when the power goes, and a large, slow one that lasts. Is a brain built the same way? Is a language model? This series goes deep on how brains remember, from the synapse to sleep to forgetting on purpose; then holds frontier language models up against them, in their weights, their context window and the stores bolted onto them; and ends by testing the metaphor in its title.',
+		source: '../ram-or-ssds',
+		mark: 'knot',
+		figure: 'recall',
 	},
 ];
 
