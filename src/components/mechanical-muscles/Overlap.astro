@@ -96,7 +96,7 @@ const { caption } = Astro.props;
 		const gS = el('g', {}, sarc);
 
 		// Curve axes.
-		const m = { l: 44, r: 14, t: 14, b: 34 };
+		const m = { l: 56, r: 14, t: 14, b: 34 }; // room on the left for the phone's larger tick labels
 		const W = 640;
 		const H = 210;
 		const xs = (x: number) => m.l + ((x - SL_MIN) / (SL_MAX - SL_MIN)) * (W - m.l - m.r);
@@ -447,6 +447,9 @@ const { caption } = Astro.props;
 		.overlap .ov-stats {
 			grid-template-columns: 1fr;
 			gap: 0.75rem;
+		}
+		.overlap .ov-tick {
+			font-size: 16.5px;
 		}
 	}
 </style>

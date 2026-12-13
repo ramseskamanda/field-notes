@@ -87,9 +87,13 @@ const { caption } = Astro.props;
 		const range = root.querySelector<HTMLInputElement>('[data-range]')!;
 		const q = (s: string) => root.querySelector<HTMLElement>(s)!;
 
-		const W = 520;
+		// On a phone the plot gets a narrower drawing, so its text comes out larger. Chosen once, at load; the phone
+		// font sizes below fit both drawings, so turning the phone afterwards clips nothing.
+		const compact = matchMedia('(max-width: 36rem)').matches;
+		const W = compact ? 380 : 520;
 		const H = 260;
-		const m = { l: 46, r: 12, t: 14, b: 34 };
+		const m = { l: 54, r: compact ? 10 : 12, t: 14, b: 34 };
+		plot.setAttribute('viewBox', `0 0 ${W} ${H}`);
 		const xs = (f: number) => m.l + (f / 1.9) * (W - m.l - m.r);
 		const UMIN = -0.35;
 		const ys = (u: number) => m.t + ((1.04 - Math.max(u, UMIN)) / (1.04 - UMIN)) * (H - m.t - m.b);
@@ -115,7 +119,7 @@ const { caption } = Astro.props;
 		tl.textContent = '';
 		const up = el('text', { x: W - m.r, y: ys(0.5) - 6, class: 'hc-tick hc-end' }, plot);
 		up.textContent = 'shortening ↑';
-		const dn = el('text', { x: xs(1.04), y: ys(-0.25) + 14, class: 'hc-tick' }, plot);
+		const dn = el('text', { x: xs(1.04), y: ys(-0.25) + (compact ? 12 : 14), class: 'hc-tick' }, plot);
 		dn.textContent = 'stretched ↓';
 
 		// Power (shortening side), drawn as a shaded area scaled to the plot's height.
@@ -401,6 +405,12 @@ const { caption } = Astro.props;
 	@media (max-width: 36rem) {
 		.hillc .hc-body {
 			grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+		}
+		.hillc .hc-tick {
+			font-size: 13.5px;
+		}
+		.hillc .hc-wlabel {
+			font-size: 12.5px;
 		}
 		.hillc .hc-stats {
 			grid-template-columns: 1fr 1fr;
