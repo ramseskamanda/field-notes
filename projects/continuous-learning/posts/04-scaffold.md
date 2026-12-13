@@ -27,7 +27,7 @@ Dream-RSI improves only that policy. Each round, the current policy drives a rea
 What the paper reports, read carefully:
 
 - **Against its own fixed baseline**, the same agent and budget with the policy never changed, Dream-RSI's Lasso solver ran faster on average with 1.74× fewer agent calls (317 against 550, Gemini 3.1 Pro). The headline "up to 162×" is against a different system on a different model, as the paper's second version says itself.
-- **The average hides the datasets.** With Gemini 3.1 Pro, the solver was faster than the fixed baseline on 1 of 6 held-out datasets, the one large enough to dominate the average. By geometric mean it was slower. The paper's second version says so too. With Gemini 3.7 Flash it was faster on 5 of 6, by about 8%.
+- **The average hides the datasets.** With Gemini 3.1 Pro, the solver was faster than the fixed baseline on 1 of 6 held-out datasets, the one large enough to dominate the average, as the paper's second version says itself. By the geometric mean of its table, which the paper doesn't report, it was about 13% slower. With Gemini 3.7 Flash it was faster on 5 of 6, by about 8% on the same measure (6.6% on the paper's average).
 - **On the math tasks** the gains are in the third decimal place or smaller, and on one task Dream-RSI is slightly worse than its fixed baseline.
 - **Each configuration appears to be a single run**, with no repeated runs and no confidence intervals.
 
@@ -37,7 +37,7 @@ None of this makes the idea wrong. It makes it hard to tell, from the paper, how
 
 **The blind spot.** Replay can only reveal what was recorded. In Dream-RSI's [code](https://github.com/google-research/dream-rsi), the only legal moves in replay are recorded ones. A version that would search wider or deeper than the recorded search is scored as if the unrecorded part didn't exist. It doesn't pay for those attempts, and it doesn't find what they would have found.
 
-**The winner's curse.** The version chosen is the best of several on the same few trees that scored it. Even if every score were unbiased, the highest one is probably lucky: the [optimizer's curse](https://doi.org/10.1287/mnsc.1050.0451). The paper's guarantee, that the new policy is no worse than the current one in average replay score, holds on those trees, not on the next real round.
+**The winner's curse.** The version chosen is the best of several on the same few trees that scored it. Even if every score were unbiased, the highest one is probably lucky: the [optimizer's curse](https://doi.org/10.1287/mnsc.1050.0451). The paper notes that the new policy is never worse than the current one in average replay score. That holds by construction on those trees, not on the next real round.
 
 Both are known problems in general. In 2026, the winner's curse was [measured in self-improving language-model loops](https://arxiv.org/abs/2610.09239), and an [audit of 114 self-improvement studies](https://arxiv.org/abs/2610.27610) shows that the false gain of a loop that learns nothing grows with the number of candidates scored. Choosing on held-out data is [the usual fix](https://arxiv.org/abs/2606.28374), and one recent system that reuses Dream-RSI's replay [pays to fill in what the record is missing](https://arxiv.org/abs/2612.12718). But I found no one who had measured how much Dream-RSI's replay misleads, or split its error into these two parts.
 
@@ -45,7 +45,7 @@ There is a third issue this part leaves out. Dream-RSI's agents read each other'
 
 ## The experiment
 
-**The world.** A simulated version of the search, cheap enough to run thousands of times. Each branch has its own starting quality and its own rate of improvement. Every attempt adds noise, one in five fails outright, and each refinement improves less than the one before. The initial program scores 0. A good branch refined ten times reaches about 3, a poor one stays below 0. As in the paper, a search has 10 workers and 11 rounds, so at most 110 attempts, and its score is the best program it finds minus a charge of 0.01 per attempt. The charge makes attempts worth something without making them everything.
+**The world.** A simulated version of the search, cheap enough to run thousands of times. Each branch has its own starting quality and its own rate of improvement. Every attempt adds noise, one in five fails outright, and each refinement improves less than the one before. The initial program scores 0. A good branch refined ten times reaches about 3, a poor one stays below 0. As in the paper's Lasso setting, a search has 10 workers and up to 11 attempts on a branch, so at most 110 attempts, and its score is the best program it finds minus a charge of 0.01 per attempt. The charge makes attempts worth something without making them everything.
 
 Every outcome in a world is fixed in advance by the world's random seed, whichever policy asks for it. So replaying a policy on a recorded tree gives exactly what running it for real on the same world would give, wherever the record reaches. Run each candidate both ways on the same worlds, and replay's error splits cleanly in two: the part from what wasn't recorded (the blind spot), and the part from those worlds being lucky or unlucky (which, for the chosen candidate, is the winner's curse).
 
@@ -53,9 +53,9 @@ Every outcome in a world is fixed in advance by the world's random seed, whichev
 
 The example on the right was chosen by a fixed rule, not by eye. It is the first candidate in the test runs whose real run on that round's world goes mostly outside the record and finds something much better there. The candidate differs from the policy that made the record in one setting: it replaces branches it gives up on. Live, it opens four more branches and refines one of them to a best of 1.58. Replay can only show it the four branches that were recorded, and scores it 0.50 instead of 1.36.
 
-**The policies.** Six settings: how many branches to open, how many attempts per round, how many failed attempts before giving up on a branch, how far below the best a branch may fall, whether to replace abandoned branches, and how many rounds without progress before stopping. That makes 5,000 policies, including the paper's starting policy, which opens ten branches and refines every one each round. Every policy's true value was measured on 65,536 separate worlds that no experiment ever uses. The best scores 2.47 on average and the starting policy 1.80, so a perfect learner could gain 0.67.
+**The policies.** Six settings: how many branches to open, how many attempts at each step of a search, how many failed attempts before giving up on a branch, how far below the best a branch may fall, whether to replace abandoned branches, and how many steps without progress before stopping. That makes 5,000 policies, including the paper's starting policy, which opens ten branches and refines every one at every step. Every policy's true value was measured on 65,536 separate worlds that no experiment ever uses. The best scores 2.47 on average and the starting policy 1.80, so a perfect learner could gain 0.67.
 
-**The loop.** Ten rounds, as in the paper. Each round, the current policy runs on a new world and its tree is recorded. Then a simple search stands in for the agent that rewrites the policy: it scores up to eight versions, the current one included, each new one changing one setting of the best version so far. One of them goes on to the next round.
+**The loop.** Ten rounds, as in the paper's math tasks. Each round, the current policy runs on a new world and its tree is recorded. Then a simple search stands in for the agent that rewrites the policy: it scores up to eight versions, the current one included, each new one changing one setting of the best version so far. One of them goes on to the next round.
 
 **The arms**, which differ only in how versions are scored and chosen:
 
@@ -68,7 +68,7 @@ The example on the right was chosen by a fixed rule, not by eye. It is the first
 
 **What would count.** Written down before the test runs, with the rule that a difference counts only if its 95% interval excludes zero:
 
-- **R1, the reproduction:** replay's policy in round 5 is better than the starting policy.
+- **R1, the loop improves:** replay's policy in round 5 is better than the starting policy.
 - **H1, the winner's curse:** replay's score for each policy it picks is higher than that policy's true value.
 - **H2, the blind spot grows with distance:** within a round, the less of a version's real run the record contains, the more wrong replay is about it.
 - **H3, the fixes:** the held-out gate, and exploration logging, each end closer to the best policy than replay (97.5% intervals, since there are two).
@@ -79,7 +79,7 @@ The example on the right was chosen by a fixed rule, not by eye. It is the first
 
 - **Equal tuning:** each arm tried three settings on 30 separate development seeds and kept the best by final true value. Replay: 8, 16 or 32 versions per round; the gate: how clearly the winner must win on the held-out trees (0, 1 or 2 standard errors); logging: the swap probability (5, 10 or 20%); dreaming: how pessimistic its model is about what it hasn't seen (none, some, more). The choices were 8 versions, 2 standard errors, 20% and none.
 - **Seeds and intervals:** 100 test seeds, each a separate run of the ten-round loop on its own worlds, shared by every arm. 95% intervals by bootstrap over seeds, paired across arms, 10,000 resamples.
-- **The objective:** the paper's, best score minus 0.01 per attempt, without its small bonus for running attempts in parallel. The charge was set by a rule fixed in advance: the value at which the best policy spends closest to half the budget.
+- **The objective:** the one in the paper's first version, best score minus a charge per attempt, here 0.01, without its small bonus for running attempts in parallel. The second version scores a search differently, by the area under its quality-against-calls curve. The charge was set by a rule fixed in advance: the value at which the best policy spends closest to half the budget.
 - **Replay's rules** follow Dream-RSI's code: a version chooses only among recorded moves, and a branch with nothing more recorded counts as finished.
 - **The world** runs in a small compiled program, checked against a plain Python version on 10,000 random cases, with identical results to the last bit.
 - **Two more worlds** test whether the findings hold: *deep*, where refining matters more than opening new branches, and *noisy*, with 2.4 times the noise and twice the failures. Each arm keeps its tuning from the main world.
@@ -91,7 +91,7 @@ The example on the right was chosen by a fixed rule, not by eye. It is the first
 
 ![The true value of the policy each arm deploys, round by round](../journal/2026-12-12-part4-results/curve.png)
 
-The reproduction holds (R1 passes). By round 5, replay's policy beat the starting policy by **+0.25 [+0.18, +0.32]**, while spending **5.0× fewer calls**, about 22 against 110. The paper reported 1.74× on its Lasso task. Dream-RSI's central effect is real in this world: replay finds policies that stop wasting attempts on branches that aren't going anywhere.
+The loop improves here too (R1 passes). By round 5, replay's policy beat the starting policy by **+0.25 [+0.18, +0.32]**, while spending **5.0× fewer calls**, about 22 against 110. The paper reported 1.74× on its Lasso task. Dream-RSI's central effect is real in this world: replay finds policies that stop wasting attempts on branches that aren't going anywhere.
 
 But it closed only 36% [26%, 46%] of the gap to the best policy by the end, and its policy peaked after the first round and then drifted down. Half of its policy switches made the policy truly worse.
 
@@ -203,6 +203,8 @@ The rats' replay isn't strict playback, which is where it parts from Dream-RSI's
 
 ## Versions
 
-A MacBook Pro (Apple M4 Pro, 24 GB); Python 3.12.16 and NumPy 2.5.5, with the world in Rust 1.99.1 and no outside libraries. Dream-RSI read as arXiv:2609.14858 version 2; its code (Apache-2.0) read at commit `8ec35bd`. Bootstrap: 10,000 resamples, seed 0.
+A MacBook Pro (Apple M4 Pro, 24 GB); Python 3.12.16 and NumPy 2.5.5, with the world in Rust 1.99.1 and no outside libraries. Dream-RSI read as arXiv:2609.14858 version 2, with the objective taken from the version before it; its code (Apache-2.0) read at commit `8ec35bd`. Bootstrap: 10,000 resamples, seed 0.
 
 **Next, in part 5:** back to the weights, and whether a model can learn from its users without one of them teaching everyone that 1 + 1 = 3.
+
+*Corrected 13 December 2026: the geometric means for the paper's Lasso results are marked as recomputed here, not stated by the paper; a search's 11 attempts per branch are no longer called rounds; the objective is the paper's first version's; and the first check is no longer called a reproduction, since a simulated world can't reproduce the paper's result.*

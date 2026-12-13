@@ -60,7 +60,7 @@ The paper reports that, trained on the same amount of text, WhiteMatter reaches 
 
 **Why a word can't read itself.** A word's channels mix all of its layers, the last one included, so they exist only once the word has been through the whole model. Its own layers can't read them on the way up. So attention in WhiteMatter is strictly causal: each word reads only earlier words, plus a learned *boundary* entry that gives the first word something to read.
 
-**Generating text stays cheap.** Producing one word at a time, every earlier word's channels are already final. The model runs the new word through its layers once, builds its channels and adds them to the cache. The paper measures 0.99 to 1.03 times a standard model's arithmetic per generated word, and in its speed test WhiteMatter used 39% less peak memory than the standard model while generating.
+**Generating text stays cheap.** Producing one word at a time, every earlier word's channels are already final. The model runs the new word through its layers once, builds its channels and adds them to the cache. At its smaller scale the paper measures 0.99 to 1.03 times a standard model's arithmetic per generated word, and in its speed test at the larger scale WhiteMatter used 39% less peak memory than the standard model while generating.
 
 **Reading a whole sequence at once doesn't.** Training, and reading a prompt, process every word of a sequence in parallel. But each word's channels depend on its layers, and its layers read earlier words' channels. The cache has to equal what the model builds when it reads that same cache: a *fixed point*. WhiteMatter finds it by iteration: start from a guess (each word's embedding standing in for all of its layers), run the model, rebuild the cache from what it computed, and repeat.
 
@@ -190,7 +190,7 @@ Training time is the median per run, with four runs sharing the laptop's GPU.
 
 The arithmetic matches the paper's 2.32 to 2.50 times. The time doesn't: on a laptop GPU, a model this small is limited by how many separate small computations it launches, and WhiteMatter's iteration runs 8 groups × 3 passes one after another. On the hardware and scale the paper used, the time gap would differ. Either way, the cheapest way I found to buy WhiteMatter's gain on learning from examples was two more layers: 1.5 times the arithmetic, 1.6 times the time.
 
-The same iteration taxes reading a prompt. To read a whole sequence at once, the paper measures 3.05 to 3.30 times a standard model's arithmetic and 31% of its speed. Generating each new word costs about the same as in a standard model. For a chatbot reading a long document before it answers, that first wait is where the price shows.
+The same iteration taxes reading a prompt. To read a whole sequence at once, the paper measures 3.05 to 3.30 times a standard model's arithmetic at its smaller scale, and 31% of its speed at its larger one. Generating each new word costs about the same as in a standard model. For a chatbot reading a long document before it answers, that first wait is where the price shows.
 
 ### Checking the paper's own claims
 
@@ -199,7 +199,7 @@ WhiteMatter's keys and values are a fixed point, found by iteration, and the pap
 ![Gap between iterated and exact execution, by number of passes](../journal/2026-12-11-part2-results/convergence.png)
 
 - **Its iteration converges fast.** Reproduced. Processing the sequence in 8 interleaved groups, the paper's schedule came within 1% of exact execution (by perplexity, as the paper measures it) in a median of **3 passes**. The simpler alternative (all words at once, every pass) hadn't got there after 16 passes on 12 of the 20 models.
-- **Three passes are as good as exact execution.** Not reproduced, by the test I had set. The paper reports perplexities within 1% of each other; by that measure, three passes got there on 14 of the 20 models. I had asked for more: each task's own error within 1%, on at least 16 of the 20. Only 6 were. The pilot had already shown the gap, which is why every number above comes from exact execution.
+- **Three passes come within 1% of exact execution, by perplexity.** Reproduced on 14 of the 20 models by that measure, which is the paper's own. By the stricter test I had set, it failed: I had asked for each task's own error within 1%, on at least 16 of the 20, and only 6 were. The pilot had already shown the gap, which is why every number above comes from exact execution.
 
 The most striking case was WhiteMatter's best model on s3, the one with error 0.198. Run with the paper's three passes, the same model scored 0.498. It is the 24-word limit above: three passes cut the chain of steps this model had learned to carry further.
 
@@ -213,7 +213,7 @@ The most striking case was WhiteMatter's best model on s3, the one with error 0.
 ## Caveats
 
 - **Tiny models, synthetic tasks.** About a million parameters, 10,000 training steps, sequences of 40 to 64 tokens. The paper's gains are at up to 1.3 billion parameters on real text; at that scale the picture may differ.
-- **My own port.** I reimplemented WhiteMatter's mixing and iteration from the authors' code rather than running their package, and checked it against exact execution, which defines what the iteration should reach, but not against their package. Its failure on the three-pass claim may come from my port, the tiny scale, or both.
+- **My own port.** I reimplemented WhiteMatter's mixing and iteration from the authors' code rather than running their package, and checked it against exact execution, which defines what the iteration should reach, but not against their package. Its miss on my three-pass test may come from my port, the tiny scale, or both.
 - **Five seeds.** Intervals over five seeds are rough, and tend to be too narrow rather than too wide. That makes the wide ones on s3 and the switch more telling, not less.
 - **The no-feedback version is not a clean ablation.** It was worse than a standard model everywhere, so it removes more than the feedback.
 - **Memory not measured.** The paper reports WhiteMatter using 39% less peak memory than a standard model when generating text; I didn't measure memory here.
@@ -223,3 +223,5 @@ The most striking case was WhiteMatter's best model on s3, the one with error 0.
 A MacBook Pro (Apple M4 Pro, 24 GB); Python 3.12.16, PyTorch 2.15.0, training on the GPU through `mps`, four runs at a time. WhiteMatter's code read at commit `049743c`. Bootstrap: 10,000 resamples, seed 0.
 
 **Next, in part 3:** learning in the wiring, in networks that can change which of their neurons connect.
+
+*Corrected 13 December 2026: the paper's cost figures now say which of its two model sizes each comes from, and its three-pass claim is restated as the paper makes it (perplexity within 1%), separately from the stricter test set here.*
