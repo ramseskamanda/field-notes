@@ -1,0 +1,476 @@
+---
+// The braid: an ideal McKibben air muscle (Chou & Hannaford 1996's static model). The reader sets the air pressure
+// and the load; the muscle settles where its pull equals the load. Force falls as it shortens and reaches zero when
+// the braid's threads cross at about 54.7 degrees. Dimensions and pressures from actuators-data.ts.
+// Styles are global and prefixed bm-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="braidm" data-braid>
+	<div class="bm-head">
+		<p class="bm-label">The braid</p>
+		<p class="bm-hint">Set the pressure and the load</p>
+	</div>
+
+	<div class="bm-body">
+		<svg class="bm-rig" viewBox="0 0 150 400" aria-hidden="true" data-rig></svg>
+		<svg class="bm-plot" viewBox="0 0 500 300" role="img" data-plot aria-labelledby="bm-title bm-desc">
+			<title id="bm-title">Pull against shortening, for an ideal braided air muscle</title>
+			<desc id="bm-desc">
+				The pull of an ideal braided air muscle, plotted against how far it has shortened, one curve for each air
+				pressure. Every curve starts at its highest at full length and falls to zero at the same shortening, where
+				the braid's threads cross at about 54.7 degrees to the tube's axis. A horizontal line marks the load; the
+				muscle settles where its curve meets the line.
+			</desc>
+		</svg>
+	</div>
+
+	<div class="bm-slides">
+		<label class="bm-cname" for="bm-p">Pressure</label>
+		<input id="bm-p" class="bm-range" type="range" min="0" max="6" step="0.1" value="4" data-p />
+		<output class="bm-value" for="bm-p" data-pv>&nbsp;</output>
+		<label class="bm-cname" for="bm-w">Load</label>
+		<input id="bm-w" class="bm-range" type="range" min="0" max="250" step="1" value="60" data-w />
+		<output class="bm-value" for="bm-w" data-wv>&nbsp;</output>
+	</div>
+
+	<div class="bm-stats" role="status" aria-live="polite">
+		<div class="bm-stat">
+			<p class="bm-stat-label">Shortened by</p>
+			<p class="bm-stat-value" data-eps>&nbsp;</p>
+			<p class="bm-stat-note" data-eps-note>&nbsp;</p>
+		</div>
+		<div class="bm-stat">
+			<p class="bm-stat-label">Braid angle</p>
+			<p class="bm-stat-value" data-ang>&nbsp;</p>
+			<p class="bm-stat-note">threads against the tube’s axis</p>
+		</div>
+		<div class="bm-stat">
+			<p class="bm-stat-label">What it is doing</p>
+			<p class="bm-stat-text" data-doing>&nbsp;</p>
+		</div>
+	</div>
+
+	<p class="bm-caption">
+		{
+			caption ??
+				'An ideal braided air muscle, after Chou and Hannaford (1996): a rubber tube 20 cm long and 2 cm wide inside a braid whose threads start at 20° to its axis. Pressure pushes the tube wider; the threads cannot stretch, so a wider tube must be a shorter one. The pull is greatest at full length and falls to nothing at about 54.7°, here at 39% shortening, whatever the pressure. Real ones fall short of this ideal: the rubber resists, the threads rub, and they shorten by about a quarter at most.'
+		}
+	</p>
+</section>
+
+<script>
+	import { ACT } from './actuators-data';
+
+	const SVGNS = 'http://www.w3.org/2000/svg';
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) => {
+		const e = document.createElementNS(SVGNS, tag);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		parent?.append(e);
+		return e;
+	};
+
+	const B = ACT.braid;
+	const th0 = (B.theta0_deg * Math.PI) / 180;
+	const A0 = (Math.PI * B.d0_mm * B.d0_mm) / 4; // mm², so MPa × mm² = N
+	const c0 = Math.cos(th0);
+	const s0 = Math.sin(th0);
+	const MAGIC = Math.acos(1 / Math.sqrt(3));
+	const EPS_MAX = 1 - Math.cos(MAGIC) / c0;
+	const G = 9.81;
+	// Pull (N) at pressure p (bar) and shortening e (fraction of rest length).
+	const force = (p: number, e: number) => {
+		const c = (1 - e) * c0;
+		return Math.max(0, ((p / 10) * A0 * (3 * c * c - 1)) / (s0 * s0));
+	};
+	// Where pull equals the load (N): the muscle's resting point. The threads stop it lengthening past rest.
+	const settle = (p: number, w: number) => {
+		if (p <= 0) return 0;
+		const c2 = ((w * s0 * s0) / ((p / 10) * A0) + 1) / 3;
+		const e = 1 - Math.sqrt(c2) / c0;
+		return Math.min(Math.max(e, 0), EPS_MAX);
+	};
+	const angleOf = (e: number) => Math.acos(Math.min(1, (1 - e) * c0));
+	const FMAX = force(6, 0);
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-braid]')) {
+		const plot = root.querySelector<SVGSVGElement>('[data-plot]')!;
+		const rig = root.querySelector<SVGSVGElement>('[data-rig]')!;
+		const pIn = root.querySelector<HTMLInputElement>('[data-p]')!;
+		const wIn = root.querySelector<HTMLInputElement>('[data-w]')!;
+		const q = (s: string) => root.querySelector<HTMLElement>(s)!;
+
+		// --- the plot -------------------------------------------------------------------------------------------
+		const W = 500;
+		const H = 300;
+		const m = { l: 52, r: 14, t: 16, b: 40 };
+		const XMAX = 0.42;
+		const YMAX = Math.ceil(FMAX / 500) * 500;
+		const xs = (e: number) => m.l + (e / XMAX) * (W - m.l - m.r);
+		const ys = (F: number) => m.t + (1 - F / YMAX) * (H - m.t - m.b);
+		for (let F = 0; F <= YMAX; F += 500) {
+			el('line', { x1: m.l, x2: W - m.r, y1: ys(F), y2: ys(F), class: F === 0 ? 'bm-axis' : 'bm-grid' }, plot);
+			el('text', { x: m.l - 8, y: ys(F) + 4, class: 'bm-tick bm-end' }, plot).textContent = F.toLocaleString('en');
+		}
+		for (const e of [0, 0.1, 0.2, 0.3, 0.4]) {
+			el('line', { x1: xs(e), x2: xs(e), y1: ys(0), y2: ys(0) + 4, class: 'bm-axis' }, plot);
+			el('text', { x: xs(e), y: ys(0) + 18, class: 'bm-tick bm-mid' }, plot).textContent = `${Math.round(e * 100)}%`;
+		}
+		el('text', { x: (m.l + W - m.r) / 2, y: H - 4, class: 'bm-axlabel bm-mid' }, plot).textContent = 'shortened by';
+		el('text', { x: m.l, y: m.t - 4, class: 'bm-axlabel' }, plot).textContent = 'pull, newtons';
+		el('line', { x1: xs(EPS_MAX), x2: xs(EPS_MAX), y1: ys(0), y2: ys(YMAX * 0.62), class: 'bm-magic' }, plot);
+		const ml = el('text', { x: xs(EPS_MAX) - 5, y: ys(YMAX * 0.62) - 6, class: 'bm-tick bm-end' }, plot);
+		ml.textContent = '54.7°: no pull left';
+
+		const curve = (p: number) => {
+			let pts = '';
+			for (let e = 0; e <= EPS_MAX + 1e-9; e += EPS_MAX / 120) pts += `${xs(e).toFixed(1)},${ys(force(p, e)).toFixed(1)} `;
+			return pts;
+		};
+		const loadLine = el('line', { x1: m.l, x2: W - m.r, class: 'bm-load' }, plot);
+		for (let p = 1; p <= 6; p++) {
+			el('polyline', { points: curve(p), class: 'bm-faint' }, plot);
+			const lab = el('text', { x: xs(0) + 4, y: ys(force(p, 0)) - 4, class: 'bm-tick bm-faint-label' }, plot);
+			lab.textContent = `${p} bar`;
+		}
+		const live = el('polyline', { class: 'bm-curve' }, plot);
+		const loadLab = el('text', { x: W - m.r, class: 'bm-tick bm-end bm-load-label' }, plot);
+		const dot = el('circle', { r: 6, class: 'bm-dot' }, plot);
+
+		// --- the rig: a ceiling, the muscle hanging from it, a weight -----------------------------------------
+		const S = 1.1; // px per mm
+		const CX = 75;
+		const TOP = 20;
+		el('rect', { x: 25, y: 6, width: 100, height: 8, rx: 2, class: 'bm-ceiling' }, rig);
+		el('rect', { x: CX - 9, y: 14, width: 18, height: 6, class: 'bm-cap' }, rig);
+		const tube = el('rect', { x: 0, y: TOP, width: 0, height: 0, class: 'bm-tube' }, rig);
+		const threads = el('g', {}, rig);
+		const cap = el('rect', { width: 18, height: 6, class: 'bm-cap' }, rig);
+		const cord = el('line', { x1: CX, x2: CX, class: 'bm-cord' }, rig);
+		const weight = el('rect', { rx: 3, class: 'bm-weight' }, rig);
+		const ghost = el('line', { x1: CX - 34, x2: CX + 34, class: 'bm-ghost' }, rig);
+		ghost.setAttribute('y1', String(TOP + B.l0_mm * S));
+		ghost.setAttribute('y2', String(TOP + B.l0_mm * S));
+
+		// Thread count and turns, fixed by the rest geometry: L0 = b cos(theta0), D0 = b sin(theta0) / (n pi).
+		const b = B.l0_mm / c0;
+		const n = (b * s0) / (Math.PI * B.d0_mm);
+		const STRANDS = 7;
+
+		let p = Number(pIn.value);
+		let wkg = Number(wIn.value);
+		let eShown = settle(p, wkg * G);
+		let last = performance.now();
+
+		const drawRig = (e: number) => {
+			const th = angleOf(e);
+			const L = b * Math.cos(th);
+			const D = (b * Math.sin(th)) / (n * Math.PI);
+			const h = L * S;
+			const w = D * S;
+			tube.setAttribute('x', String(CX - w / 2));
+			tube.setAttribute('width', String(w));
+			tube.setAttribute('height', String(h));
+			tube.setAttribute('rx', String(Math.min(w / 2, 9)));
+			threads.replaceChildren();
+			const pitch = h / n; // px per turn
+			for (const hand of [1, -1]) {
+				for (let k = 0; k < STRANDS; k++) {
+					const phase = (2 * Math.PI * k) / STRANDS;
+					let d = '';
+					let pen = false;
+					for (let i = 0; i <= 80; i++) {
+						const y = (h * i) / 80;
+						const a = hand * ((2 * Math.PI * y) / pitch) + phase;
+						const front = Math.cos(a) > 0;
+						const x = CX + (w / 2) * Math.sin(a) * 0.92;
+						if (front) {
+							d += `${pen ? 'L' : 'M'}${x.toFixed(1)},${(TOP + y).toFixed(1)} `;
+							pen = true;
+						} else pen = false;
+					}
+					if (d) el('path', { d, class: 'bm-thread' }, threads);
+				}
+			}
+			cap.setAttribute('x', String(CX - 9));
+			cap.setAttribute('y', String(TOP + h));
+			const size = 16 + 34 * Math.min(wkg / 250, 1);
+			const wy = TOP + h + 6 + 40;
+			cord.setAttribute('y1', String(TOP + h + 6));
+			cord.setAttribute('y2', String(wy));
+			weight.setAttribute('x', String(CX - size * 0.8));
+			weight.setAttribute('width', String(size * 1.6));
+			weight.setAttribute('y', String(wy));
+			weight.setAttribute('height', String(size));
+		};
+
+		const render = () => {
+			const wN = wkg * G;
+			const eT = settle(p, wN);
+			live.setAttribute('points', p > 0 ? curve(p) : '');
+			const yl = ys(Math.min(wN, YMAX));
+			loadLine.setAttribute('y1', String(yl));
+			loadLine.setAttribute('y2', String(yl));
+			loadLab.setAttribute('y', String(yl - 6));
+			loadLab.textContent = `load ${Math.round(wN).toLocaleString('en')} N`;
+			dot.setAttribute('cx', String(xs(eShown)));
+			dot.setAttribute('cy', String(ys(Math.min(force(p, eShown), YMAX))));
+			dot.style.opacity = p > 0 ? '1' : '0';
+			q('[data-pv]').textContent = `${p.toFixed(1)} bar`;
+			q('[data-wv]').textContent = `${wkg} kg`;
+			q('[data-eps]').textContent = `${Math.round(eShown * 100)}%`;
+			q('[data-eps-note]').textContent = `of ${B.l0_mm / 10} cm; at most ${Math.round(EPS_MAX * 100)}%`;
+			q('[data-ang]').textContent = `${((angleOf(eShown) * 180) / Math.PI).toFixed(1)}°`;
+			const full = force(p, 0);
+			q('[data-doing]').textContent =
+				p === 0
+					? 'No air, no pull: the load hangs on the braid at full length.'
+					: wN > full
+						? 'Too heavy: even at full length it cannot pull this hard. Raise the pressure.'
+						: wkg === 0
+							? 'No load: it shortens all the way, to the angle where it has no pull left.'
+							: eT > 0.3
+								? 'A light load for this pressure: it shortens far, where its pull is weak.'
+								: 'Lifting: it shortens until its falling pull matches the load.';
+			drawRig(eShown);
+		};
+
+		const tick = (now: number) => {
+			const dt = Math.min(now - last, 60) / 1000;
+			last = now;
+			const eT = settle(p, wkg * G);
+			if (reduced) eShown = eT;
+			else eShown += (eT - eShown) * Math.min(1, dt / 0.12);
+			render();
+			requestAnimationFrame(tick);
+		};
+		pIn.addEventListener('input', () => {
+			p = Number(pIn.value);
+			render();
+		});
+		wIn.addEventListener('input', () => {
+			wkg = Number(wIn.value);
+			render();
+		});
+		render();
+		requestAnimationFrame(tick);
+	}
+</script>
+
+<style is:global>
+	.braidm {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.braidm .bm-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.braidm .bm-label,
+	.braidm .bm-stat-label {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.braidm .bm-hint {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.braidm .bm-body {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 3.4fr);
+		gap: 0.75rem;
+		align-items: center;
+		margin-top: 0.75rem;
+	}
+	.braidm .bm-rig,
+	.braidm .bm-plot {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.braidm .bm-ceiling {
+		fill: var(--ink-4, #8a8984);
+	}
+	.braidm .bm-cap {
+		fill: var(--ink-2, #52514e);
+	}
+	.braidm .bm-tube {
+		fill: var(--accent-wash, #e3e9f8);
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 1.2;
+	}
+	.braidm .bm-thread {
+		fill: none;
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 0.8;
+		stroke-opacity: 0.7;
+	}
+	.braidm .bm-cord {
+		stroke: var(--ink-2, #52514e);
+		stroke-width: 1.5;
+	}
+	.braidm .bm-weight {
+		fill: var(--ink-2, #52514e);
+	}
+	.braidm .bm-ghost {
+		stroke: var(--ink-4, #8a8984);
+		stroke-width: 1;
+		stroke-dasharray: 2 3;
+	}
+	.braidm .bm-grid {
+		stroke: var(--rule, #e4e3df);
+		stroke-width: 1;
+	}
+	.braidm .bm-axis {
+		stroke: var(--ink-3, #6b6a66);
+		stroke-width: 1;
+	}
+	.braidm .bm-tick {
+		fill: var(--ink-3, #6b6a66);
+		font-size: 11px;
+		font-variant-numeric: tabular-nums;
+	}
+	.braidm .bm-axlabel {
+		fill: var(--ink-2, #52514e);
+		font-size: 12px;
+	}
+	.braidm .bm-end {
+		text-anchor: end;
+	}
+	.braidm .bm-mid {
+		text-anchor: middle;
+	}
+	.braidm .bm-faint {
+		fill: none;
+		stroke: var(--ink-4, #8a8984);
+		stroke-width: 1;
+		stroke-opacity: 0.45;
+	}
+	.braidm .bm-faint-label {
+		fill: var(--ink-4, #8a8984);
+		font-size: 10px;
+		paint-order: stroke;
+		stroke: var(--paper, #fff);
+		stroke-width: 3px;
+		stroke-linejoin: round;
+	}
+	.braidm .bm-curve {
+		fill: none;
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 2.2;
+		stroke-linejoin: round;
+	}
+	.braidm .bm-magic {
+		stroke: var(--ink-4, #8a8984);
+		stroke-dasharray: 3 3;
+	}
+	.braidm .bm-load {
+		stroke: var(--ink-2, #52514e);
+		stroke-width: 1;
+		stroke-dasharray: 5 4;
+	}
+	.braidm .bm-load-label {
+		fill: var(--ink-2, #52514e);
+	}
+	.braidm .bm-dot {
+		fill: var(--accent, #1f4ebf);
+		stroke: var(--paper, #fff);
+		stroke-width: 2;
+	}
+	.braidm .bm-slides {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		align-items: center;
+		gap: 0.5rem 0.875rem;
+		margin-top: 0.75rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+	}
+	.braidm .bm-cname {
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.braidm .bm-range {
+		width: 100%;
+		accent-color: var(--accent, #1f4ebf);
+	}
+	.braidm .bm-range:focus-visible {
+		outline: 2px solid var(--accent, #1f4ebf);
+		outline-offset: 2px;
+	}
+	.braidm .bm-value {
+		min-width: 5.5rem;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-small, 0.8125rem);
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+		color: var(--accent, #1f4ebf);
+	}
+	.braidm .bm-stats {
+		display: grid;
+		grid-template-columns: 1fr 1fr 1.6fr;
+		gap: 1rem;
+		margin-top: 1rem;
+	}
+	.braidm .bm-stat p {
+		margin: 0;
+	}
+	.braidm .bm-stat-value {
+		margin-top: 0.25rem !important;
+		font-size: 1.5rem;
+		line-height: 1.2;
+		font-variant-numeric: tabular-nums;
+	}
+	.braidm .bm-stat-note {
+		margin-top: 0.125rem !important;
+		font-size: var(--fs-label, 0.6875rem);
+		line-height: 1.4;
+		color: var(--ink-3, #6b6a66);
+	}
+	.braidm .bm-stat-text {
+		margin-top: 0.35rem !important;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.45;
+		color: var(--ink-2, #52514e);
+	}
+	.braidm .bm-caption {
+		margin: 1rem 0 0;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+	@media (max-width: 36rem) {
+		.braidm .bm-body {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 4fr);
+		}
+		.braidm .bm-tick {
+			font-size: 16px;
+		}
+		.braidm .bm-faint-label {
+			font-size: 14px;
+		}
+		.braidm .bm-axlabel {
+			font-size: 17px;
+		}
+		.braidm .bm-stats {
+			grid-template-columns: 1fr 1fr;
+		}
+		.braidm .bm-stat:last-child {
+			grid-column: 1 / -1;
+		}
+	}
+</style>

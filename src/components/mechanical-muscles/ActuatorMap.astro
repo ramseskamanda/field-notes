@@ -1,0 +1,547 @@
+---
+// The actuator map: every family of artificial muscle, and the conventional actuators, on three views of the spec
+// sheet: stress against strain, power against efficiency, and lifetime. Each family is a box from its typical to its
+// best reported values; the reader picks a view and taps a family to see its numbers and sources. All values come
+// from actuators-data.ts, generated from parts/02-artificial-muscles/spec_sheet.csv, where every row is cited.
+// Styles are global and prefixed am-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="actmap" data-actmap>
+	<div class="am-head">
+		<p class="am-label">The actuator map</p>
+		<div class="am-views" role="tablist" aria-label="View">
+			<button type="button" role="tab" class="am-view" data-view="ss" aria-selected="true">Stress × strain</button>
+			<button type="button" role="tab" class="am-view" data-view="pe" aria-selected="false">Power × efficiency</button>
+			<button type="button" role="tab" class="am-view" data-view="life" aria-selected="false">Lifetime</button>
+		</div>
+	</div>
+
+	<svg class="am-plot" viewBox="0 0 640 400" role="img" data-plot aria-labelledby="am-title am-desc">
+		<title id="am-title">Artificial muscles and conventional actuators against skeletal muscle</title>
+		<desc id="am-desc">
+			Three views of the actuator spec sheet, on logarithmic scales. Stress against strain: skeletal muscle sits at
+			0.1 to 0.35 megapascals and 20 to 40% strain; shape-memory alloy pulls a thousand times harder but over a few
+			per cent; dielectric elastomers and air muscles stretch further than muscle; solenoids and voice coils pull far
+			more weakly. Power against efficiency: electric motors combine kilowatts per kilogram with 65 to 97%
+			efficiency; most artificial muscles that are as powerful are far less efficient. Lifetime: only muscle is
+			counted in billions of cycles; the best artificial muscles reach about ten to a hundred million, most far fewer.
+		</desc>
+	</svg>
+
+	<div class="am-chips" data-chips></div>
+
+	<div class="am-card" role="status" aria-live="polite" data-card></div>
+
+	<p class="am-caption">
+		{
+			caption ??
+				'Each box runs from a typical value to the best reported, from published reviews and papers; a dot marks a typical value where a source gives one. Dotted lines join equal stress times strain: the most work a stroke could do if the pull held steady all the way. Efficiency counts the energy delivered to the actuator, so compressors, pumps and high-voltage drivers are left out unless the note says otherwise. Dashed boxes are conventional actuators. Values from different sources were measured in different ways, so read the map for orders of magnitude, not decimals.'
+		}
+	</p>
+</section>
+
+<script>
+	import { ACT } from './actuators-data';
+
+	type Prop = { lo: number | null; hi: number | null; typ: number | null; src: string; note?: string };
+	type Fam = { name: string; props: Record<string, Prop> };
+	const FAMS = ACT.families as unknown as Record<string, Fam>;
+
+	const SVGNS = 'http://www.w3.org/2000/svg';
+	const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) => {
+		const e = document.createElementNS(SVGNS, tag);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		parent?.append(e);
+		return e;
+	};
+
+	// How each family works, in a line, and whether it is a conventional actuator.
+	const ABOUT: Record<string, { line: string; conventional?: boolean }> = {
+		muscle: { line: 'The bar to clear. Runs on food and oxygen, senses itself, repairs itself and grows with use.' },
+		air: { line: 'A rubber tube in a braid, or a folded skin under vacuum. Strong and simple, but it needs a compressor, and an air system wastes most of its energy.' },
+		hydraulic: { line: 'An oil cylinder: the strongest actuator for its size, and the muscle of heavy machinery. Its pump and hoses are not counted here.', conventional: true },
+		em_linear: { line: 'Magnets and coils pulling directly. Weak for their size, which is why electric motors spin fast and work through gears.', conventional: true },
+		motor: { line: 'Not a muscle at all: it spins. Light, efficient and cheap; a gearbox trades its speed for force.', conventional: true },
+		sma: { line: 'Nickel–titanium wire that shrinks when heated. Enormous stress over a tiny stroke; slow to cool, and wasteful.' },
+		de: { line: 'A rubber film squeezed by charged electrodes. Large strains and fast, but it needs kilovolts and fails when the film breaks down.' },
+		ipmc: { line: 'A wet polymer strip that bends at a volt or two: gentle, slow and low in power, and it must stay wet.' },
+		cp: { line: 'Polymers that swell as ions move in and out. Low voltage and strong, but slow, and under 1% efficient.' },
+		lce: { line: 'Rubber with rod-shaped molecules that scramble when heated. Muscle-like strain and stress; driven by heat or light.' },
+		tcp: { line: 'Nylon fishing line twisted until it coils, then heated. Cheap and powerful for its weight, but only a percent or two efficient.' },
+		cnt: { line: 'Yarns spun from carbon nanotubes, twisted and filled with wax or electrolyte. Very powerful in short bursts; costly.' },
+		hasel: { line: 'Oil in a plastic pouch, zipped shut by electrodes at kilovolts. Fast, with a muscle-like stroke as a puller, and it heals after a spark.' },
+		es: { line: 'Two flexible strips drawn together by electric charge, zipping from where they touch. A huge stroke, a feeble pull; about 70% efficient by its makers\' measure.' },
+		bio: { line: 'Real muscle cells grown on a frame. They need a warm nutrient bath, last days to months, and pull far below adult muscle.' },
+	};
+
+	// Short names for the plot, and where each label sits in each view (data coordinates, text anchor).
+	const SHORT: Record<string, string> = {
+		muscle: 'Skeletal muscle', air: 'Air muscles', hydraulic: 'Hydraulic cylinder', em_linear: 'Solenoids, voice coils',
+		motor: 'Electric motors', sma: 'Shape-memory alloy', de: 'Dielectric elastomers', ipmc: 'Ionic polymers',
+		cp: 'Conducting polymers', lce: 'Liquid crystals', tcp: 'Coiled fibres', cnt: 'Nanotube yarn',
+		hasel: 'Electrohydraulic', es: 'Electrostatic', bio: 'Grown tissue',
+	};
+	const PLACE: Record<string, Record<string, [number, number, 'start' | 'end']>> = {
+		ss: {
+			muscle: [19, 0.17, 'end'], air: [27, 3.4, 'start'], hydraulic: [105, 42, 'start'], em_linear: [1.15, 0.062, 'start'],
+			sma: [8.8, 380, 'start'], de: [120, 4, 'start'], ipmc: [0.5, 19, 'start'], cp: [2.2, 25, 'start'],
+			lce: [58, 0.016, 'start'], tcp: [20, 110, 'start'], hasel: [9.5, 0.25, 'end'], es: [105, 0.05, 'start'], cnt: [3.5, 14.3, 'start'],
+		},
+		pe: {
+			muscle: [45, 29, 'end'], air: [1100, 52, 'start'], motor: [560, 84, 'start'], sma: [1100, 2.6, 'start'],
+			de: [420, 33, 'start'], ipmc: [3.1, 2.1, 'start'], cp: [175, 1, 'start'], lce: [6700, 5, 'start'],
+			tcp: [5300, 0.78, 'start'], hasel: [370, 16, 'start'], es: [46, 70, 'end'],
+		},
+	};
+	type View = { key: string; x: string; y: string; xr: [number, number]; yr: [number, number]; xl: string; yl: string; xf: (v: number) => string; yf: (v: number) => string };
+	const pct = (v: number) => (v >= 1 ? `${v.toLocaleString('en')}%` : `${v}%`);
+	const mpa = (v: number) => (v >= 1 ? v.toLocaleString('en') : String(v));
+	const wkg = (v: number) => v.toLocaleString('en');
+	const VIEWS: Record<string, View> = {
+		ss: { key: 'ss', x: 'strain_pct', y: 'stress_mpa', xr: [0.3, 1000], yr: [0.001, 1000], xl: 'strain: change in length, % (most shorten; dielectric elastomers grow)', yl: 'stress: pull per area, MPa', xf: pct, yf: mpa },
+		pe: { key: 'pe', x: 'power_wkg', y: 'efficiency_pct', xr: [1, 100000], yr: [0.5, 100], xl: 'power per kilogram, W/kg', yl: 'efficiency, %', xf: wkg, yf: pct },
+	};
+	const PROP_LABEL: Record<string, [string, (v: number) => string]> = {
+		strain_pct: ['Strain', pct],
+		stress_mpa: ['Stress', (v) => `${mpa(v)} MPa`],
+		power_wkg: ['Power', (v) => `${wkg(v)} W/kg`],
+		efficiency_pct: ['Efficiency', pct],
+		cycles: ['Lifetime', (v) => cyc(v)],
+	};
+	const cyc = (v: number) =>
+		v >= 1e9 ? `${v / 1e9} billion` : v >= 1e6 ? `${v / 1e6} million` : v >= 1e3 ? `${(v / 1e3).toLocaleString('en')} thousand` : String(v);
+	const lg = Math.log10;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-actmap]')) {
+		const plot = root.querySelector<SVGSVGElement>('[data-plot]')!;
+		const chips = root.querySelector<HTMLElement>('[data-chips]')!;
+		const card = root.querySelector<HTMLElement>('[data-card]')!;
+		const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-view]')];
+		const layer = el('g', {}, plot);
+
+		let view = 'ss';
+		let sel = 'muscle';
+		let hover: string | null = null;
+
+		const W = 640;
+		const H = 400;
+		const m = { l: 62, r: 30, t: 28, b: 46 };
+
+		const ticks = (lo: number, hi: number) => {
+			const out: number[] = [];
+			for (let e = Math.ceil(lg(lo) - 1e-9); e <= lg(hi) + 1e-9; e++) out.push(10 ** e);
+			return out;
+		};
+
+		const famsFor = (props: string[]) => Object.keys(FAMS).filter((k) => props.every((p) => FAMS[k].props[p]?.hi != null));
+
+		const drawXY = (v: View) => {
+			const xs = (x: number) => m.l + ((lg(x) - lg(v.xr[0])) / (lg(v.xr[1]) - lg(v.xr[0]))) * (W - m.l - m.r);
+			const ys = (y: number) => m.t + (1 - (lg(y) - lg(v.yr[0])) / (lg(v.yr[1]) - lg(v.yr[0]))) * (H - m.t - m.b);
+			for (const t of ticks(v.yr[0], v.yr[1])) {
+				el('line', { x1: m.l, x2: W - m.r, y1: ys(t), y2: ys(t), class: 'am-grid' }, layer);
+				el('text', { x: m.l - 8, y: ys(t) + 4, class: 'am-tick am-end' }, layer).textContent = v.yf(t);
+			}
+			for (const t of ticks(v.xr[0], v.xr[1])) {
+				el('line', { x1: xs(t), x2: xs(t), y1: m.t, y2: H - m.b, class: 'am-grid' }, layer);
+				el('text', { x: xs(t), y: H - m.b + 17, class: 'am-tick am-mid' }, layer).textContent = v.xf(t);
+			}
+			el('text', { x: (m.l + W - m.r) / 2, y: H - 8, class: 'am-axlabel am-mid' }, layer).textContent = v.xl;
+			el('text', { x: m.l, y: m.t - 10, class: 'am-axlabel' }, layer).textContent = v.yl;
+
+			if (v.key === 'ss') {
+				// Lines of equal stress × strain, an upper bound on work per stroke: 1, 100 and 10,000 kJ/m³.
+				const clipId = 'am-clip';
+				const defs = el('defs', {}, layer);
+				const cp = el('clipPath', { id: clipId }, defs);
+				el('rect', { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b }, cp);
+				const g = el('g', { 'clip-path': `url(#${clipId})` }, layer);
+				for (const kj of [1, 100, 10000]) {
+					// stress (MPa) × strain (fraction) × 1000 = kJ/m³  →  stress = kj / (10 × strain%)
+					const p1 = [v.xr[0], kj / (10 * v.xr[0])];
+					const p2 = [v.xr[1], kj / (10 * v.xr[1])];
+					el('line', { x1: xs(p1[0]), y1: ys(p1[1]), x2: xs(p2[0]), y2: ys(p2[1]), class: 'am-iso' }, g);
+					for (const lx of [800, 250, 80, 25]) {
+						const ly = kj / (10 * lx);
+						if (ly > v.yr[0] * 2 && ly < v.yr[1] / 2) {
+							const t = el('text', { x: xs(lx) - 2, y: ys(ly) - 6, class: 'am-iso-label am-end' }, g);
+							t.textContent = `${kj.toLocaleString('en')} kJ/m³`;
+							break;
+						}
+					}
+				}
+			}
+
+			const fams = famsFor([v.x, v.y]);
+			// Draw the unselected first, the muscle and the selected last, so they sit on top.
+			const order = fams.filter((k) => k !== sel && k !== 'muscle').concat(fams.includes('muscle') && sel !== 'muscle' ? ['muscle'] : []).concat(fams.includes(sel) ? [sel] : []);
+			for (const k of order) {
+				const P = FAMS[k].props;
+				const X = P[v.x];
+				const Y = P[v.y];
+				let x0 = xs(X.lo!);
+				let x1 = xs(X.hi!);
+				let y0 = ys(Y.hi!);
+				let y1 = ys(Y.lo!);
+				const MIN = 9;
+				if (x1 - x0 < MIN) [x0, x1] = [(x0 + x1) / 2 - MIN / 2, (x0 + x1) / 2 + MIN / 2];
+				if (y1 - y0 < MIN) [y0, y1] = [(y0 + y1) / 2 - MIN / 2, (y0 + y1) / 2 + MIN / 2];
+				const active = k === sel || k === hover;
+				const cls = ['am-box', k === 'muscle' ? 'am-muscle' : '', ABOUT[k]?.conventional ? 'am-conv' : '', active ? 'am-active' : '']
+					.filter(Boolean)
+					.join(' ');
+				const r = el('rect', { x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 3, class: cls, tabindex: -1 }, layer);
+				r.addEventListener('pointerenter', () => setHover(k));
+				r.addEventListener('pointerleave', () => setHover(null));
+				r.addEventListener('click', () => select(k));
+				if (X.typ != null && Y.typ != null) el('circle', { cx: xs(X.typ), cy: ys(Y.typ), r: 3, class: `am-typ ${active || k === 'muscle' ? 'am-typ-on' : ''}` }, layer);
+				const at = PLACE[v.key]?.[k];
+				if (at) {
+					const t = el('text', { x: xs(at[0]), y: ys(at[1]) + 4, class: `am-name ${at[2] === 'end' ? 'am-end' : ''} ${active ? 'am-name-on' : ''} ${k === 'muscle' ? 'am-name-muscle' : ''}` }, layer);
+					t.textContent = SHORT[k] ?? FAMS[k].name;
+				}
+			}
+		};
+
+		const drawLife = () => {
+			const fams = famsFor(['cycles']).sort((a, b) => FAMS[b].props.cycles.hi! - FAMS[a].props.cycles.hi!);
+			const xr: [number, number] = [1e2, 1e10];
+			const L = 190;
+			const xs = (x: number) => L + ((lg(x) - lg(xr[0])) / (lg(xr[1]) - lg(xr[0]))) * (W - L - m.r);
+			const rowH = (H - m.t - m.b) / fams.length;
+			for (const t of ticks(xr[0], xr[1])) {
+				el('line', { x1: xs(t), x2: xs(t), y1: m.t, y2: H - m.b, class: 'am-grid' }, layer);
+				el('text', { x: xs(t), y: H - m.b + 17, class: 'am-tick am-mid' }, layer).textContent =
+					t >= 1e9 ? `${t / 1e9}B` : t >= 1e6 ? `${t / 1e6}M` : t >= 1e3 ? `${t / 1e3}k` : String(t);
+			}
+			el('text', { x: (L + W - m.r) / 2, y: H - 8, class: 'am-axlabel am-mid' }, layer).textContent = 'cycles before it fails (k thousand, M million, B billion)';
+			fams.forEach((k, i) => {
+				const C = FAMS[k].props.cycles;
+				const y = m.t + i * rowH + rowH / 2;
+				const active = k === sel || k === hover;
+				const name = el('text', { x: L - 10, y: y + 4, class: `am-rowname am-end ${active ? 'am-rowname-on' : ''} ${k === 'muscle' ? 'am-name-muscle' : ''}` }, layer);
+				name.textContent = FAMS[k].name;
+				let x0 = xs(C.lo!);
+				let x1 = xs(C.hi!);
+				if (x1 - x0 < 9) [x0, x1] = [(x0 + x1) / 2 - 4.5, (x0 + x1) / 2 + 4.5];
+				const cls = ['am-box', k === 'muscle' ? 'am-muscle' : '', active ? 'am-active' : ''].filter(Boolean).join(' ');
+				const r = el('rect', { x: x0, y: y - 7, width: x1 - x0, height: 14, rx: 3, class: cls }, layer);
+				if (k === 'muscle') el('text', { x: x1 + 6, y: y + 4, class: 'am-tick' }, layer).textContent = 'and more';
+				for (const target of [r, name]) {
+					target.addEventListener('pointerenter', () => setHover(k));
+					target.addEventListener('pointerleave', () => setHover(null));
+					target.addEventListener('click', () => select(k));
+				}
+			});
+		};
+
+		const visible = () => (view === 'life' ? famsFor(['cycles']) : famsFor([VIEWS[view].x, VIEWS[view].y]));
+
+		const renderChips = () => {
+			chips.replaceChildren();
+			const vis = new Set(visible());
+			for (const k of Object.keys(FAMS)) {
+				const b = document.createElement('button');
+				b.type = 'button';
+				b.className = `am-chip ${k === sel ? 'am-chip-on' : ''} ${vis.has(k) ? '' : 'am-chip-off'} ${ABOUT[k]?.conventional ? 'am-chip-conv' : ''}`;
+				b.textContent = FAMS[k].name;
+				b.setAttribute('aria-pressed', String(k === sel));
+				if (!vis.has(k)) b.title = 'Not on this view: the sources give no numbers for both axes';
+				b.addEventListener('click', () => select(k));
+				b.addEventListener('pointerenter', () => setHover(k));
+				b.addEventListener('pointerleave', () => setHover(null));
+				chips.append(b);
+			}
+		};
+
+		const renderCard = () => {
+			const F = FAMS[sel];
+			card.replaceChildren();
+			const h = document.createElement('p');
+			h.className = 'am-card-name';
+			h.textContent = F.name + (ABOUT[sel]?.conventional ? ' (conventional)' : '');
+			const p = document.createElement('p');
+			p.className = 'am-card-line';
+			p.textContent = ABOUT[sel]?.line ?? '';
+			const dl = document.createElement('dl');
+			dl.className = 'am-card-grid';
+			for (const key of ['strain_pct', 'stress_mpa', 'power_wkg', 'efficiency_pct', 'cycles']) {
+				const v = F.props[key];
+				if (!v || v.hi == null) continue;
+				const [lab, fmt] = PROP_LABEL[key];
+				const dt = document.createElement('dt');
+				dt.textContent = lab;
+				const dd = document.createElement('dd');
+				const range = v.lo === v.hi ? fmt(v.hi!) : `${fmt(v.lo!)} to ${fmt(v.hi!)}`;
+				const val = document.createElement('span');
+				val.className = 'am-card-val';
+				val.textContent = range;
+				const src = document.createElement('span');
+				src.className = 'am-card-src';
+				src.textContent = v.note ? `${v.note}. ${v.src}` : v.src;
+				dd.append(val, src);
+				dl.append(dt, dd);
+			}
+			card.append(h, p, dl);
+		};
+
+		const render = () => {
+			layer.replaceChildren();
+			if (view === 'life') drawLife();
+			else drawXY(VIEWS[view]);
+		};
+		const setHover = (k: string | null) => {
+			hover = k;
+			render();
+		};
+		const select = (k: string) => {
+			sel = k;
+			render();
+			renderChips();
+			renderCard();
+		};
+		for (const t of tabs)
+			t.addEventListener('click', () => {
+				view = t.dataset.view!;
+				for (const u of tabs) u.setAttribute('aria-selected', String(u === t));
+				render();
+				renderChips();
+			});
+		render();
+		renderChips();
+		renderCard();
+	}
+</script>
+
+<style is:global>
+	.actmap {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.actmap .am-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem 0.75rem;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.actmap .am-label,
+	.actmap .am-card-grid dt {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.actmap .am-views {
+		display: flex;
+		gap: 0.25rem;
+	}
+	.actmap .am-view {
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		padding: 0.25rem 0.625rem;
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 999px;
+		background: var(--paper, #fff);
+		color: var(--ink-2, #52514e);
+		cursor: pointer;
+	}
+	.actmap .am-view[aria-selected='true'] {
+		border-color: var(--accent, #1f4ebf);
+		background: var(--accent-wash, #e3e9f8);
+		color: var(--accent, #1f4ebf);
+	}
+	.actmap .am-view:focus-visible,
+	.actmap .am-chip:focus-visible {
+		outline: 2px solid var(--accent, #1f4ebf);
+		outline-offset: 2px;
+	}
+	.actmap .am-plot {
+		display: block;
+		width: 100%;
+		height: auto;
+		margin-top: 0.75rem;
+	}
+	.actmap .am-grid {
+		stroke: var(--rule, #e4e3df);
+		stroke-width: 1;
+	}
+	.actmap .am-tick {
+		fill: var(--ink-3, #6b6a66);
+		font-size: 11px;
+		font-variant-numeric: tabular-nums;
+	}
+	.actmap .am-axlabel {
+		fill: var(--ink-2, #52514e);
+		font-size: 12px;
+	}
+	.actmap .am-end {
+		text-anchor: end;
+	}
+	.actmap .am-mid {
+		text-anchor: middle;
+	}
+	.actmap .am-iso {
+		stroke: var(--ink-4, #8a8984);
+		stroke-width: 1;
+		stroke-dasharray: 2 4;
+	}
+	.actmap .am-iso-label {
+		fill: var(--ink-4, #8a8984);
+		font-size: 10px;
+	}
+	.actmap .am-box {
+		fill: var(--ink-3, #6b6a66);
+		fill-opacity: 0.1;
+		stroke: var(--ink-3, #6b6a66);
+		stroke-opacity: 0.55;
+		stroke-width: 1;
+		cursor: pointer;
+		transition: fill-opacity 120ms;
+	}
+	.actmap .am-conv {
+		stroke-dasharray: 4 3;
+		fill-opacity: 0.04;
+	}
+	.actmap .am-muscle {
+		fill: var(--accent, #1f4ebf);
+		fill-opacity: 0.16;
+		stroke: var(--accent, #1f4ebf);
+		stroke-opacity: 1;
+		stroke-width: 1.5;
+	}
+	.actmap .am-active {
+		fill: var(--accent, #1f4ebf);
+		fill-opacity: 0.22;
+		stroke: var(--accent, #1f4ebf);
+		stroke-opacity: 1;
+		stroke-width: 1.75;
+	}
+	.actmap .am-typ {
+		fill: var(--ink-3, #6b6a66);
+		pointer-events: none;
+	}
+	.actmap .am-typ-on {
+		fill: var(--accent, #1f4ebf);
+	}
+	.actmap .am-name,
+	.actmap .am-rowname {
+		fill: var(--ink-2, #52514e);
+		font-size: 11px;
+		pointer-events: none;
+		paint-order: stroke;
+		stroke: var(--paper, #fff);
+		stroke-width: 3px;
+		stroke-linejoin: round;
+	}
+	.actmap .am-rowname {
+		fill: var(--ink-3, #6b6a66);
+		pointer-events: auto;
+		cursor: pointer;
+	}
+	.actmap .am-rowname-on,
+	.actmap .am-name-on {
+		fill: var(--accent, #1f4ebf);
+		font-weight: 600;
+	}
+	.actmap .am-name-muscle {
+		fill: var(--accent, #1f4ebf);
+		font-weight: 600;
+	}
+	.actmap .am-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
+		margin-top: 0.75rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+	}
+	.actmap .am-chip {
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		padding: 0.2rem 0.6rem;
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 999px;
+		background: var(--paper, #fff);
+		color: var(--ink-2, #52514e);
+		cursor: pointer;
+	}
+	.actmap .am-chip-conv {
+		border-style: dashed;
+	}
+	.actmap .am-chip-off {
+		color: var(--ink-4, #8a8984);
+	}
+	.actmap .am-chip-on {
+		border-color: var(--accent, #1f4ebf);
+		background: var(--accent-wash, #e3e9f8);
+		color: var(--accent, #1f4ebf);
+	}
+	.actmap .am-card {
+		margin-top: 1rem;
+		min-height: 9rem;
+	}
+	.actmap .am-card p {
+		margin: 0;
+	}
+	.actmap .am-card-name {
+		font-weight: 600;
+	}
+	.actmap .am-card-line {
+		margin-top: 0.25rem !important;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-2, #52514e);
+	}
+	.actmap .am-card-grid {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		gap: 0.35rem 1rem;
+		margin: 0.75rem 0 0;
+		align-items: baseline;
+	}
+	.actmap .am-card-grid dd {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.45;
+	}
+	.actmap .am-card-val {
+		font-variant-numeric: tabular-nums;
+		color: var(--text, #1b1b19);
+		margin-right: 0.5rem;
+	}
+	.actmap .am-card-src {
+		color: var(--ink-3, #6b6a66);
+		font-size: var(--fs-label, 0.6875rem);
+	}
+	@media (max-width: 36rem) {
+		.actmap .am-tick {
+			font-size: 15px;
+		}
+		.actmap .am-axlabel {
+			font-size: 16px;
+		}
+		.actmap .am-name,
+		.actmap .am-rowname {
+			font-size: 14px;
+		}
+		.actmap .am-iso-label {
+			font-size: 13px;
+		}
+	}
+	.actmap .am-caption {
+		margin: 1rem 0 0;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+</style>

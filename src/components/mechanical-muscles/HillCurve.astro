@@ -231,7 +231,7 @@ const { caption } = Astro.props;
 		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
 		color: var(--text, #1b1b19);
 	}
-	.hc-head {
+	.hillc .hc-head {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -239,8 +239,8 @@ const { caption } = Astro.props;
 		padding-bottom: 0.625rem;
 		border-bottom: 1px solid var(--rule, #e4e3df);
 	}
-	.hc-label,
-	.hc-stat-label {
+	.hillc .hc-label,
+	.hillc .hc-stat-label {
 		margin: 0;
 		font-family: var(--mono, ui-monospace, monospace);
 		font-size: var(--fs-label, 0.6875rem);
@@ -248,95 +248,95 @@ const { caption } = Astro.props;
 		text-transform: uppercase;
 		color: var(--ink-3, #6b6a66);
 	}
-	.hc-hint {
+	.hillc .hc-hint {
 		margin: 0;
 		font-size: var(--fs-small, 0.8125rem);
 		color: var(--ink-3, #6b6a66);
 	}
-	.hc-body {
+	.hillc .hc-body {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 4.3fr);
 		gap: 0.75rem;
 		align-items: center;
 		margin-top: 0.75rem;
 	}
-	.hc-lift,
-	.hc-plot {
+	.hillc .hc-lift,
+	.hillc .hc-plot {
 		display: block;
 		width: 100%;
 		height: auto;
 	}
-	.hc-ceiling {
+	.hillc .hc-ceiling {
 		fill: var(--ink-4, #8a8984);
 	}
-	.hc-muscle {
+	.hillc .hc-muscle {
 		fill: var(--accent-wash, #e3e9f8);
 		stroke: var(--accent, #1f4ebf);
 		stroke-width: 1.5;
 	}
-	.hc-cord {
+	.hillc .hc-cord {
 		stroke: var(--ink-2, #52514e);
 		stroke-width: 1.5;
 	}
-	.hc-weight {
+	.hillc .hc-weight {
 		fill: var(--ink-2, #52514e);
 	}
-	.hc-wlabel {
+	.hillc .hc-wlabel {
 		fill: var(--paper, #fff);
 		font-family: var(--mono, ui-monospace, monospace);
 		font-size: 10px;
 		text-anchor: middle;
 	}
-	.hc-grid {
+	.hillc .hc-grid {
 		stroke: var(--rule, #e4e3df);
 		stroke-width: 1;
 	}
-	.hc-zero {
+	.hillc .hc-zero {
 		stroke: var(--ink-3, #6b6a66);
 		stroke-width: 1;
 	}
-	.hc-axis {
+	.hillc .hc-axis {
 		stroke: var(--ink-3, #6b6a66);
 		stroke-width: 1;
 	}
-	.hc-tick {
+	.hillc .hc-tick {
 		fill: var(--ink-3, #6b6a66);
 		font-size: 11px;
 		font-variant-numeric: tabular-nums;
 	}
-	.hc-end {
+	.hillc .hc-end {
 		text-anchor: end;
 	}
-	.hc-mid {
+	.hillc .hc-mid {
 		text-anchor: middle;
 	}
-	.hc-power {
+	.hillc .hc-power {
 		fill: var(--accent-wash, #e3e9f8);
 	}
-	.hc-power-label {
+	.hillc .hc-power-label {
 		fill: var(--accent, #1f4ebf);
 		fill-opacity: 0.7;
 	}
-	.hc-curve {
+	.hillc .hc-curve {
 		fill: none;
 		stroke: var(--accent, #1f4ebf);
 		stroke-width: 2.2;
 		stroke-linejoin: round;
 	}
-	.hc-asym {
+	.hillc .hc-asym {
 		stroke: var(--ink-4, #8a8984);
 		stroke-dasharray: 3 3;
 	}
-	.hc-guide {
+	.hillc .hc-guide {
 		stroke: var(--accent, #1f4ebf);
 		stroke-opacity: 0.35;
 	}
-	.hc-dot {
+	.hillc .hc-dot {
 		fill: var(--accent, #1f4ebf);
 		stroke: var(--paper, #fff);
 		stroke-width: 2;
 	}
-	.hc-slide {
+	.hillc .hc-slide {
 		display: grid;
 		grid-template-columns: auto 1fr auto;
 		align-items: center;
@@ -345,19 +345,19 @@ const { caption } = Astro.props;
 		padding-top: 0.75rem;
 		border-top: 1px solid var(--rule, #e4e3df);
 	}
-	.hc-cname {
+	.hillc .hc-cname {
 		font-size: var(--fs-small, 0.8125rem);
 		color: var(--ink-3, #6b6a66);
 	}
-	.hc-range {
+	.hillc .hc-range {
 		width: 100%;
 		accent-color: var(--accent, #1f4ebf);
 	}
-	.hc-range:focus-visible {
+	.hillc .hc-range:focus-visible {
 		outline: 2px solid var(--accent, #1f4ebf);
 		outline-offset: 2px;
 	}
-	.hc-value {
+	.hillc .hc-value {
 		min-width: 8.5rem;
 		font-family: var(--mono, ui-monospace, monospace);
 		font-size: var(--fs-small, 0.8125rem);
@@ -365,47 +365,47 @@ const { caption } = Astro.props;
 		text-align: right;
 		color: var(--accent, #1f4ebf);
 	}
-	.hc-stats {
+	.hillc .hc-stats {
 		display: grid;
 		grid-template-columns: 1fr 1fr 1.6fr;
 		gap: 1rem;
 		margin-top: 1rem;
 	}
-	.hc-stat p {
+	.hillc .hc-stat p {
 		margin: 0;
 	}
-	.hc-stat-value {
+	.hillc .hc-stat-value {
 		margin-top: 0.25rem !important;
 		font-size: 1.5rem;
 		line-height: 1.2;
 		font-variant-numeric: tabular-nums;
 	}
-	.hc-stat-note {
+	.hillc .hc-stat-note {
 		margin-top: 0.125rem !important;
 		font-size: var(--fs-label, 0.6875rem);
 		line-height: 1.4;
 		color: var(--ink-3, #6b6a66);
 	}
-	.hc-stat-text {
+	.hillc .hc-stat-text {
 		margin-top: 0.35rem !important;
 		font-size: var(--fs-small, 0.8125rem);
 		line-height: 1.45;
 		color: var(--ink-2, #52514e);
 	}
-	.hc-caption {
+	.hillc .hc-caption {
 		margin: 1rem 0 0;
 		font-size: var(--fs-small, 0.8125rem);
 		line-height: 1.5;
 		color: var(--ink-3, #6b6a66);
 	}
 	@media (max-width: 36rem) {
-		.hc-body {
+		.hillc .hc-body {
 			grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
 		}
-		.hc-stats {
+		.hillc .hc-stats {
 			grid-template-columns: 1fr 1fr;
 		}
-		.hc-stat:last-child {
+		.hillc .hc-stat:last-child {
 			grid-column: 1 / -1;
 		}
 	}
