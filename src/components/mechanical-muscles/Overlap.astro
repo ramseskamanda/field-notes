@@ -1,0 +1,452 @@
+---
+// Overlap: one sarcomere, stretched by the reader, with its force–length curve. The drawing is built from filament
+// lengths and the curve from published corners (mechanics-data.ts, generated from parts/01-how-muscles-work/
+// mechanics.csv). Frog: Gordon, Huxley & Julian (1966). Human: a model from filament lengths. Styles are global and
+// prefixed ov-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="overlap" data-overlap>
+	<div class="ov-head">
+		<p class="ov-label">Overlap</p>
+		<div class="ov-seg" role="group" aria-label="Muscle">
+			<button class="ov-chip" type="button" data-set="frog" aria-pressed="true">Frog fibre</button>
+			<button class="ov-chip" type="button" data-set="human" aria-pressed="false">Human, modelled</button>
+		</div>
+	</div>
+
+	<svg class="ov-sarc" viewBox="0 0 640 176" role="img" data-sarc aria-labelledby="ov-title ov-desc">
+		<title id="ov-title">One sarcomere at the chosen length</title>
+		<desc id="ov-desc">
+			A sarcomere between two Z-discs. Thin filaments reach in from each disc; thick filaments sit in the middle,
+			with myosin heads along them except in a bare zone at the centre. Heads that lie opposite a thin filament
+			are coloured: they can pull. Stretch the sarcomere and fewer heads face a thin filament; squeeze it and the
+			thin filaments overlap each other, then the thick filaments hit the Z-discs.
+		</desc>
+	</svg>
+
+	<svg class="ov-curve" viewBox="0 0 640 210" aria-hidden="true" data-curve></svg>
+
+	<div class="ov-slide">
+		<label class="ov-cname" for="ov-range">Sarcomere length</label>
+		<input id="ov-range" class="ov-range" type="range" min="1.2" max="4.3" step="0.01" value="2.1" data-range />
+		<output class="ov-value" for="ov-range" data-value>2.10 µm</output>
+	</div>
+
+	<div class="ov-stats" role="status" aria-live="polite">
+		<div class="ov-stat">
+			<p class="ov-stat-label">Force</p>
+			<p class="ov-stat-value" data-force>&nbsp;</p>
+			<p class="ov-stat-note">of the maximum, from the curve</p>
+		</div>
+		<div class="ov-stat">
+			<p class="ov-stat-label">Heads facing a thin filament</p>
+			<p class="ov-stat-value" data-heads>&nbsp;</p>
+			<p class="ov-stat-note" data-why>&nbsp;</p>
+		</div>
+	</div>
+
+	<p class="ov-caption">
+		{
+			caption ??
+				'Drag the slider, or the sarcomere itself. Force follows overlap: on the plateau every head faces a thin filament; stretched, fewer do, and force falls in a straight line to zero; squeezed, the thin filaments collide in the middle, then the thick filaments hit the Z-discs, and force drops fast. The frog curve joins the corners measured by Gordon, Huxley and Julian (1966); the human curve is a model built from filament lengths, and real human fibres give a broader, flatter curve.'
+		}
+	</p>
+</section>
+
+<script>
+	import { MECH } from './mechanics-data';
+
+	type Set = 'frog' | 'human';
+	const SVGNS = 'http://www.w3.org/2000/svg';
+	const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) => {
+		const e = document.createElementNS(SVGNS, tag);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		parent?.append(e);
+		return e;
+	};
+	const interp = (curve: readonly (readonly number[])[], x: number) => {
+		if (x <= curve[0][0]) return 0;
+		for (let i = 1; i < curve.length; i++) {
+			const [x0, y0] = curve[i - 1];
+			const [x1, y1] = curve[i];
+			if (x <= x1) return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+		}
+		return 0;
+	};
+
+	const SL_MIN = 1.2;
+	const SL_MAX = 4.3;
+	const PX = 140; // px per µm in the sarcomere drawing
+	const CX = 320;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-overlap]')) {
+		const sarc = root.querySelector<SVGSVGElement>('[data-sarc]')!;
+		const curveSvg = root.querySelector<SVGSVGElement>('[data-curve]')!;
+		const range = root.querySelector<HTMLInputElement>('[data-range]')!;
+		const out = root.querySelector<HTMLElement>('[data-value]')!;
+		const chips = [...root.querySelectorAll<HTMLButtonElement>('[data-set]')];
+		const q = (s: string) => root.querySelector<HTMLElement>(s)!;
+		let set: Set = 'frog';
+		let SL = Number(range.value);
+
+		const gS = el('g', {}, sarc);
+
+		// Curve axes.
+		const m = { l: 44, r: 14, t: 14, b: 34 };
+		const W = 640;
+		const H = 210;
+		const xs = (x: number) => m.l + ((x - SL_MIN) / (SL_MAX - SL_MIN)) * (W - m.l - m.r);
+		const ys = (y: number) => m.t + (1 - y / 1.08) * (H - m.t - m.b);
+		const gAxes = el('g', {}, curveSvg);
+		for (const v of [0, 0.5, 1]) {
+			el('line', { x1: m.l, x2: W - m.r, y1: ys(v), y2: ys(v), class: 'ov-grid' }, gAxes);
+			const t = el('text', { x: m.l - 8, y: ys(v) + 4, class: 'ov-tick ov-end' }, gAxes);
+			t.textContent = `${v * 100}%`;
+		}
+		for (const v of [1.5, 2, 2.5, 3, 3.5, 4]) {
+			el('line', { x1: xs(v), x2: xs(v), y1: ys(0), y2: ys(0) + 4, class: 'ov-axis' }, gAxes);
+			const t = el('text', { x: xs(v), y: ys(0) + 18, class: 'ov-tick ov-mid' }, gAxes);
+			t.textContent = `${v} µm`;
+		}
+		el('line', { x1: m.l, x2: W - m.r, y1: ys(0), y2: ys(0), class: 'ov-axis' }, gAxes);
+		const other = el('polyline', { class: 'ov-other' }, curveSvg);
+		const main = el('polyline', { class: 'ov-main' }, curveSvg);
+		const guide = el('line', { class: 'ov-guide' }, curveSvg);
+		const dot = el('circle', { r: 6, class: 'ov-dot' }, curveSvg);
+		const otherLabel = el('text', { class: 'ov-tick ov-other-label' }, curveSvg);
+
+		const poly = (s: Set) =>
+			MECH[s].curve.map(([x, y]) => `${xs(x).toFixed(1)},${ys(y).toFixed(1)}`).join(' ') +
+			` ${xs(SL_MAX).toFixed(1)},${ys(0).toFixed(1)}`;
+
+		const drawSarc = () => {
+			gS.replaceChildren();
+			const f = MECH[set];
+			const half = (SL / 2) * PX;
+			const zl = CX - half;
+			const zr = CX + half;
+			const zw = Math.max(f.z * PX, 4);
+			const thin = f.thin * PX;
+			const thick = f.thick * PX;
+			const bare = f.bare * PX;
+			const rowsThin = [30, 78, 126];
+			const rowsThick = [54, 102];
+			// thick filaments, clipped at the Z-discs when squeezed
+			const tl = Math.max(CX - thick / 2, zl + zw / 2);
+			const tr = Math.min(CX + thick / 2, zr - zw / 2);
+			const crushed = CX - thick / 2 < zl + zw / 2;
+			let reach = 0;
+			let total = 0;
+			for (const y of rowsThick) {
+				el('line', { x1: tl, x2: tr, y1: y, y2: y, class: crushed ? 'ov-thick ov-crushed' : 'ov-thick' }, gS);
+				for (let x = CX - thick / 2 + 3; x <= CX + thick / 2 - 3; x += 7) {
+					const off = x - CX;
+					if (Math.abs(off) < bare / 2) continue;
+					if (x < tl || x > tr) continue;
+					total += 1;
+					const left = off < 0;
+					// a head can pull if a thin filament from its own side lies opposite it
+					const from = left ? zl + zw / 2 : zr - zw / 2;
+					const tip = left ? from + thin : from - thin;
+					const faces = left ? x >= from && x <= tip : x <= from && x >= tip;
+					if (faces) reach += 1;
+					const d = left ? -1 : 1;
+					el('line', { x1: x, y1: y, x2: x + 3.5 * d, y2: y - 7, class: faces ? 'ov-head-on' : 'ov-head-off' }, gS);
+					el('line', { x1: x, y1: y, x2: x + 3.5 * d, y2: y + 7, class: faces ? 'ov-head-on' : 'ov-head-off' }, gS);
+				}
+			}
+			// thin filaments from each Z-disc; the part past the middle (double overlap) is drawn lighter
+			for (const y of rowsThin) {
+				const lx0 = zl + zw / 2;
+				const lx1 = lx0 + thin;
+				const rx0 = zr - zw / 2;
+				const rx1 = rx0 - thin;
+				el('line', { x1: lx0, x2: Math.min(lx1, CX), y1: y, y2: y, class: 'ov-thin' }, gS);
+				el('line', { x1: rx0, x2: Math.max(rx1, CX), y1: y, y2: y, class: 'ov-thin' }, gS);
+				if (lx1 > CX) el('line', { x1: CX, x2: lx1, y1: y - 3, y2: y - 3, class: 'ov-thin ov-thin-over' }, gS);
+				if (rx1 < CX) el('line', { x1: rx1, x2: CX, y1: y + 3, y2: y + 3, class: 'ov-thin ov-thin-over' }, gS);
+			}
+			// Z-discs and M-line
+			for (const x of [zl, zr]) el('rect', { x: x - zw / 2, y: 14, width: zw, height: 128, class: 'ov-z' }, gS);
+			el('line', { x1: CX, x2: CX, y1: 44, y2: 112, class: 'ov-m' }, gS);
+			for (const [x, t] of [
+				[zl, 'Z'],
+				[CX, 'M'],
+				[zr, 'Z'],
+			] as const) {
+				const lab = el('text', { x, y: 162, class: 'ov-tick ov-mid' }, gS);
+				lab.textContent = t;
+			}
+			// a dimension line for the length
+			el('line', { x1: zl, x2: zr, y1: 6, y2: 6, class: 'ov-dim' }, gS);
+			return { reach, total, crushed, double: f.thin * 2 + f.z > SL };
+		};
+
+		const render = () => {
+			const r = drawSarc();
+			const F = interp(MECH[set].curve, SL);
+			main.setAttribute('points', poly(set));
+			other.setAttribute('points', poly(set === 'frog' ? 'human' : 'frog'));
+			const oc = MECH[set === 'frog' ? 'human' : 'frog'].curve;
+			const peak = oc[2];
+			otherLabel.setAttribute('x', String(xs(peak[0]) + 8));
+			otherLabel.setAttribute('y', String(ys(1) - 6));
+			otherLabel.textContent = set === 'frog' ? 'human, modelled' : 'frog';
+			guide.setAttribute('x1', String(xs(SL)));
+			guide.setAttribute('x2', String(xs(SL)));
+			guide.setAttribute('y1', String(ys(0)));
+			guide.setAttribute('y2', String(ys(F)));
+			dot.setAttribute('cx', String(xs(SL)));
+			dot.setAttribute('cy', String(ys(F)));
+			out.textContent = `${SL.toFixed(2)} µm`;
+			q('[data-force]').textContent = `${Math.round(F * 100)}%`;
+			q('[data-heads]').textContent = `${Math.round((100 * r.reach) / Math.max(r.total, 1))}%`;
+			q('[data-why]').textContent = r.crushed
+				? 'thick filaments are hitting the Z-discs'
+				: r.double
+					? 'thin filaments overlap each other in the middle'
+					: r.reach === r.total
+						? 'every head can pull: the plateau'
+						: 'stretched: fewer heads face a thin filament';
+		};
+
+		const setSL = (v: number) => {
+			SL = Math.min(SL_MAX, Math.max(SL_MIN, v));
+			range.value = String(SL);
+			render();
+		};
+		range.addEventListener('input', () => setSL(Number(range.value)));
+		chips.forEach((b) =>
+			b.addEventListener('click', () => {
+				set = b.dataset.set as Set;
+				chips.forEach((c) => c.setAttribute('aria-pressed', String(c === b)));
+				setSL(set === 'frog' ? 2.1 : 2.72);
+			}),
+		);
+		// Drag the sarcomere: the distance from the centre sets the length.
+		let dragging = false;
+		const fromPointer = (e: PointerEvent) => {
+			const r = sarc.getBoundingClientRect();
+			const x = ((e.clientX - r.left) / r.width) * 640;
+			setSL((2 * Math.abs(x - CX)) / PX);
+		};
+		sarc.addEventListener('pointerdown', (e) => {
+			dragging = true;
+			sarc.setPointerCapture(e.pointerId);
+			fromPointer(e);
+		});
+		sarc.addEventListener('pointermove', (e) => dragging && fromPointer(e));
+		const stop = () => (dragging = false);
+		sarc.addEventListener('pointerup', stop);
+		sarc.addEventListener('pointercancel', stop);
+		render();
+	}
+</script>
+
+<style is:global>
+	.overlap {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.ov-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem 1.25rem;
+		flex-wrap: wrap;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.ov-label,
+	.ov-stat-label {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.ov-seg {
+		display: flex;
+		gap: 0.375rem;
+		flex-wrap: wrap;
+	}
+	.ov-chip {
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 999px;
+		background: transparent;
+		padding: 0.25rem 0.75rem;
+		color: var(--ink-2, #52514e);
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		cursor: pointer;
+	}
+	.ov-chip:hover {
+		border-color: var(--accent, #1f4ebf);
+		color: var(--accent, #1f4ebf);
+	}
+	.ov-chip[aria-pressed='true'] {
+		border-color: var(--accent, #1f4ebf);
+		background: var(--accent, #1f4ebf);
+		color: var(--paper, #fff);
+	}
+	.ov-chip:focus-visible,
+	.ov-range:focus-visible {
+		outline: 2px solid var(--accent, #1f4ebf);
+		outline-offset: 2px;
+	}
+	.ov-sarc,
+	.ov-curve {
+		display: block;
+		width: 100%;
+		height: auto;
+		margin-top: 0.75rem;
+	}
+	.ov-sarc {
+		cursor: ew-resize;
+		touch-action: pan-y;
+		user-select: none;
+	}
+	.ov-z {
+		fill: var(--ink, #0b0b0b);
+	}
+	.ov-m {
+		stroke: var(--ink-4, #8a8984);
+		stroke-width: 1;
+		stroke-dasharray: 2 3;
+	}
+	.ov-dim {
+		stroke: var(--ink-4, #8a8984);
+		stroke-width: 1;
+	}
+	.ov-thin {
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 2.4;
+		stroke-linecap: round;
+	}
+	.ov-thin-over {
+		stroke-opacity: 0.4;
+		stroke-dasharray: 3 3;
+	}
+	.ov-thick {
+		stroke: var(--ink-2, #52514e);
+		stroke-width: 5;
+		stroke-linecap: round;
+	}
+	.ov-crushed {
+		stroke: var(--rail-red, #c8372d);
+	}
+	.ov-head-on {
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 1.5;
+	}
+	.ov-head-off {
+		stroke: var(--ink-4, #8a8984);
+		stroke-opacity: 0.6;
+		stroke-width: 1.2;
+	}
+	.ov-grid {
+		stroke: var(--rule, #e4e3df);
+		stroke-width: 1;
+	}
+	.ov-axis {
+		stroke: var(--ink-3, #6b6a66);
+		stroke-width: 1;
+	}
+	.ov-tick {
+		fill: var(--ink-3, #6b6a66);
+		font-size: 11px;
+		font-variant-numeric: tabular-nums;
+	}
+	.ov-end {
+		text-anchor: end;
+	}
+	.ov-mid {
+		text-anchor: middle;
+	}
+	.ov-main {
+		fill: none;
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 2;
+		stroke-linejoin: round;
+	}
+	.ov-other {
+		fill: none;
+		stroke: var(--ink-4, #8a8984);
+		stroke-width: 1.2;
+		stroke-dasharray: 4 3;
+	}
+	.ov-guide {
+		stroke: var(--accent, #1f4ebf);
+		stroke-opacity: 0.35;
+		stroke-width: 1;
+	}
+	.ov-dot {
+		fill: var(--accent, #1f4ebf);
+		stroke: var(--paper, #fff);
+		stroke-width: 2;
+	}
+	.ov-slide {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		align-items: center;
+		gap: 0.5rem 0.875rem;
+		margin-top: 0.5rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+	}
+	.ov-cname {
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.ov-range {
+		width: 100%;
+		accent-color: var(--accent, #1f4ebf);
+	}
+	.ov-value {
+		min-width: 4.5rem;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-small, 0.8125rem);
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+		color: var(--accent, #1f4ebf);
+	}
+	.ov-stats {
+		display: grid;
+		grid-template-columns: repeat(2, 1fr);
+		gap: 1rem;
+		margin-top: 1rem;
+	}
+	.ov-stat p {
+		margin: 0;
+	}
+	.ov-stat-value {
+		margin-top: 0.25rem !important;
+		font-size: 1.5rem;
+		line-height: 1.2;
+		font-variant-numeric: tabular-nums;
+	}
+	.ov-stat-note {
+		margin-top: 0.125rem !important;
+		font-size: var(--fs-label, 0.6875rem);
+		line-height: 1.4;
+		color: var(--ink-3, #6b6a66);
+	}
+	.ov-caption {
+		margin: 1rem 0 0;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+	@media (max-width: 36rem) {
+		.ov-stats {
+			grid-template-columns: 1fr;
+			gap: 0.75rem;
+		}
+	}
+</style>

@@ -1,0 +1,569 @@
+---
+// The cross-bridge cycle: one myosin head walking along actin, four states, one ATP per turn (the Lymn–Taylor
+// scheme). The reader steps through it or plays it, and can switch ATP off to see rigor. Drawn in script; styles are
+// global and prefixed xb-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="xbridge" data-xbridge>
+	<div class="xb-head">
+		<p class="xb-label">The cross-bridge cycle</p>
+		<div class="xb-controls">
+			<button class="xb-chip" type="button" data-step>Step</button>
+			<button class="xb-chip" type="button" data-play aria-pressed="false">Play</button>
+			<button class="xb-chip xb-atp" type="button" data-atp aria-pressed="true">ATP on</button>
+		</div>
+	</div>
+
+	<div class="xb-body">
+		<svg class="xb-plot" viewBox="0 0 440 250" role="img" data-plot
+			aria-labelledby="xb-title xb-desc">
+			<title id="xb-title">A myosin head stepping along actin</title>
+			<desc id="xb-desc">
+				A thin filament of actin above, a thick filament of myosin below, and one myosin head between them. In
+				turn: the head is bound tight to actin; ATP binds and the head lets go; the head splits the ATP and its
+				lever cocks back; it binds actin again, phosphate leaves and the lever swings, sliding the thin filament
+				along; ADP leaves and the head is bound tight again. Without ATP the head cannot let go: rigor.
+			</desc>
+		</svg>
+		<svg class="xb-ring" viewBox="-36 -6 262 202" aria-hidden="true" data-ring></svg>
+	</div>
+
+	<div class="xb-now" role="status" aria-live="polite">
+		<p class="xb-now-title" data-title>&nbsp;</p>
+		<p class="xb-now-text" data-text>&nbsp;</p>
+	</div>
+
+	<div class="xb-stats">
+		<p><span class="xb-stat-label">Power strokes</span><span class="xb-stat-value" data-strokes>0</span></p>
+		<p><span class="xb-stat-label">ATP used</span><span class="xb-stat-value" data-atps>0</span></p>
+		<p><span class="xb-stat-label">Filament moved</span><span class="xb-stat-value" data-moved>0 nm</span></p>
+	</div>
+
+	<p class="xb-caption">
+		{
+			caption ??
+				'One myosin head, four states, one ATP per turn. Press Step, or Play. Switch ATP off and the head finishes its turn, binds, and stays bound: rigor, the stiffness of muscles after death. Schematic; the step is drawn large.'
+		}
+	</p>
+</section>
+
+<script>
+	// Distance one power stroke moves the filament, in nm: about 6 nm in working muscle (Piazzesi et al. 2007,
+	// Cell 131:784, doi:10.1016/j.cell.2007.09.045). Drawn far larger here.
+	const STEP_NM = 6;
+
+	const SVGNS = 'http://www.w3.org/2000/svg';
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) => {
+		const e = document.createElementNS(SVGNS, tag);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		parent?.append(e);
+		return e;
+	};
+
+	// The four states, after Lymn & Taylor (1971). angle: lever from vertical (degrees); bound: on actin.
+	type State = { name: string; text: string; angle: number; bound: boolean; nuc: '' | 'ATP' | 'ADP·Pi' | 'ADP' };
+	const STATES: State[] = [
+		{
+			name: '1 · Bound tight',
+			text: 'The head grips actin with nothing in its pocket. Here it waits for ATP.',
+			angle: -12,
+			bound: true,
+			nuc: '',
+		},
+		{
+			name: '2 · ATP binds: the head lets go',
+			text: 'A fresh ATP lands in the head’s pocket, and its grip on actin fails.',
+			angle: -12,
+			bound: false,
+			nuc: 'ATP',
+		},
+		{
+			name: '3 · ATP split: the lever cocks',
+			text: 'Off actin, the head splits ATP into ADP and phosphate, and its lever swings back, like drawing a bow.',
+			angle: 34,
+			bound: false,
+			nuc: 'ADP·Pi',
+		},
+		{
+			name: '4 · Bind, phosphate out: the power stroke',
+			text: 'The head binds actin a little further along. Phosphate leaves, the lever swings forward and drags the thin filament with it. Then ADP leaves.',
+			angle: -12,
+			bound: true,
+			nuc: 'ADP',
+		},
+	];
+
+	const L = 46; // lever length (px)
+	const E = { x: 214, y: 176 }; // lever's end on the S2 linkage
+	const ACTIN_Y = 62;
+	const SITE = L * (Math.sin((34 * Math.PI) / 180) - Math.sin((-12 * Math.PI) / 180)); // one stroke, in px
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-xbridge]')) {
+		const svg = root.querySelector<SVGSVGElement>('[data-plot]')!;
+		const ring = root.querySelector<SVGSVGElement>('[data-ring]')!;
+		const stepBtn = root.querySelector<HTMLButtonElement>('[data-step]')!;
+		const playBtn = root.querySelector<HTMLButtonElement>('[data-play]')!;
+		const atpBtn = root.querySelector<HTMLButtonElement>('[data-atp]')!;
+		const q = (s: string) => root.querySelector<HTMLElement>(s)!;
+
+		let state = 0;
+		let shown = 0; // the state the text describes: the one being entered
+		let atp = true;
+		let playing = false;
+		let strokes = 0;
+		let used = 0;
+		let actinX = 0; // filament offset (px)
+		let anim: number | undefined;
+		let timer: number | undefined;
+		// Current pose, interpolated during transitions.
+		let pose = { angle: STATES[0].angle, lift: 0, nuc: STATES[0].nuc as string };
+
+		// Static scene: thick filament, two context heads, the S2 linkage.
+		const gStatic = el('g', {}, svg);
+		el('rect', { x: 10, y: 206, width: 420, height: 12, rx: 6, class: 'xb-thick' }, gStatic);
+		for (const hx of [96, 332]) {
+			el('path', { d: `M${hx + 18},206 L${hx + 10},${E.y + 6}`, class: 'xb-ghost-line' }, gStatic);
+			el('ellipse', { cx: hx, cy: 150, rx: 13, ry: 20, transform: `rotate(25 ${hx} 150)`, class: 'xb-ghost' }, gStatic);
+			el('line', { x1: hx + 10, y1: E.y + 6, x2: hx + 4, y2: 168, class: 'xb-ghost-line' }, gStatic);
+		}
+		const t1 = el('text', { x: 14, y: 240, class: 'xb-small' }, gStatic);
+		t1.textContent = 'thick filament (myosin)';
+		const t2 = el('text', { x: 14, y: 22, class: 'xb-small' }, gStatic);
+		t2.textContent = 'thin filament (actin)';
+		const gActin = el('g', {}, svg);
+		const gHead = el('g', {}, svg);
+		const arrow = el('g', { class: 'xb-arrow', opacity: 0 }, svg);
+		el('line', { x1: 250, y1: 30, x2: 176, y2: 30 }, arrow);
+		el('path', { d: 'M176,30 l8,-4.5 l0,9 z' }, arrow);
+		const at = el('text', { x: 256, y: 34, class: 'xb-small xb-accent' }, arrow);
+		at.textContent = 'thin filament slides';
+
+		// Binding sites sit one stroke apart, aligned so that one is under the head when it is bound tight.
+		const X_BOUND = E.x + L * Math.sin((-12 * Math.PI) / 180);
+		const drawActin = () => {
+			gActin.replaceChildren();
+			const spacing = SITE / 2;
+			const first = Math.floor((-20 - X_BOUND - actinX) / spacing);
+			for (let j = first; j * spacing + X_BOUND + actinX < 460; j++) {
+				const x = X_BOUND + actinX + j * spacing;
+				el('circle', { cx: x, cy: ACTIN_Y - 7, r: 9.5, class: 'xb-actin' }, gActin);
+				el('circle', { cx: x + spacing / 2, cy: ACTIN_Y + 7, r: 9.5, class: 'xb-actin' }, gActin);
+				if (((j % 2) + 2) % 2 === 0) el('circle', { cx: x, cy: ACTIN_Y + 11, r: 2.6, class: 'xb-site' }, gActin);
+			}
+		};
+
+		const drawHead = () => {
+			gHead.replaceChildren();
+			const a = (pose.angle * Math.PI) / 180;
+			const mx = E.x + L * Math.sin(a);
+			const my = E.y - L * Math.cos(a) - 33 + pose.lift;
+			// S2 linkage from the thick filament to the lever's end
+			el('path', { d: `M${E.x + 24},206 C${E.x + 20},196 ${E.x + 6},${E.y + 12} ${E.x},${E.y}`, class: 'xb-s2' }, gHead);
+			// lever
+			el('line', { x1: E.x, y1: E.y, x2: mx, y2: my + 18, class: 'xb-lever' }, gHead);
+			// motor domain
+			el('ellipse', { cx: mx, cy: my, rx: 15, ry: 22, transform: `rotate(${pose.angle * 0.6} ${mx} ${my})`, class: 'xb-motor' }, gHead);
+			if (pose.nuc) {
+				const w = pose.nuc.length * 6.4 + 10;
+				el('rect', { x: mx + 18, y: my - 6, width: w, height: 15, rx: 7.5, class: 'xb-nuc' }, gHead);
+				const t = el('text', { x: mx + 18 + w / 2, y: my + 5, class: 'xb-nuc-text' }, gHead);
+				t.textContent = pose.nuc;
+			}
+		};
+
+		// Cycle ring.
+		const R = 62;
+		const C = { x: 95, y: 95 };
+		const ringNodes: SVGCircleElement[] = [];
+		el('circle', { cx: C.x, cy: C.y, r: R, class: 'xb-ring-line' }, ring);
+		const labels = ['bound', 'let go', 'cocked', 'stroke'];
+		STATES.forEach((_, k) => {
+			const a = -Math.PI / 2 + (k * Math.PI) / 2;
+			const x = C.x + R * Math.cos(a);
+			const y = C.y + R * Math.sin(a);
+			ringNodes.push(el('circle', { cx: x, cy: y, r: 13, class: 'xb-node' }, ring) as SVGCircleElement);
+			const n = el('text', { x, y: y + 4, class: 'xb-node-num' }, ring);
+			n.textContent = String(k + 1);
+			const lx = C.x + (R + 0) * Math.cos(a) + (k === 1 ? 18 : k === 3 ? -18 : 0);
+			const ly = C.y + (R + 0) * Math.sin(a) + (k === 0 ? -20 : k === 2 ? 28 : 4);
+			const t = el('text', { x: lx, y: ly, class: `xb-node-label ${k === 1 ? 'xb-start' : k === 3 ? 'xb-end' : ''}` }, ring);
+			t.textContent = labels[k];
+		});
+		const centre = el('text', { x: C.x, y: C.y + 4, class: 'xb-centre' }, ring);
+
+		const render = () => {
+			drawActin();
+			drawHead();
+			ringNodes.forEach((n, k) => n.classList.toggle('xb-on', k === shown));
+			const s = STATES[shown];
+			q('[data-title]').textContent = !atp && state === 0 ? 'Rigor: no ATP, no letting go' : s.name;
+			q('[data-text]').textContent =
+				!atp && state === 0
+					? 'Without ATP the head stays locked onto actin, and so does every other head: the muscle is stuck stiff. This is rigor mortis.'
+					: s.text;
+			q('[data-strokes]').textContent = String(strokes);
+			q('[data-atps]').textContent = String(used);
+			q('[data-moved]').textContent = `${(strokes * STEP_NM).toLocaleString('en', { maximumFractionDigits: 0 })} nm`;
+			centre.textContent = atp ? 'one ATP a turn' : 'ATP off';
+			stepBtn.disabled = !atp && state === 0;
+		};
+
+		const ease = (u: number) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+		const animate = (dur: number, fn: (u: number) => void, done: () => void) => {
+			if (reduced) {
+				fn(1);
+				done();
+				return;
+			}
+			const t0 = performance.now();
+			const tick = (now: number) => {
+				const u = Math.min((now - t0) / dur, 1);
+				fn(ease(u));
+				render();
+				if (u < 1) anim = requestAnimationFrame(tick);
+				else {
+					anim = undefined;
+					done();
+				}
+			};
+			anim = requestAnimationFrame(tick);
+		};
+
+		const busy = () => anim !== undefined;
+		const advance = (then?: () => void) => {
+			if (busy()) return;
+			if (!atp && state === 0) {
+				render();
+				return;
+			}
+			const from = STATES[state];
+			const next = (state + 1) % 4;
+			const to = STATES[next];
+			shown = next;
+			render();
+			const finish = () => {
+				state = next;
+				render();
+				then?.();
+			};
+			if (next === 1) {
+				// ATP binds, head lifts off
+				used += 1;
+				pose.nuc = 'ATP';
+				animate(500, (u) => (pose.lift = 16 * u), finish);
+			} else if (next === 2) {
+				// hydrolysis and recovery stroke
+				pose.nuc = 'ADP·Pi';
+				animate(700, (u) => (pose.angle = from.angle + (to.angle - from.angle) * u), finish);
+			} else if (next === 3) {
+				// bind, phosphate out, power stroke, the filament slides
+				animate(380, (u) => (pose.lift = 16 * (1 - u)), () => {
+					pose.nuc = 'ADP';
+					const x0 = actinX;
+					arrow.setAttribute('opacity', '1');
+					animate(
+						650,
+						(u) => {
+							pose.angle = from.angle + (to.angle - from.angle) * u;
+							actinX = x0 - SITE * u;
+						},
+						() => {
+							strokes += 1;
+							arrow.setAttribute('opacity', '0');
+							finish();
+						},
+					);
+				});
+			} else {
+				// ADP leaves: bound tight again
+				animate(300, () => {}, () => {
+					pose.nuc = '';
+					finish();
+				});
+			}
+		};
+
+		const loop = () => {
+			if (!playing) return;
+			if (!atp && state === 0) {
+				setPlaying(false);
+				return;
+			}
+			advance(() => {
+				timer = window.setTimeout(loop, reduced ? 900 : 450);
+			});
+		};
+		const setPlaying = (p: boolean) => {
+			playing = p;
+			playBtn.setAttribute('aria-pressed', String(p));
+			playBtn.textContent = p ? 'Pause' : 'Play';
+			if (timer !== undefined) clearTimeout(timer);
+			if (p) loop();
+		};
+
+		stepBtn.addEventListener('click', () => {
+			setPlaying(false);
+			advance();
+		});
+		playBtn.addEventListener('click', () => setPlaying(!playing));
+		atpBtn.addEventListener('click', () => {
+			atp = !atp;
+			atpBtn.setAttribute('aria-pressed', String(atp));
+			atpBtn.textContent = atp ? 'ATP on' : 'ATP off';
+			if (atp && !playing && state === 0) setPlaying(true);
+			render();
+		});
+
+		render();
+		// Start playing when first seen, unless the reader prefers no motion.
+		if (!reduced && 'IntersectionObserver' in window) {
+			const io = new IntersectionObserver(
+				(entries) => {
+					if (entries.some((e) => e.isIntersecting)) {
+						io.disconnect();
+						setPlaying(true);
+					}
+				},
+				{ threshold: 0.6 },
+			);
+			io.observe(svg);
+		}
+	}
+</script>
+
+<style is:global>
+	.xbridge {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.xb-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem 1.25rem;
+		flex-wrap: wrap;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.xb-label,
+	.xb-stat-label {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.xb-controls {
+		display: flex;
+		gap: 0.375rem;
+		flex-wrap: wrap;
+	}
+	.xb-chip {
+		min-width: 3.5rem;
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 999px;
+		background: transparent;
+		padding: 0.25rem 0.75rem;
+		color: var(--ink-2, #52514e);
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		cursor: pointer;
+	}
+	.xb-chip:hover:not(:disabled) {
+		border-color: var(--accent, #1f4ebf);
+		color: var(--accent, #1f4ebf);
+	}
+	.xb-chip:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	.xb-chip[aria-pressed='true'] {
+		border-color: var(--accent, #1f4ebf);
+		background: var(--accent, #1f4ebf);
+		color: var(--paper, #fff);
+	}
+	.xb-atp[aria-pressed='false'] {
+		border-color: var(--ink-2, #52514e);
+		color: var(--ink, #0b0b0b);
+	}
+	.xb-chip:focus-visible {
+		outline: 2px solid var(--accent, #1f4ebf);
+		outline-offset: 2px;
+	}
+	.xb-body {
+		display: grid;
+		grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+		gap: 1rem;
+		align-items: center;
+		margin-top: 0.75rem;
+	}
+	.xb-plot,
+	.xb-ring {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.xb-thick {
+		fill: var(--rule, #e4e3df);
+	}
+	.xb-actin {
+		fill: var(--accent-wash, #e3e9f8);
+		stroke: var(--accent, #1f4ebf);
+		stroke-opacity: 0.5;
+		stroke-width: 1;
+	}
+	.xb-site {
+		fill: var(--ink, #0b0b0b);
+	}
+	.xb-s2 {
+		fill: none;
+		stroke: var(--ink-2, #52514e);
+		stroke-width: 3;
+		stroke-linecap: round;
+	}
+	.xb-lever {
+		stroke: var(--ink, #0b0b0b);
+		stroke-width: 4;
+		stroke-linecap: round;
+	}
+	.xb-motor {
+		fill: var(--ink-2, #52514e);
+	}
+	.xb-ghost {
+		fill: var(--ink-4, #8a8984);
+		fill-opacity: 0.35;
+	}
+	.xb-ghost-line {
+		stroke: var(--ink-4, #8a8984);
+		stroke-opacity: 0.45;
+		stroke-width: 2.5;
+		fill: none;
+	}
+	.xb-nuc {
+		fill: var(--accent, #1f4ebf);
+	}
+	.xb-nuc-text {
+		fill: var(--paper, #fff);
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: 10px;
+		font-weight: 600;
+		text-anchor: middle;
+	}
+	.xb-small {
+		fill: var(--ink-3, #6b6a66);
+		font-size: 11px;
+	}
+	.xb-accent {
+		fill: var(--accent, #1f4ebf);
+	}
+	.xb-arrow line {
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 1.6;
+	}
+	.xb-arrow path {
+		fill: var(--accent, #1f4ebf);
+	}
+	.xb-ring-line {
+		fill: none;
+		stroke: var(--rule, #e4e3df);
+		stroke-width: 1.5;
+	}
+	.xb-node {
+		fill: var(--paper, #fff);
+		stroke: var(--ink-4, #8a8984);
+		stroke-width: 1.2;
+		transition: fill 160ms ease, stroke 160ms ease;
+	}
+	.xb-node.xb-on {
+		fill: var(--accent, #1f4ebf);
+		stroke: var(--accent, #1f4ebf);
+	}
+	.xb-node-num {
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: 11px;
+		text-anchor: middle;
+		fill: var(--ink-2, #52514e);
+		pointer-events: none;
+	}
+	.xb-node.xb-on + .xb-node-num {
+		fill: var(--paper, #fff);
+	}
+	.xb-node-label {
+		font-size: 10.5px;
+		fill: var(--ink-3, #6b6a66);
+		text-anchor: middle;
+	}
+	.xb-node-label.xb-start {
+		text-anchor: start;
+	}
+	.xb-node-label.xb-end {
+		text-anchor: end;
+	}
+	.xb-centre {
+		font-size: 10.5px;
+		fill: var(--ink-3, #6b6a66);
+		text-anchor: middle;
+	}
+	.xb-now {
+		margin-top: 0.75rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+		min-height: 4.5rem;
+	}
+	.xb-now p {
+		margin: 0;
+	}
+	.xb-now-title {
+		font-size: var(--fs-ui, 0.9375rem);
+		font-weight: 600;
+		color: var(--ink, #0b0b0b);
+	}
+	.xb-now-text {
+		margin-top: 0.25rem !important;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-2, #52514e);
+	}
+	.xb-stats {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 1rem;
+		margin-top: 0.75rem;
+	}
+	.xb-stats p {
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+	.xb-stat-value {
+		font-size: 1.375rem;
+		line-height: 1.2;
+		font-variant-numeric: tabular-nums;
+	}
+	.xb-caption {
+		margin: 1rem 0 0;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+	@media (max-width: 36rem) {
+		.xb-body {
+			grid-template-columns: 1fr;
+		}
+		.xb-ring {
+			max-width: 11rem;
+			margin: 0 auto;
+		}
+		.xb-stat-value {
+			font-size: 1.125rem;
+		}
+	}
+</style>

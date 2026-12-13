@@ -1,0 +1,412 @@
+---
+// Hill's curve: the reader sets the load on a fully active muscle and sees how fast it shortens (Hill 1938, a/P0 =
+// 0.25), the power, and, past its isometric force, how it is stretched while resisting (a sketch of the lengthening
+// side: Katz's sixfold steeper slope, levelling off near 1.8 times isometric force). Constants from mechanics-data.ts.
+// Styles are global and prefixed hc-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="hillc" data-hill>
+	<div class="hc-head">
+		<p class="hc-label">Hill’s curve</p>
+		<p class="hc-hint">Set the load</p>
+	</div>
+
+	<div class="hc-body">
+		<svg class="hc-lift" viewBox="0 0 120 240" aria-hidden="true" data-lift></svg>
+		<svg class="hc-plot" viewBox="0 0 520 260" role="img" data-plot aria-labelledby="hc-title hc-desc">
+			<title id="hc-title">Speed against load</title>
+			<desc id="hc-desc">
+				The speed at which a fully active muscle shortens, plotted against its load. Light loads move fast; the
+				speed falls along a hyperbola to zero at the muscle's isometric force. Power, the product of the two, peaks
+				at about 30% of maximum force and speed. Heavier loads stretch the muscle while it resists, slowly at first,
+				until near 1.8 times its isometric force it gives way.
+			</desc>
+		</svg>
+	</div>
+
+	<div class="hc-slide">
+		<label class="hc-cname" for="hc-range">Load</label>
+		<input id="hc-range" class="hc-range" type="range" min="0" max="1.75" step="0.005" value="0.31" data-range />
+		<output class="hc-value" for="hc-range" data-value>&nbsp;</output>
+	</div>
+
+	<div class="hc-stats" role="status" aria-live="polite">
+		<div class="hc-stat">
+			<p class="hc-stat-label">Speed</p>
+			<p class="hc-stat-value" data-speed>&nbsp;</p>
+			<p class="hc-stat-note" data-speed-note>&nbsp;</p>
+		</div>
+		<div class="hc-stat">
+			<p class="hc-stat-label">Power</p>
+			<p class="hc-stat-value" data-power>&nbsp;</p>
+			<p class="hc-stat-note">of the most it can deliver</p>
+		</div>
+		<div class="hc-stat">
+			<p class="hc-stat-label">What it is doing</p>
+			<p class="hc-stat-text" data-doing>&nbsp;</p>
+		</div>
+	</div>
+
+	<p class="hc-caption">
+		{
+			caption ??
+				'A fully active muscle against a steady load, after Hill (1938), with a/P0 = 0.25 as he measured in frog muscle. Light loads move fast; heavy ones slowly; at its isometric force it holds still. Power peaks at about 31% of maximum force and speed. Past that, the load stretches the muscle while it pulls: speed changes about six times more slowly for each step in load than on the shortening side (Katz 1939), and force levels off at 1.6 to 2 times isometric in isolated muscle. The lengthening side is a sketch through those two facts, not a fitted curve.'
+		}
+	</p>
+</section>
+
+<script>
+	import { MECH } from './mechanics-data';
+
+	const SVGNS = 'http://www.w3.org/2000/svg';
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) => {
+		const e = document.createElementNS(SVGNS, tag);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		parent?.append(e);
+		return e;
+	};
+
+	const k = MECH.hill.k; // a/P0 = b/Vmax
+	const FE = MECH.hill.ecc_max;
+	const RATIO = MECH.hill.ecc_slope_ratio;
+	const slopeC = (1 + k) / k; // |dF/du| at u = 0 on the shortening side
+	const kappa = (FE - 1) / (RATIO * slopeC);
+	// Speed as a fraction of Vmax: positive shortening, negative lengthening.
+	const speed = (f: number) => (f <= 1 ? (k * (1 - f)) / (f + k) : f >= FE ? -Infinity : (-kappa * (f - 1)) / (FE - f));
+	const fStar = Math.sqrt(k * k + k) - k;
+	const pMax = fStar * speed(fStar);
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-hill]')) {
+		const plot = root.querySelector<SVGSVGElement>('[data-plot]')!;
+		const lift = root.querySelector<SVGSVGElement>('[data-lift]')!;
+		const range = root.querySelector<HTMLInputElement>('[data-range]')!;
+		const q = (s: string) => root.querySelector<HTMLElement>(s)!;
+
+		const W = 520;
+		const H = 260;
+		const m = { l: 46, r: 12, t: 14, b: 34 };
+		const xs = (f: number) => m.l + (f / 1.9) * (W - m.l - m.r);
+		const UMIN = -0.35;
+		const ys = (u: number) => m.t + ((1.04 - Math.max(u, UMIN)) / (1.04 - UMIN)) * (H - m.t - m.b);
+
+		// Axes and zero line.
+		for (const [u, t] of [
+			[1, 'max'],
+			[0.5, '50%'],
+			[0, '0'],
+			[-0.25, '−25%'],
+		] as const) {
+			el('line', { x1: m.l, x2: W - m.r, y1: ys(u), y2: ys(u), class: u === 0 ? 'hc-zero' : 'hc-grid' }, plot);
+			const lab = el('text', { x: m.l - 8, y: ys(u) + 4, class: 'hc-tick hc-end' }, plot);
+			lab.textContent = t;
+		}
+		for (const f of [0, 0.5, 1, 1.5]) {
+			el('line', { x1: xs(f), x2: xs(f), y1: ys(UMIN), y2: ys(UMIN) + 4, class: 'hc-axis' }, plot);
+			const lab = el('text', { x: xs(f), y: ys(UMIN) + 18, class: 'hc-tick hc-mid' }, plot);
+			lab.textContent = f === 1 ? 'isometric' : `${f * 100}%`;
+		}
+		el('line', { x1: m.l, x2: W - m.r, y1: ys(UMIN), y2: ys(UMIN), class: 'hc-axis' }, plot);
+		const tl = el('text', { x: m.l, y: m.t - 2, class: 'hc-tick' }, plot);
+		tl.textContent = '';
+		const up = el('text', { x: W - m.r, y: ys(0.5) - 6, class: 'hc-tick hc-end' }, plot);
+		up.textContent = 'shortening ↑';
+		const dn = el('text', { x: xs(1.04), y: ys(-0.25) + 14, class: 'hc-tick' }, plot);
+		dn.textContent = 'stretched ↓';
+
+		// Power (shortening side), drawn as a shaded area scaled to the plot's height.
+		let pw = `${xs(0)},${ys(0)} `;
+		for (let f = 0; f <= 1.0001; f += 0.01) pw += `${xs(f).toFixed(1)},${ys((f * speed(f)) / pMax).toFixed(1)} `;
+		pw += `${xs(1)},${ys(0)}`;
+		el('polygon', { points: pw, class: 'hc-power' }, plot);
+		const pl = el('text', { x: xs(fStar), y: ys(1) + 22, class: 'hc-tick hc-mid hc-power-label' }, plot);
+		pl.textContent = 'power';
+
+		// The curve.
+		let pts = '';
+		for (let f = 0; f <= 1.0001; f += 0.005) pts += `${xs(f).toFixed(1)},${ys(speed(f)).toFixed(1)} `;
+		for (let f = 1.005; f < FE - 0.002; f += 0.004) {
+			const u = speed(f);
+			if (u < UMIN) break;
+			pts += `${xs(f).toFixed(1)},${ys(u).toFixed(1)} `;
+		}
+		el('polyline', { points: pts, class: 'hc-curve' }, plot);
+		el('line', { x1: xs(FE), x2: xs(FE), y1: ys(0.08), y2: ys(UMIN), class: 'hc-asym' }, plot);
+		const al = el('text', { x: xs(FE) - 5, y: ys(0.1), class: 'hc-tick hc-end' }, plot);
+		al.textContent = 'gives way';
+		const guide = el('line', { class: 'hc-guide' }, plot);
+		const dot = el('circle', { r: 6, class: 'hc-dot' }, plot);
+
+		// The lift: a muscle above, a weight on a cord, moving at the computed speed.
+		const LW = 120;
+		el('rect', { x: 20, y: 6, width: 80, height: 8, rx: 2, class: 'hc-ceiling' }, lift);
+		const musc = el('rect', { x: 44, y: 14, width: 32, height: 70, rx: 16, class: 'hc-muscle' }, lift);
+		const cord = el('line', { x1: LW / 2, x2: LW / 2, y1: 84, y2: 150, class: 'hc-cord' }, lift);
+		const weight = el('rect', { x: 30, y: 150, width: 60, height: 40, rx: 3, class: 'hc-weight' }, lift);
+		const wl = el('text', { x: LW / 2, y: 175, class: 'hc-wlabel' }, lift);
+
+		let f = Number(range.value);
+		let pos = 0.5; // 0 = top of travel, 1 = bottom
+		let last = performance.now();
+
+		const render = () => {
+			const u = speed(f);
+			const shown = Number.isFinite(u) ? Math.max(u, UMIN) : UMIN;
+			guide.setAttribute('x1', String(xs(f)));
+			guide.setAttribute('x2', String(xs(f)));
+			guide.setAttribute('y1', String(ys(0)));
+			guide.setAttribute('y2', String(ys(shown)));
+			dot.setAttribute('cx', String(xs(f)));
+			dot.setAttribute('cy', String(ys(shown)));
+			q('[data-value]').textContent = `${Math.round(f * 100)}% of isometric`;
+			if (f < 1) {
+				q('[data-speed]').textContent = `${Math.round(u * 100)}%`;
+				q('[data-speed-note]').textContent = 'of its top speed, shortening';
+				q('[data-power]').textContent = `${Math.round((100 * f * u) / pMax)}%`;
+			} else if (f === 1) {
+				q('[data-speed]').textContent = '0';
+				q('[data-speed-note]').textContent = 'holding still';
+				q('[data-power]').textContent = '0%';
+			} else {
+				q('[data-speed]').textContent = Number.isFinite(u) ? `−${Math.round(-u * 100)}%` : '—';
+				q('[data-speed-note]').textContent = 'being stretched while it pulls';
+				q('[data-power]').textContent = 'absorbing';
+			}
+			const doing =
+				f < 0.12
+					? 'Flicking a light load: fast, but little force, so little power.'
+					: Math.abs(f - fStar) < 0.08
+						? 'Near its best: about 31% of top force at 31% of top speed.'
+						: f < 0.97
+							? 'Lifting: the heavier the load, the slower it goes.'
+							: f <= 1.0
+								? 'Holding: isometric, no movement, no work.'
+								: f < 1.5
+									? 'Lowering under control: it resists hard, and the load wins slowly.'
+									: 'Near its limit: a little more and it gives way.';
+			q('[data-doing]').textContent = doing;
+			wl.textContent = `${Math.round(f * 100)}%`;
+			const size = 22 + 30 * Math.min(f / 1.75, 1);
+			weight.setAttribute('width', String(size * 1.6));
+			weight.setAttribute('x', String(LW / 2 - size * 0.8));
+			const travel = pos * 40;
+			musc.setAttribute('height', String(50 + travel));
+			cord.setAttribute('y1', String(14 + 50 + travel));
+			cord.setAttribute('y2', String(150 + travel - 20));
+			weight.setAttribute('y', String(130 + travel));
+			weight.setAttribute('height', String(size));
+			wl.setAttribute('y', String(130 + travel + size / 2 + 4));
+		};
+
+		const tick = (now: number) => {
+			const dt = Math.min(now - last, 60) / 1000;
+			last = now;
+			const u = speed(f);
+			if (!reduced) {
+				const v = Number.isFinite(u) ? u : -2;
+				pos -= v * dt * 0.9;
+				if (pos < 0) pos = 1;
+				if (pos > 1) pos = 0;
+			}
+			render();
+			requestAnimationFrame(tick);
+		};
+		range.addEventListener('input', () => {
+			f = Number(range.value);
+			if (Math.abs(f - 1) < 0.012) f = 1;
+			render();
+		});
+		render();
+		requestAnimationFrame(tick);
+	}
+</script>
+
+<style is:global>
+	.hillc {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.hc-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.hc-label,
+	.hc-stat-label {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.hc-hint {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.hc-body {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 4.3fr);
+		gap: 0.75rem;
+		align-items: center;
+		margin-top: 0.75rem;
+	}
+	.hc-lift,
+	.hc-plot {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.hc-ceiling {
+		fill: var(--ink-4, #8a8984);
+	}
+	.hc-muscle {
+		fill: var(--accent-wash, #e3e9f8);
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 1.5;
+	}
+	.hc-cord {
+		stroke: var(--ink-2, #52514e);
+		stroke-width: 1.5;
+	}
+	.hc-weight {
+		fill: var(--ink-2, #52514e);
+	}
+	.hc-wlabel {
+		fill: var(--paper, #fff);
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: 10px;
+		text-anchor: middle;
+	}
+	.hc-grid {
+		stroke: var(--rule, #e4e3df);
+		stroke-width: 1;
+	}
+	.hc-zero {
+		stroke: var(--ink-3, #6b6a66);
+		stroke-width: 1;
+	}
+	.hc-axis {
+		stroke: var(--ink-3, #6b6a66);
+		stroke-width: 1;
+	}
+	.hc-tick {
+		fill: var(--ink-3, #6b6a66);
+		font-size: 11px;
+		font-variant-numeric: tabular-nums;
+	}
+	.hc-end {
+		text-anchor: end;
+	}
+	.hc-mid {
+		text-anchor: middle;
+	}
+	.hc-power {
+		fill: var(--accent-wash, #e3e9f8);
+	}
+	.hc-power-label {
+		fill: var(--accent, #1f4ebf);
+		fill-opacity: 0.7;
+	}
+	.hc-curve {
+		fill: none;
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 2.2;
+		stroke-linejoin: round;
+	}
+	.hc-asym {
+		stroke: var(--ink-4, #8a8984);
+		stroke-dasharray: 3 3;
+	}
+	.hc-guide {
+		stroke: var(--accent, #1f4ebf);
+		stroke-opacity: 0.35;
+	}
+	.hc-dot {
+		fill: var(--accent, #1f4ebf);
+		stroke: var(--paper, #fff);
+		stroke-width: 2;
+	}
+	.hc-slide {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		align-items: center;
+		gap: 0.5rem 0.875rem;
+		margin-top: 0.75rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+	}
+	.hc-cname {
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.hc-range {
+		width: 100%;
+		accent-color: var(--accent, #1f4ebf);
+	}
+	.hc-range:focus-visible {
+		outline: 2px solid var(--accent, #1f4ebf);
+		outline-offset: 2px;
+	}
+	.hc-value {
+		min-width: 8.5rem;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-small, 0.8125rem);
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+		color: var(--accent, #1f4ebf);
+	}
+	.hc-stats {
+		display: grid;
+		grid-template-columns: 1fr 1fr 1.6fr;
+		gap: 1rem;
+		margin-top: 1rem;
+	}
+	.hc-stat p {
+		margin: 0;
+	}
+	.hc-stat-value {
+		margin-top: 0.25rem !important;
+		font-size: 1.5rem;
+		line-height: 1.2;
+		font-variant-numeric: tabular-nums;
+	}
+	.hc-stat-note {
+		margin-top: 0.125rem !important;
+		font-size: var(--fs-label, 0.6875rem);
+		line-height: 1.4;
+		color: var(--ink-3, #6b6a66);
+	}
+	.hc-stat-text {
+		margin-top: 0.35rem !important;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.45;
+		color: var(--ink-2, #52514e);
+	}
+	.hc-caption {
+		margin: 1rem 0 0;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+	@media (max-width: 36rem) {
+		.hc-body {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+		}
+		.hc-stats {
+			grid-template-columns: 1fr 1fr;
+		}
+		.hc-stat:last-child {
+			grid-column: 1 / -1;
+		}
+	}
+</style>

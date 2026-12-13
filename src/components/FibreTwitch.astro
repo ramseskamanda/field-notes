@@ -1,0 +1,404 @@
+---
+// Mechanical Muscles' card figure: a strip of muscle fibre drawn in dots, thin filaments (blue) anchored at the Z-lines
+// and thick filaments (black) between them, above a trace of its force. It fires five impulses a second, each one a
+// separate twitch; pressed (or, at rest, on its own now and then), forty a second, and the twitches fuse into a
+// tetanus. The twitch and its force-frequency gain are part 1's motor-unit model (Fuglevand, Winter and Patla 1993,
+// unit 60 of 120, as in its tetanus figure); filament lengths are the human values in the post's mechanics-data.ts.
+// The fibre pulls against a spring, so it shortens in proportion to its force.
+
+interface Props {
+	compact?: boolean;
+}
+const { compact = false } = Astro.props;
+const slow = 'Twitches · 5 impulses a second';
+const fast = 'Fused · 40 impulses a second';
+---
+
+<figure class="twitch" data-twitch data-compact={compact ? '' : undefined} data-slow={slow} data-fast={fast}>
+	<button class="twitch-press" type="button" aria-pressed="false" aria-label="Fire faster" aria-describedby="twitch-drawn twitch-status">
+		<canvas class="twitch-canvas" aria-hidden="true"></canvas>
+	</button>
+	<span class="sr-only" id="twitch-drawn">
+		A strip of muscle fibre drawn in dots: rows of thin filaments, blue, anchored to vertical Z-lines, between rows of
+		thick filaments, black. Below it, the fibre's force over time, with each nerve impulse marked by a blue dot. At five
+		impulses a second each impulse makes its own twitch: the filaments slide a little way over each other and back.
+		Pressed, the unit fires forty times a second, the twitches fuse into a steady force about nine times higher, and the
+		fibre stays shortened until it stops.
+	</span>
+	<figcaption>
+		<span class="twitch-meta">
+			<span class="label">Live · one motor unit, slowed 6×</span>
+			<span class="label twitch-status" id="twitch-status" role="status" aria-live="polite" data-status>{slow}</span>
+		</span>
+		<span class="twitch-caption">
+			{
+				compact
+					? 'A strip of muscle fibre and its force. Each impulse (blue) makes one twitch. Press to fire faster: the twitches fuse, and the filaments slide further.'
+					: 'A strip of muscle fibre, thin filaments in blue and thick in black, pulling on a spring; below, its force. Each nerve impulse (a blue dot) makes one twitch, and the filaments slide a little over each other. Press, or hold, to fire forty times a second: the twitches fuse into a tetanus about nine times as strong. A model from part 1.'
+			}
+		</span>
+	</figcaption>
+</figure>
+
+<script>
+	import { MECH } from './mechanical-muscles/mechanics-data';
+
+	// --- the model (milliseconds, forces in single twitches) ----------------------------------------------------------
+	const T = 51.96; // contraction time of unit 60 of 120 in part 1's pool
+	const sat = (x: number) => (1 - Math.exp(-2 * x ** 3)) / x;
+	const gain = (isi: number) => (T / isi <= 0.4 ? 1 : sat(T / isi) / sat(0.4)); // Fuglevand et al. 1993
+	const twitch = (u: number) => (u <= 0 ? 0 : u * Math.exp(1 - u));
+	const RATE = { slow: 5, fast: 40 }; // impulses a second
+	const TAIL = 9 * T; // a twitch older than this has faded below 1%
+	const fused = (() => {
+		let peak = 0;
+		for (let t = 600; t <= 1000; t += 0.5) {
+			let f = 0;
+			for (let s = 0; s < t; s += 1000 / RATE.fast) f += (s ? gain(1000 / RATE.fast) : 1) * twitch((t - s) / T);
+			peak = Math.max(peak, f);
+		}
+		return peak;
+	})();
+
+	// --- the picture --------------------------------------------------------------------------------------------------
+	const H = MECH.human; // µm
+	const L_REST = 3.2; // sarcomere length at rest, µm: within the 2.44 to 3.33 µm measured in a working human forearm muscle
+	const L_FUSED = 2.75; // and fully fused, on the plateau
+	const VIEW = 7; // µm of fibre across the square
+	const PITCH = 0.2; // µm between dots along a filament
+	const ROWS = 11; // thin, thick, thin, ... thin
+	const SLOW = 6; // the animation runs six times slower than the model
+	const WINDOW = 720; // ms of model time across the trace
+	const TAP_MS = 260; // a press shorter than this toggles; a longer one holds
+	const BREATH = { slow: 4.2, fast: 2.6 }; // at rest: real seconds at each rate
+	const IDLE_S = 9; // after the reader lets go, seconds before it breathes on its own again
+
+	const css = getComputedStyle(document.documentElement);
+	const colour = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+	const C = {
+		ink: colour('--text', '#1b1b19'),
+		accent: colour('--accent', '#1f4ebf'),
+		hole: colour('--hole', '#d6d5d0'),
+		z: colour('--ink-4', '#8a8984'),
+		rule: colour('--rule', '#e4e3df'),
+	};
+	const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+
+	// Dot positions along each filament, from its own centre (thick) or its Z-line (thin), in µm.
+	const THICK = Array.from({ length: Math.round(H.thick / PITCH) }, (_, i) => -H.thick / 2 + PITCH / 2 + i * PITCH);
+	const THIN = Array.from({ length: Math.round(H.thin / PITCH) }, (_, i) => H.z / 2 + PITCH / 2 + i * PITCH);
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-twitch]')) {
+		const press = root.querySelector<HTMLButtonElement>('.twitch-press')!;
+		const canvas = root.querySelector('canvas')!;
+		const ctx = canvas.getContext('2d')!;
+		const status = root.querySelector<HTMLElement>('[data-status]')!;
+		const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		let size = 0;
+		const resize = () => {
+			const ratio = window.devicePixelRatio || 1;
+			size = canvas.clientWidth;
+			canvas.width = Math.round(size * ratio);
+			canvas.height = Math.round(size * ratio);
+			ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+		};
+
+		// --- state ---------------------------------------------------------------------------------------------------
+		let now = 0; // model time, ms
+		let spikes: { t: number; g: number }[] = [];
+		let next = 0; // when the next impulse is due
+		let fast = false;
+		let latched = false; // firing fast by a tap (or a key), not a hold
+		let downAt = 0;
+		let breathing = !reduced;
+		let breathClock = 0;
+		let idle = 0;
+
+		const force = (t: number) => {
+			let f = 0;
+			for (const s of spikes) if (s.t < t) f += s.g * twitch((t - s.t) / T);
+			return f;
+		};
+		const fire = (t: number) => {
+			const last = spikes[spikes.length - 1];
+			spikes.push({ t, g: last && t - last.t < 400 ? gain(t - last.t) : 1 });
+		};
+		const say = () => {
+			const text = fast ? root.dataset.fast! : root.dataset.slow!;
+			if (status.textContent !== text) status.textContent = text;
+			press.setAttribute('aria-pressed', String(fast));
+		};
+		const set = (f: boolean) => {
+			if (f === fast) return;
+			fast = f;
+			const last = spikes[spikes.length - 1];
+			next = Math.max(now, (last?.t ?? now) + 1000 / (fast ? RATE.fast : RATE.slow));
+			say();
+			if (reduced) still();
+		};
+
+		// --- drawing -------------------------------------------------------------------------------------------------
+		const dot = (x: number, y: number, r: number) => {
+			ctx.moveTo(x + r, y);
+			ctx.arc(x, y, r, 0, 2 * Math.PI);
+		};
+		const draw = () => {
+			ctx.clearRect(0, 0, size, size);
+			const k = size / VIEW; // px per µm
+			const cx = size / 2;
+			const top = 0.06 * size;
+			const rowGap = (0.52 * size) / (ROWS - 1);
+			const L = L_REST - (L_REST - L_FUSED) * clamp01(force(now) / fused);
+			const edge = 0.07 * size;
+			const fade = (x: number) => Math.round(clamp01(Math.min(x, size - x) / edge) * 10) / 10;
+			const layers = new Map<string, [number, number, number][]>();
+			const add = (fill: string, x: number, y: number, r: number) => {
+				const a = fade(x);
+				if (a <= 0) return;
+				const key = `${fill}|${a}`;
+				let l = layers.get(key);
+				if (!l) layers.set(key, (l = []));
+				l.push([x, y, r]);
+			};
+			const thickR = Math.max(1.6, 0.34 * PITCH * k);
+			const thinR = Math.max(1.1, 0.22 * PITCH * k);
+			const span = Math.ceil(VIEW / (2 * L_FUSED)) + 1;
+			for (let j = -span; j <= span; j++) {
+				const mid = cx + j * L * k;
+				const zl = mid - (L / 2) * k;
+				// The Z-line, a hairline across the fibre.
+				const a = fade(zl);
+				if (a > 0) {
+					ctx.globalAlpha = a;
+					ctx.strokeStyle = C.z;
+					ctx.lineWidth = 1;
+					ctx.beginPath();
+					const x = Math.round(zl) + 0.5;
+					ctx.moveTo(x, top - 0.6 * rowGap);
+					ctx.lineTo(x, top + (ROWS - 1 + 0.6) * rowGap);
+					ctx.stroke();
+					ctx.globalAlpha = 1;
+				}
+				// How far the thin filaments reach in from each Z-line, from the sarcomere's middle.
+				const reach = L / 2 - H.z / 2 - H.thin;
+				for (let r = 0; r < ROWS; r++) {
+					const y = top + r * rowGap;
+					if (r % 2 === 0) {
+						for (const d of THIN) {
+							add(C.accent, mid - (L / 2 - d) * k, y, thinR);
+							add(C.accent, mid + (L / 2 - d) * k, y, thinR);
+						}
+					} else {
+						// A myosin head that faces a thin filament can pull (black); the bare zone and heads past the thin
+						// filaments' ends can't (grey).
+						for (const d of THICK) {
+							const can = Math.abs(d) > H.bare / 2 && Math.abs(d) >= reach;
+							add(can ? C.ink : C.hole, mid + d * k, y, thickR);
+						}
+					}
+				}
+			}
+			// The force trace, its baseline and the impulses that made it.
+			const base = 0.93 * size;
+			const height = 0.2 * size;
+			const ticks = base - height - 0.05 * size;
+			ctx.strokeStyle = C.rule;
+			ctx.lineWidth = 1;
+			ctx.beginPath();
+			ctx.moveTo(0, Math.round(base) + 0.5);
+			ctx.lineTo(size, Math.round(base) + 0.5);
+			ctx.stroke();
+			const x = (t: number) => size - ((now - t) / WINDOW) * size;
+			ctx.strokeStyle = C.ink;
+			ctx.lineWidth = 1.5;
+			ctx.lineJoin = 'round';
+			ctx.beginPath();
+			const step = 1.5; // px
+			for (let px = 0; px <= size + 0.01; px += step) {
+				const t = now - WINDOW + (px / size) * WINDOW;
+				const yv = base - (force(t) / fused) * height;
+				if (px === 0) ctx.moveTo(px, yv);
+				else ctx.lineTo(px, yv);
+			}
+			ctx.stroke();
+			for (const s of spikes) {
+				const xs = x(s.t);
+				if (xs < -4) continue;
+				add(C.accent, xs, ticks, Math.max(1.6, 0.0065 * size));
+			}
+			for (const [style, dots] of layers) {
+				const [fill, alpha] = style.split('|');
+				ctx.globalAlpha = Number(alpha);
+				ctx.fillStyle = fill;
+				ctx.beginPath();
+				for (const [px, py, pr] of dots) dot(px, py, pr);
+				ctx.fill();
+			}
+			ctx.globalAlpha = 1;
+		};
+
+		// With reduced motion: one still frame of the chosen rate, caught at a peak.
+		const still = () => {
+			const isi = 1000 / (fast ? RATE.fast : RATE.slow);
+			spikes = [];
+			now = 2000;
+			for (let t = now - 1400; t < now; t += isi) fire(t);
+			now = spikes[spikes.length - 1].t + T;
+			draw();
+		};
+
+		// --- the reader's hand ---------------------------------------------------------------------------------------
+		const touch = () => {
+			breathing = false;
+			idle = 0;
+		};
+		press.addEventListener('pointerdown', (e) => {
+			if (e.button !== 0) return;
+			touch();
+			downAt = performance.now();
+			set(true);
+		});
+		const lift = () => {
+			if (!downAt) return;
+			const tap = performance.now() - downAt < TAP_MS;
+			downAt = 0;
+			if (tap) latched = !latched; // a tap toggles
+			else latched = false; // a hold lets go
+			set(latched);
+		};
+		press.addEventListener('pointerup', lift);
+		press.addEventListener('pointerleave', lift);
+		press.addEventListener('pointercancel', () => {
+			// The page took the gesture (a scroll that started here): not a tap, so nothing toggles.
+			downAt = 0;
+			set(latched);
+		});
+		press.addEventListener('contextmenu', (e) => e.preventDefault());
+		press.addEventListener('click', (e) => {
+			if (e.detail !== 0) return; // pointer clicks are handled above; this is a key
+			touch();
+			latched = !latched;
+			set(latched);
+		});
+
+		resize();
+		say();
+		new ResizeObserver(() => {
+			resize();
+			draw();
+		}).observe(canvas);
+		if (reduced) {
+			still();
+			continue;
+		}
+		// Start with a little history, so the trace isn't empty.
+		for (let t = 0; t < WINDOW; t += 1000 / RATE.slow) fire(t + 40);
+		now = WINDOW + 40;
+		next = spikes[spikes.length - 1].t + 1000 / RATE.slow;
+		draw();
+
+		// --- time ----------------------------------------------------------------------------------------------------
+		let visible = true;
+		let running = false;
+		let then = 0;
+		const frame = (stamp: number) => {
+			if (!visible) {
+				running = false;
+				return;
+			}
+			const dt = Math.min(0.1, (stamp - then) / 1000); // a long gap (a background tab) is not caught up
+			then = stamp;
+			if (!breathing && !downAt && !latched) {
+				idle += dt;
+				if (idle > IDLE_S) {
+					breathing = true;
+					breathClock = 0;
+				}
+			}
+			if (breathing) {
+				breathClock = (breathClock + dt) % (BREATH.slow + BREATH.fast);
+				set(breathClock > BREATH.slow);
+			}
+			now += (dt * 1000) / SLOW;
+			while (next <= now) {
+				fire(next);
+				next += 1000 / (fast ? RATE.fast : RATE.slow);
+			}
+			spikes = spikes.filter((s) => s.t > now - WINDOW - TAIL);
+			draw();
+			requestAnimationFrame(frame);
+		};
+		new IntersectionObserver(([entry]) => {
+			visible = entry.isIntersecting;
+			if (visible && !running) {
+				running = true;
+				then = performance.now();
+				requestAnimationFrame(frame);
+			}
+		}).observe(canvas);
+	}
+</script>
+
+<style>
+	.twitch {
+		width: min(100%, 26rem);
+		margin: 0;
+	}
+	@media (min-width: 60rem) {
+		.twitch {
+			width: clamp(17rem, 29vw, 26rem);
+		}
+	}
+	.twitch[data-compact] {
+		width: min(100%, 23.5rem);
+	}
+	.twitch-press {
+		display: block;
+		width: 100%;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+		touch-action: pan-y;
+		user-select: none;
+		-webkit-user-select: none;
+		-webkit-touch-callout: none;
+		-webkit-tap-highlight-color: transparent;
+	}
+	.twitch-press:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 6px;
+	}
+	.twitch-canvas {
+		display: block;
+		width: 100%;
+		aspect-ratio: 1;
+	}
+	figcaption {
+		display: grid;
+		gap: 0.4rem;
+		margin-top: 1.25rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule);
+		color: var(--ink-3);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.45;
+		text-wrap: pretty;
+	}
+	.twitch-meta {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.25rem 1rem;
+	}
+	.twitch .label {
+		margin: 0;
+	}
+	.twitch-status {
+		color: var(--accent);
+		font-variant-numeric: tabular-nums;
+	}
+</style>

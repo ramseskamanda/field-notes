@@ -1,13 +1,15 @@
 ---
-// The header marks: the site's spike, System Zero's two pieces, Continuous Learning's loop and Every Bit Counts' dots
-// getting smaller, each on its own pages.
+// The header marks: the site's spike, System Zero's two pieces, Continuous Learning's loop, Every Bit Counts' dots
+// getting smaller and Mechanical Muscles' flexed arm, each on its own pages. The arm is drawn in a taller box than the
+// rest (48 by 40, stroke 3: 1.6 px at the mark's 26 px width).
 interface Props {
-	kind: 'spike' | 'pieces' | 'loop' | 'bits';
+	kind: 'spike' | 'pieces' | 'loop' | 'bits' | 'arm';
 }
 const { kind } = Astro.props;
+const [w, h] = kind === 'arm' ? [48, 40] : [26, 12];
 ---
 
-<svg class="brand-mark" viewBox="0 0 26 12" width="26" height="12" aria-hidden="true">
+<svg class="brand-mark" viewBox={`0 0 ${w} ${h}`} width="26" height={Math.round((26 * h) / w * 100) / 100} aria-hidden="true">
 	{
 		kind === 'spike' ? (
 			<polyline
@@ -26,6 +28,11 @@ const { kind } = Astro.props;
 				stroke-width="1.6"
 				stroke-linejoin="round"
 			/>
+		) : kind === 'arm' ? (
+			<g fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+				<path d="M2,36 L29,36 C37,36 42,32 42,25 L42,16 C44,9 41,4 35.5,4 C30,4 27.5,8 29,12 L32,17 L32,23 C30,26.5 27,26 26,24 C24,15 12,14 9,23 C8,26 5,26.5 2,26.5" />
+				<path d="M8,10 L5.5,7 M14.5,7.5 L14,3.5 M21,9.5 L22.5,5.5" />
+			</g>
 		) : kind === 'bits' ? (
 			<>
 				<circle cx="6" cy="6" r="5.25" fill="currentColor" />

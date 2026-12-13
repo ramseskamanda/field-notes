@@ -1,0 +1,327 @@
+---
+title: "How a muscle moves a finger"
+description: "From a nerve impulse to force, and from force to growth: how skeletal muscle works, from the molecule up, with a focus on how the hand grades force finely enough to thread a needle, and on the odd fact that a finger has no muscle in it."
+date: 2026-12-13
+part: 1
+draft: false
+---
+
+import CrossBridgeCycle from '../site/src/components/CrossBridgeCycle.astro';
+import Overlap from '../site/src/components/Overlap.astro';
+import HillCurve from '../site/src/components/HillCurve.astro';
+import MotorPool from '../site/src/components/MotorPool.astro';
+
+# How a muscle moves a finger
+
+*Mechanical Muscles, part 1. December 2026.*
+
+**Short version:** a muscle is a bundle of very long cells, each packed with motors. A nerve impulse makes every cell it reaches release a burst of calcium; calcium unlocks the motors' track; each motor pulls a few nanometres for every molecule of ATP it burns. The nervous system grades the force by choosing how many motor neurons fire and how fast, smallest first, which is how the same machinery threads a needle and lifts a suitcase. And the finger doing the threading has no muscle in it at all. It is pulled on long tendons by muscles in the forearm.
+
+## A new series
+
+**Mechanical Muscles** is about the most successful actuator on Earth, and about why we still can't build one. It has three parts:
+
+1. **How muscles work** (this post): from the nerve impulse to force, then to growth, with a focus on fine movement.
+2. **How we have tried to copy them:** seventy years of artificial muscles, and why machines still move with motors, gearboxes and rigid links.
+3. **Something new**, designed once the first two are done.
+
+I follow one command all the way down: the decision to bend a fingertip. It touches every hard question. How does a nerve make a cell pull? How is force graded finely? Why is a finger moved by tendons longer than itself? Every number below comes from a source I checked, linked where it appears. Every drawing is my own. The live figures run small published models in your browser, and say so.
+
+## The path of one command
+
+Bending the tip of your index finger takes a chain of eight links:
+
+1. A cell in the **motor cortex** decides.
+2. Its axon runs down the spinal cord to a **motor neuron**, in the hand's case often with no relay in between.
+3. The motor neuron's axon runs out to the forearm and splits to reach its own group of **muscle fibres**, a few hundred of them in a typical hand muscle.
+4. At each fibre, a **neuromuscular junction** turns the electrical impulse into a chemical one and back.
+5. The impulse spreads along the fibre and dives inside it, where it releases **calcium**.
+6. Calcium lets the **motors** (myosin) grab their **track** (actin), and the fibre pulls.
+7. The pull runs into a **tendon**, past the wrist and along the finger.
+8. The tendon pulls the **last bone of the finger**, and the fingertip bends.
+
+The rest of this post takes the links in order, then asks how the chain is tuned for fine work, and how it grows stronger with use.
+
+## Crossing the gap: the neuromuscular junction
+
+![The neuromuscular junction](../journal/2026-12-13-part1-figures/nmj.svg "The neuromuscular junction, drawn schematically. The motor nerve's terminal sits in a shallow trough on the muscle fibre, filled with vesicles of acetylcholine. (1) A spike arrives. (2) Calcium enters at the active zones. (3) Vesicles fuse and empty into the narrow cleft. (4) Acetylcholine opens receptors packed on the crests of the junctional folds, and sodium rushes in: the end-plate potential. (5) An enzyme in the cleft destroys the acetylcholine. (6) Sodium channels deep in the folds fire an action potential that runs along the fibre both ways.")
+
+A muscle fibre at rest sits at about −88 mV, inside relative to outside, as measured with microelectrodes in healthy people ([Cunningham et al. 1971](https://doi.org/10.1172/JCI106483)). The motor nerve doesn't push current straight into it. Its terminal releases a chemical, **acetylcholine**, in packets: each synaptic vesicle holds up to about 10,000 molecules ([Kuffler & Yoshikami 1975](https://doi.org/10.1113/jphysiol.1975.sp011103)).
+
+The acetylcholine crosses the cleft and binds **receptors** on the fibre: ion channels that open readily once both of their two binding sites are filled ([Auerbach 2015](https://doi.org/10.1016/j.bcp.2015.06.024)). Sodium flows in, and the membrane under the terminal jumps by about 35 mV, past the fibre's firing threshold near −50 mV ([Slater 2017](https://doi.org/10.3390/ijms18102183)). That jump is the **end-plate potential**. It fires a full action potential, which runs along the fibre at a few metres a second: 2.6 to 5.3 m/s, mean 3.7 m/s, in the motor units of one human leg muscle ([Andreassen & Arendt-Nielsen 1987](https://doi.org/10.1113/jphysiol.1987.sp016756)).
+
+Two details make the junction reliable. It releases more transmitter than it needs: in normal adult mammals, 3 to 5 times what it takes to fire the fibre, a margin called the **safety factor** ([Wood & Slater 2001](https://doi.org/10.1016/S0301-0082(00)00055-1)). And it cleans up fast. An enzyme in the cleft, **acetylcholinesterase**, splits on the order of 15,000 to 25,000 molecules of acetylcholine a second per enzyme, close to the limit set by diffusion, and clears the cleft within a few milliseconds ([Petrov et al. 2018](https://doi.org/10.3389/fphar.2018.00766); [Čolović et al. 2013](https://doi.org/10.2174/1570159X11311030006)). So one nerve impulse makes one muscle impulse, and the junction is ready for the next.
+
+The human junction turns out to be the stingiest studied. Each impulse releases only about 20 to 30 packets, against 50 to 100 in a mouse, so the human safety factor is about 2, and probably lower in hard work ([Slater 2017](https://doi.org/10.3390/ijms18102183)). Human junctions are also smaller and more fragmented than mouse ones, yet stay remarkably stable across adult life ([Jones et al. 2017](https://doi.org/10.1016/j.celrep.2017.11.008)).
+
+<details>
+<summary>The details: four ways the junction can be broken</summary>
+
+Much of what we know about the junction was learned by breaking it.
+
+- **Curare**, the arrow poison whose site of action Claude Bernard located in the 19th century, blocks the acetylcholine receptor; its modern cousins relax muscles during surgery ([Bowman 2006](https://doi.org/10.1038/sj.bjp.0706404)).
+- **Botulinum toxins** are enzymes that cut the proteins vesicles need to fuse: type B cuts synaptobrevin, type A cuts SNAP-25. No fusion, no release ([Schiavo et al. 1992](https://doi.org/10.1038/359832a0); [Blasi et al. 1993](https://doi.org/10.1038/365160a0)).
+- In **myasthenia gravis**, most patients make antibodies against their own acetylcholine receptors, so the end-plate potential shrinks, and the safety factor with it ([Dresser et al. 2021](https://doi.org/10.3390/jcm10112235)).
+- In **malignant hyperthermia**, an inherited fault, most often in the calcium-release channel of the next section, lets certain anaesthetics trigger runaway calcium release ([Rosenberg et al. 2015](https://doi.org/10.1186/s13023-015-0310-1)).
+
+</details>
+
+## From voltage to calcium
+
+The action potential now has to reach the motors, and most of them lie deep inside a fibre that can be a tenth of a millimetre thick. So the membrane folds inwards. **T-tubules** (transverse tubules) carry the outside of the cell into its interior, in rings around every myofibril. In mammals they sit where the dark and light bands of the stripes meet, two per sarcomere; in frogs, at the Z-line ([Protasi et al. 2021](https://doi.org/10.3390/ijms22126195); [Franzini-Armstrong 2018](https://doi.org/10.1085/jgp.201711889)). Each T-tubule is flanked by two swollen sacs of the **sarcoplasmic reticulum**, the cell's calcium store. Tube and two sacs make a **triad**.
+
+![Excitation–contraction coupling at the triad](../journal/2026-12-13-part1-figures/triad.svg "Excitation–contraction coupling. Top: two sarcomeres of a myofibril; T-tubules (blue) cross at every junction of the A and I bands, each between two sacs of reticulum. Bottom: one triad, enlarged and turned on its side. Voltage sensors (DHPRs) in the T-tubule face every other calcium-release channel (RyR1) of the reticulum. When the action potential runs down the tubule, the sensors move and pull their channels open, and calcium floods out. SERCA pumps put it back, two ions for every ATP.")
+
+The coupling across the triad is one of the strangest mechanisms in physiology. The voltage sensor in the T-tubule, the **dihydropyridine receptor** (DHPR), is built like a calcium channel, yet in skeletal muscle the calcium it lets in doesn't matter. The sensor feels the voltage change ([Schneider & Chandler 1973](https://doi.org/10.1038/242244a0); [Ríos & Brum 1987](https://doi.org/10.1038/325717a0)) and, through a direct protein-to-protein link, pulls open the **ryanodine receptor** (RyR1), a calcium-release channel in the membrane of the store. Under the electron microscope the sensors sit in groups of four, matching the four subunits of a release channel ([Block et al. 1988](https://doi.org/10.1083/jcb.107.6.2587)), and the groups face every other channel, leaving half the channels without a sensor of their own ([Franzini-Armstrong 2018](https://doi.org/10.1085/jgp.201711889)). Mice engineered so that their sensors let no calcium through at all move and perform normally ([Dayal et al. 2017](https://doi.org/10.1038/s41467-017-00629-x)).
+
+The calcium jump is large. At rest, free calcium in a fast mammalian fibre is about 20 to 50 nM ([Murphy et al. 2006](https://doi.org/10.1113/jphysiol.2006.114090)). One action potential lifts it to a peak of 18.5 µM in fast mouse fibres and 9.4 µM in slow ones, measured at 16 °C: several hundredfold, in a few milliseconds ([Baylor & Hollingworth 2003](https://doi.org/10.1113/jphysiol.2003.041608)). Even that understates it. The same fast fibres release about 346 µM of calcium per impulse; nearly all of it is caught by troponin and other binders before it can count as free.
+
+### Calcium unlocks the track
+
+![Calcium switches the thin filament on](../journal/2026-12-13-part1-figures/thin_filament.svg "The thin filament, drawn flat, in three states. At rest (blocked), tropomyosin lies over actin's myosin-binding sites. Calcium on troponin C lets tropomyosin roll partly aside (closed), so myosin heads can touch actin weakly. A head that binds strongly pushes tropomyosin further (open), making room for its neighbours. In reality tropomyosin rolls around the filament; flattened here, it slides down.")
+
+The motors' track is the **thin filament**: a double strand of actin, with a long rod, **tropomyosin**, lying in its groove. Each tropomyosin spans seven actins and carries one **troponin** complex in three parts: TnC binds calcium, TnI inhibits, TnT anchors the complex to tropomyosin ([Farah & Reinach 1995](https://doi.org/10.1096/fasebj.9.9.7601340); [Moore et al. 2016](https://doi.org/10.1016/j.abb.2016.02.016)). At rest, tropomyosin covers the spots where myosin would bind. Calcium on two low-affinity sites of troponin C ([Potter & Gergely 1975](https://doi.org/10.1016/S0021-9258(19)41347-1)) loosens the inhibitor's grip, tropomyosin rolls aside, and myosin can grab.
+
+Biochemists describe the switch with three states, measured in solution by [McKillop & Geeves (1993)](https://doi.org/10.1016/S0006-3495(93)81110-X): **blocked** (no binding), **closed** (weak binding) and **open** (strong binding). The third state is the clever one. A head that binds strongly shoves tropomyosin further and exposes the neighbouring sites, so activation spreads along the filament once it starts.
+
+### Switching off
+
+Relaxation runs the same steps backwards. Pumps in the store's membrane, **SERCA**, carry calcium back in, two ions for each ATP ([Chen et al. 2020](https://doi.org/10.1101/cshperspect.a035113)). Calcium leaves troponin, tropomyosin rolls back, and the motors still attached let go.
+
+Small mammals add a calcium sponge, **parvalbumin**, to speed this up. Mouse calf muscle holds 4.9 g of it per kilogram; human thigh and arm muscle, 0.001 g or less ([Heizmann et al. 1982](https://doi.org/10.1073/pnas.79.23.7243)). Worth remembering whenever a result comes from a mouse.
+
+From an electrical stimulus to the fibres of a human calf muscle starting to move takes about 6 ms, and to force arriving at the tendon about 12 ms ([Nordez et al. 2009](https://doi.org/10.1152/japplphysiol.00221.2009)).
+
+## The machine
+
+![From muscle to filament](../journal/2026-12-13-part1-figures/hierarchy.svg "Six steps of zoom. (a) A muscle is a bundle of fascicles; (b) a fascicle, a bundle of fibres in a sheath; (c) a fibre, one long cell with many nuclei at its edge, striped inside; (d) a myofibril, a chain of sarcomeres; (e) a sarcomere runs from one Z-disc to the next, with thin filaments (blue) anchored at the Z-discs interleaved with thick filaments in the middle; (f) the filaments: actin with tropomyosin, and myosin with its heads. Sizes are typical values from the sources in the text.")
+
+A muscle fibre is one cell, made by hundreds of precursor cells fusing ([Betts et al. 2022](https://openstax.org/books/anatomy-and-physiology-2e/pages/10-2-skeletal-muscle)). It is about 10 to 100 µm across ([Squire 2019](https://doi.org/10.3390/ijms20225715)) and can be long: in the long thin muscles of the thigh, single fibres run 4 to 20 cm before tapering to an end inside their bundle, with several fibres in series along the muscle ([Heron & Richmond 1993](https://doi.org/10.1002/jmor.1052160106)). Inside, it is packed with **myofibrils** about a micrometre across, and each myofibril is a chain of **sarcomeres**, 2 to 3 µm long, repeating end to end. The repeats line up across the fibre, and that is why skeletal muscle looks striped.
+
+Each sarcomere has two kinds of filament. **Thin filaments** of actin, about 1 µm long in frog muscle and 1.2 to 1.4 µm in ours, are anchored at the Z-discs at each end ([Gordon, Huxley & Julian 1966](https://doi.org/10.1113/jphysiol.1966.sp007909); [Gokhin et al. 2012](https://doi.org/10.1152/ajpcell.00299.2011)). **Thick filaments** of myosin, 1.6 µm long, sit in the middle, each built from 294 myosin molecules with two heads apiece ([Pertici et al. 2023](https://doi.org/10.3390/ijms241512324)). Holding it all in register is **titin**, a single protein that spans half a sarcomere, from Z-disc to the middle line, more than a micrometre ([Labeit & Kolmerer 1995](https://doi.org/10.1126/science.270.5234.293)). Its gene codes for 38,138 amino acids, 4.2 megadaltons ([Bang et al. 2001](https://doi.org/10.1161/hh2301.100981)). For decades it was the largest protein known; in 2024 an algal enzyme of 4.7 megadaltons took the title ([Fallon et al. 2024](https://doi.org/10.1126/science.ado3290)).
+
+### Sliding, not shrinking
+
+In 1954 two pairs of researchers, in back-to-back papers in the same issue of *Nature*, showed that when a muscle shortens, its filaments don't. The dark A-band, the length of the thick filaments, stays the same width; the light I-band, where only thin filaments sit, narrows. The filaments slide past each other ([Huxley & Niedergerke 1954](https://doi.org/10.1038/173971a0); [Huxley & Hanson 1954](https://doi.org/10.1038/173973a0)). Three years later Andrew Huxley proposed what does the pulling: myosin heads, reaching out from the thick filaments to bind actin, pull, let go and bind again further along ([Huxley 1957](https://doi.org/10.1016/S0096-4174(18)30128-8)).
+
+### The cross-bridge cycle
+
+Each head is a motor that burns one ATP per stroke. The sequence, worked out by [Lymn & Taylor (1971)](https://doi.org/10.1021/bi00801a004) and now in every textbook ([Squire 2016](https://doi.org/10.21542/gcsp.2016.11)), runs in four steps:
+
+1. **Bound tight.** A head grips actin, with nothing in its nucleotide pocket.
+2. **ATP binds: the head lets go.** A fresh ATP lands in the pocket and the grip fails.
+3. **ATP split: the lever cocks.** Off actin, the head splits ATP into ADP and phosphate, and its lever arm swings back.
+4. **The power stroke.** The head binds actin a little further along, phosphate leaves, the lever swings forward and drags the thin filament with it. ADP leaves, and the head is back at step 1.
+
+The lever is real: the first crystal structure of the myosin head showed a long arm that can amplify small movements near the site where ATP is split ([Rayment et al. 1993](https://doi.org/10.1126/science.8316857); [Holmes 1997](https://doi.org/10.1016/S0960-9822(06)00051-0)).
+
+<CrossBridgeCycle caption="One myosin head, four states, one ATP per turn. Press Step, or Play. Switch ATP off and the head finishes its turn, binds, and stays bound: rigor, the stiffness of muscles after death. Schematic: the step is drawn far larger than life; the count of nanometres assumes 6 nm a stroke, as measured in working muscle." />
+
+How big is each step? Optical traps that hold a single molecule measured steps of about 4 to 11 nm and forces of a few piconewtons ([Finer, Simmons & Spudich 1994](https://doi.org/10.1038/368113a0); [Molloy et al. 1995](https://doi.org/10.1038/378209a0)). In working muscle fibres, each attached head pulls about 6 pN through about 6 nm, and the muscle copes with a heavier load by attaching more heads, not by pulling harder with each ([Piazzesi et al. 2007](https://doi.org/10.1016/j.cell.2007.09.045)).
+
+Step 2 explains **rigor mortis**. A head needs ATP to let go. After death ATP runs out, every head stays locked to actin, and the muscles set stiff ([Betts et al. 2022](https://openstax.org/books/anatomy-and-physiology-2e/pages/10-3-muscle-fiber-contraction-and-relaxation)).
+
+And the cycle sets a speed limit. Across fourteen muscles, from invertebrates to mammals, how fast a muscle could shorten tracked how fast its myosin split ATP ([Bárány 1967](https://doi.org/10.1085/jgp.50.6.197)). The step thought to set that limit is the last one: how quickly a head releases ADP and is free to go again ([Siemankowski, Wiseman & White 1985](https://doi.org/10.1073/pnas.82.3.658)).
+
+## Two curves every muscle obeys
+
+Two simple measurements describe what a fully active muscle can do: how its force depends on its length, and how its speed depends on its load.
+
+### Force and length
+
+In 1966, Gordon, Huxley and Julian clamped a short stretch of a single frog fibre at fixed sarcomere lengths and measured its force. The answer was a curve with straight sides and a flat top, and each corner fell where the filament geometry said it should ([Gordon, Huxley & Julian 1966](https://doi.org/10.1113/jphysiol.1966.sp007909)):
+
+- **The plateau**, from about 2.0 to 2.25 µm: every myosin head faces a thin filament, so force is at its maximum.
+- **The descending limb**, a straight line down to zero at 3.65 µm: stretched, fewer heads face actin, and force falls in proportion. At 3.65 µm (1.6 µm of thick filament plus 2.05 µm of thin filaments and Z-disc) they no longer overlap at all.
+- **The ascending limb**, below 2.0 µm: the thin filaments from the two ends meet and overlap each other, and force falls slowly, to 84% at 1.67 µm. There the thick filaments hit the Z-discs, and force drops steeply towards zero near 1.3 µm.
+
+<Overlap caption="Drag the slider, or the sarcomere itself. Coloured heads face a thin filament and can pull. On the plateau, all of them do; stretched, fewer do, and force falls in a straight line to zero; squeezed, the thin filaments collide in the middle, then the thick filaments hit the Z-discs, and force drops fast. The frog curve joins the corners measured by Gordon, Huxley and Julian (1966). The human curve is a model built from filament lengths; real human fibres give a broader, flatter curve." />
+
+Human thin filaments are longer, so the same geometry puts the human plateau near 2.64 to 2.81 µm. Real human fibres are less tidy: their measured optimum can be anywhere from 2.37 to 2.95 µm, and their slopes are shallower than the model's ([Gollapudi & Lin 2009](https://doi.org/10.1016/j.jbiomech.2009.06.013)). And in at least one human forearm muscle, measured with laser light during surgery, sarcomeres worked between 2.44 and 3.33 µm, partly on the descending limb, in ordinary wrist movements ([Lieber, Loren & Fridén 1994](https://doi.org/10.1152/jn.1994.71.3.874)).
+
+### Force and speed
+
+The second curve is older. In 1938 A. V. Hill found that a muscle's shortening speed $v$ under a load $P$ follows a hyperbola:
+
+$$
+(P + a)(v + b) = (P_0 + a)\,b,
+$$
+
+where $P_0$ is the isometric force (the force when it can't shorten at all), and $a$ and $b$ are constants. In frog muscle $a/P_0$ came out at about 0.25 ([Hill 1938](https://doi.org/10.1098/rspb.1938.0050)). So a light load moves fast, a heavy one slowly, and the muscle's isometric force holds it still. Power, force times speed, peaks between: at about 30% of maximum force and 30% of maximum speed ([Seow 2013](https://doi.org/10.1085/jgp.201311107)).
+
+<HillCurve caption="A fully active muscle against a steady load, after Hill (1938), with a/P0 = 0.25 as he measured in frog muscle. Light loads move fast, heavy ones slowly; at its isometric force it holds still. Power peaks at about 31% of maximum force and speed. Past that, the load stretches the muscle while it pulls: speed changes about six times more slowly for each step in load than on the shortening side (Katz 1939), and force levels off at 1.6 to 2 times isometric in isolated muscle. The lengthening side is a sketch through those two facts, not a fitted curve." />
+
+Past isometric force, a muscle is stretched while it pulls. That is what your thighs do walking downstairs: resisting, being lengthened. Force rises steeply as the stretching begins, and levels off at about 1.6 to 2 times isometric force in isolated muscle, about 1.4 times in voluntary human contractions ([Alcazar et al. 2019](https://doi.org/10.3389/fphys.2019.00769)). And this kind of work is cheap. In a classic experiment, two cyclists were chained back to back, one pedalling forwards while the other resisted. At 35 revolutions a minute, the rider doing the pedalling used 3.7 times as much oxygen as the rider being pedalled against ([Abbott, Bigland & Ritchie 1952](https://doi.org/10.1113/jphysiol.1952.sp004755)).
+
+<details>
+<summary>The details: what the curves leave out</summary>
+
+- **Speed doesn't depend on overlap.** Gordon, Huxley and Julian found that unloaded shortening speed stayed the same across the plateau and the descending limb, which fits independent heads pulling in parallel: fewer heads, less force, same speed.
+- **Hill's constants.** Hill first read his constant $a$ as the heat a muscle gives off when it shortens; in 1964 he withdrew that equality as "probably due to a persistent error" ([Hill 1964](https://doi.org/10.1098/rspb.1964.0004)). The mechanical equation survives. The curvature differs between fibre types: $a/P_0$ ran from 0.07 in slow rat fibres to 0.13 in fast ones ([Bottinelli et al. 1991](https://doi.org/10.1113/jphysiol.1991.sp018617)).
+- **How strong per area.** Muscle pulls about 15 to 25 N per square centimetre of cross-section: 22.5 N/cm² is a standard value from guinea-pig muscle ([Powell et al. 1984](https://doi.org/10.1152/jappl.1984.57.6.1715)), and human calf and shin muscles measured in living people came out near 15 ([Maganaris et al. 2001](https://doi.org/10.1152/jappl.2001.90.3.865)).
+- **The Fenn effect.** A muscle that shortens and does work burns more energy than one held at the same length ([Fenn 1923](https://doi.org/10.1113/jphysiol.1923.sp002115); [Rall 1982](https://doi.org/10.1152/ajpheart.1982.242.1.H1)): it spends fuel in proportion to the job.
+
+</details>
+
+## Grading force: motor units
+
+So far, one fibre. But the nervous system never commands a single fibre. Each motor neuron drives a group of fibres scattered through the muscle, and all of them fire together, every time: one neuron and its fibres make a **motor unit**, Sherrington's term ([Liddell & Sherrington 1925](https://doi.org/10.1098/rspb.1925.0016)). A muscle's force can only change in steps of whole motor units, so the nervous system has exactly two dials: **how many units** fire, and **how fast**.
+
+### How fast: from twitch to tetanus
+
+One impulse makes one **twitch**: force rises to a peak and falls away again. In a human hand muscle, motor units take 30 to 100 ms to reach their peak ([Milner-Brown, Stein & Yemm 1973](https://doi.org/10.1113/jphysiol.1973.sp010192)). Fire again before the last twitch has faded and the next one adds to it. Fire fast enough and the twitches fuse into a smooth, steady force, a **tetanus**, several times the force of one twitch: in human toe-extensor units a twitch is about 0.22 of the fused force ([Macefield, Fuglevand & Bigland-Ritchie 1996](https://doi.org/10.1152/jn.1996.75.6.2509)).
+
+![From twitch to tetanus](../journal/2026-12-13-part1-figures/tetanus.svg "One simulated motor unit (contraction time 52 ms) firing steadily for 0.6 seconds at 5, 10, 20 and 40 impulses a second. At 5 a second each twitch is separate; at 10 they begin to add up; at 20 they ride on each other; at 40 they fuse into a smooth plateau about nine single twitches high. A model after Fuglevand, Winter and Patla (1993); data in tetanus.csv.")
+
+In a hand muscle, units start firing at about 8 impulses a second ([Milner-Brown, Stein & Yemm 1973b](https://doi.org/10.1113/jphysiol.1973.sp010193)); in gradual efforts they rarely go above about 50, though the onset of a sudden, ballistic movement can briefly drive them at 60 to 120 ([Enoka & Duchateau 2017](https://doi.org/10.1101/cshperspect.a029702)). In maximal efforts, units in the biceps and in the thumb's adductor fire at about 30 a second on average, but the slow soleus of the calf at only about 11 ([Bellemare et al. 1983](https://doi.org/10.1152/jn.1983.50.6.1380)): its units are slow enough to fuse at low rates.
+
+### How many: the size principle
+
+Which units go first? Always the smallest. Elwood Henneman found in the 1950s and 1960s that motor neurons are recruited in order of size, small to large, whatever the task ([Henneman 1957](https://doi.org/10.1126/science.126.3287.1345); [Henneman, Somjen & Carpenter 1965](https://doi.org/10.1152/jn.1965.28.3.560)). The usual explanation is Ohm's law: a small neuron has a high input resistance, so the same synaptic current raises its voltage further, and it reaches threshold first. Across forty animal studies, input resistance falls steeply with motor neuron size, though size alone doesn't explain all of it ([Caillet et al. 2022](https://doi.org/10.7554/eLife.76489)).
+
+Size goes with everything else. In the cat's calf, small motor neurons drive units of slow, fatigue-resistant fibres, and large ones drive units of fast fibres that tire quickly ([Burke et al. 1973](https://doi.org/10.1113/jphysiol.1973.sp010369)). In one hand muscle, twitch forces ranged a hundredfold, from about 0.1 to 10 grams-force, and the units recruited later were the bigger, faster ones ([Milner-Brown, Stein & Yemm 1973](https://doi.org/10.1113/jphysiol.1973.sp010192)). So the order is the right one twice over: the units used most are the ones that tire least, and small forces are made with small steps.
+
+Muscles mix the two dials differently. In the thumb's adductor, most units are recruited by 30% of maximum force and none after 50%: above that, force grows by firing faster. In the biceps, new units keep joining up to 88% ([Kukulka & Clamann 1981](https://doi.org/10.1016/0006-8993(81)90266-3)).
+
+<MotorPool caption="A simulated pool of 120 motor units, built to the published model of Fuglevand, Winter and Patla (1993). Raise the drive: small units join first, and every active unit fires faster. In the small hand muscle all units are in by about half the drive, and force grows by firing faster after that; in the biceps-like muscle recruitment carries on almost to the top. Now switch to Big first and hold a small force: it comes in coarse steps and wobbles several times more. A model, simplified: no fatigue, no feedback, and each unit fires a little irregularly on its own." />
+
+The model above is one published in 1993 by Fuglevand, Winter and Patla: 120 units with recruitment thresholds spread exponentially, twitch forces spread a hundredfold, firing rates that start at 8 a second and rise with the drive, and a little irregularity in every unit's firing ([Fuglevand, Winter & Patla 1993](https://doi.org/10.1152/jn.1993.70.6.2470)). Later work still builds on it ([Potvin & Fuglevand 2017](https://doi.org/10.1371/journal.pcbi.1005581); [Nagamori et al. 2021](https://doi.org/10.1371/journal.pcbi.1008707)).
+
+## Fine movement
+
+Now the question this post set out to answer. How does the same machinery hold a needle steady, or press a key with exactly the force it needs?
+
+### Small units where they matter
+
+The simplest answer is in the wiring. Muscles that do fine work have small motor units: few fibres per neuron, so each step in force is small.
+
+![Muscle fibres per motor unit](../journal/2026-12-13-part1-figures/innervation.svg "Muscle fibres per motor neuron in nine human muscles, on a log scale: about 9 in the lateral rectus that turns the eye and 10 in a vocal-fold muscle; 108 and 340 in two muscles of the hand; up to 1,934 in the medial gastrocnemius of the calf. Anatomical estimates, mostly Feinstein and colleagues (1955) as reproduced in later texts; data and a source for every row in innervation.csv.")
+
+The classic counts come from Feinstein and colleagues, who counted nerve fibres and muscle fibres in human muscles in 1955 ([Feinstein et al. 1955](https://doi.org/10.1159/000140989), as reproduced by [Floeter 2010](https://assets.cambridge.org/97805218/76292/excerpt/9780521876292_excerpt.pdf) and Basmajian & De Luca 1985). A muscle that turns the eye has about 9 fibres per unit; the first dorsal interosseous, between thumb and index finger, has about 340 fibres in each of its 119 units; the medial gastrocnemius of the calf, about 1,900 in each of 579. Treat the numbers as rough: an electrical method later put biceps at about 209 fibres per unit rather than 750 ([Gath & Stålberg 1981](https://doi.org/10.1007/BF00238380)). The ordering, though, is not in doubt, and it spans two hundredfold.
+
+### A direct line from the cortex
+
+The second answer is in the brain. In most mammals, the motor cortex talks to motor neurons through relays in the spinal cord. In monkeys, apes and humans, some cortical cells reach the motor neurons directly, with a single synapse. These **corticomotoneuronal** connections were found in the 1950s and 1960s ([Bernhard & Bohm 1954](https://doi.org/10.1001/archneurpsyc.1954.02330040075006); [Phillips & Porter 1964](https://doi.org/10.1016/S0079-6123(08)60625-1)) and are strongest for the muscles of the hand ([Lemon 2008](https://doi.org/10.1146/annurev.neuro.31.060407.125547)).
+
+The evidence that they matter for dexterity comes from several directions:
+
+- **Across species.** In 69 mammals, manual dexterity tracked where the corticospinal fibres end: the closer to the motor neurons, the more skilful the hand. Raccoons and kinkajous, nimble non-primates, have terminations near motor neurons too ([Heffner & Masterton 1975](https://doi.org/10.1159/000124401)).
+- **In the cortex.** In monkeys, the cells with direct connections sit almost all in the back part of the primary motor cortex, buried in the central sulcus: a "new M1" present only in some higher primates and humans ([Rathelot & Strick 2009](https://doi.org/10.1073/pnas.0808362106)).
+- **After injury.** Monkeys that lost the pyramidal tract recovered much of their movement but never again moved their fingers independently ([Lawrence & Kuypers 1968](https://doi.org/10.1093/brain/91.1.1); [Isa et al. 2013](https://doi.org/10.3389/fneur.2013.00191)).
+- **In mice.** Young mice do have direct connections, but a molecular signal prunes them away. Mutant mice that keep them are better at grasping ([Gu et al. 2017](https://doi.org/10.1126/science.aan3721)).
+
+### Sensors in the muscle
+
+The third answer is feedback. Every muscle carries two kinds of sensor, and the nervous system listens to both.
+
+![The loops around one muscle](../journal/2026-12-13-part1-figures/loops.svg "A wiring diagram, not anatomy. A corticomotoneuronal cell drives an alpha motor neuron directly; the alpha motor neuron drives the ordinary fibres. A muscle spindle, in parallel with them, reports stretch through its Ia afferent, which excites the same motor neuron: the stretch reflex. A gamma motor neuron keeps the spindle taut. A Golgi tendon organ, in series at the junction with the tendon, reports force through its Ib afferent, which inhibits the motor neuron through an interneuron. Spindle signals also climb to the cortex and back: the long loop.")
+
+**Muscle spindles** lie in parallel with the ordinary fibres and report length and its rate of change. Each human spindle is a capsule holding 8 to 20 thin, specialised fibres, wrapped by sensory endings ([Kröger & Watkins 2021](https://doi.org/10.1186/s13395-020-00258-x)). The spindle has motor neurons of its own, the **gamma** motor neurons, about 30% of the motor neurons in the spinal cord, which keep it taut as the muscle shortens. In people, recordings from single nerve fibres showed that gamma and ordinary (alpha) drive start together when we move ([Vallbo 1971](https://doi.org/10.1113/jphysiol.1971.sp009625)). A human body has a lot of them: an anatomist counted almost 22,000 in 139 named muscles, and later estimates double that ([Banks 2015](https://doi.org/10.1111/joa.12297)). It is often said that hand muscles are packed with spindles. Per gram they are, but that is misleading: corrected for muscle size, the small muscles of the hand have *fewer* spindles than expected, and the neck has the most ([Banks 2006](https://doi.org/10.1111/j.1469-7580.2006.00558.x)).
+
+**Golgi tendon organs** sit in series, where muscle fibres join the tendon, and report force. Each one is threaded by typically 10 to 20 muscle fibres from a dozen different motor units, so it samples the whole muscle's effort ([Mileusnic & Loeb 2006](https://doi.org/10.1152/jn.00869.2005); [Jami 1992](https://doi.org/10.1152/physrev.1992.72.3.623)).
+
+Stretch a working arm muscle suddenly and the response comes in waves: a short-latency reflex through the spinal cord within 20 to 45 ms, a long-latency response at 45 to 105 ms, and a voluntary correction from about 120 ms ([Pruszynski, Kurtzer & Scott 2008](https://doi.org/10.1152/jn.90262.2008)). The long-latency response runs partly through the motor cortex, and in the human hand it matters more than the spinal reflex ([Matthews 1991](https://doi.org/10.1016/0166-2236(91)90064-2); [Pruszynski & Scott 2012](https://doi.org/10.1007/s00221-012-3041-8)). And even the fast responses are tuned to what you were trying to do ([Pruszynski, Kurtzer & Scott 2008](https://doi.org/10.1152/jn.90262.2008)).
+
+### Steady hands: noise
+
+The last answer is about noise. Hold a steady force and it wobbles, and the wobble grows with the force. Measured in people, the spread of force grows in proportion to its mean in voluntary contractions, but stays roughly constant in contractions evoked by electrical stimulation, and the authors' simulations needed orderly recruitment to reproduce the scaling ([Jones, Hamilton & Wolpert 2002](https://doi.org/10.1152/jn.2002.88.3.1533)). Across muscles, the stronger the muscle and the more motor units it has, the smaller its relative wobble ([Hamilton, Jones & Wolpert 2004](https://doi.org/10.1007/s00221-004-1856-7)). This **signal-dependent noise** may shape how we move: a brain that plans movements to minimise its effects reproduces Fitts' law, the trade-off between speed and accuracy in pointing ([Harris & Wolpert 1998](https://doi.org/10.1038/29528)).
+
+The motor pool model shows why the size principle helps. Give it the same 120 units, recruit them small-first or big-first, and measure how much a steady force wobbles:
+
+![How much a steady force wobbles](../journal/2026-12-13-part1-figures/noise.svg "The wobble of a steady force (standard deviation divided by mean) against the force, for the simulated motor pool. Recruiting small units first, a force of 1.5% of maximum wobbles by about 5%; recruiting the largest first, a similar force wobbles by about 21%. Mean of five runs a point, bars from lowest to highest run. A model, after Fuglevand, Winter and Patla (1993); every run is in noise.csv.")
+
+At about 1.5% of maximum force, the small-first pool wobbles by about 5%, the big-first pool by about 21%. Small forces made from small units are finer.
+
+Where does the real wobble come from, though? Here the field is divided. Recordings of many motor units at once find that the units' firing rates rise and fall together, slowly, because they share much of their input; the first common component explained 44% of the variation in their rates, and tracked the force ([Negro, Holobar & Farina 2009](https://doi.org/10.1113/jphysiol.2009.178509)). In that view, each unit's own randomness mostly averages out, and steadiness is set by how noisy the shared drive is ([Farina & Negro 2015](https://doi.org/10.1249/JES.0000000000000032); [Feeney, Mani & Enoka 2018](https://doi.org/10.1113/JP275658)). A 2021 modelling study goes further and argues that most force variability isn't motor noise at all, but the signature of how the nervous system controls the force ([Nagamori et al. 2021](https://doi.org/10.1371/journal.pcbi.1008707)). The model above has no shared drive, so it shows only the part that comes from the structure of the pool. Older adults are less steady, especially at low forces ([Galganski, Fuglevand & Enoka 1993](https://doi.org/10.1152/jn.1993.69.6.2108)), and everyone has a fine physiological tremor, a mix of mechanical resonance and a central rhythm near 10 Hz ([McAuley & Marsden 2000](https://doi.org/10.1093/brain/123.8.1545)).
+
+Put the four answers together and the hand's design makes sense: small units, recruited smallest first; a direct line from the cortex; dense feedback with a fast loop through the cortex; and a nervous system that plans around its own noise.
+
+## Tendons: springs and cables
+
+![What a tendon is made of, and how it stretches](../journal/2026-12-13-part1-figures/tendon.svg "Top: a tendon's hierarchy, from collagen molecules about 300 nm long, through fibrils banded every 67 nm and crimped fibres, to fascicles and the tendon. Bottom: how a tendon stretches, drawn schematically between published breakpoints. Up to about 2% strain the crimp straightens; to about 4% it is a stiff spring, about 1.5 GPa; beyond that fibres begin to tear, and it breaks beyond 8 to 10%, at 100 MPa or more. Breakpoints and their sources in tendon.csv.")
+
+A tendon is a rope of collagen. Collagen makes up 65 to 80% of its dry mass ([Kannus 2000](https://doi.org/10.1034/j.1600-0838.2000.010006312.x)), built up in ranks: molecules about 300 nm long pack into fibrils banded every 67 nm; fibrils bundle into fibres, fibres into fascicles 150 to 500 µm across, and fascicles into the tendon ([Zhang et al. 2022](https://doi.org/10.1016/j.bioactmat.2021.06.007)). Unloaded, the fibres are wavy, or **crimped**. Stretch a tendon and the crimp straightens first, up to about 2% strain; then it behaves like a stiff spring up to about 4%; beyond that its fibres start to tear, and it fails beyond 8 to 10% ([Wang, Guo & Li 2012](https://doi.org/10.1016/j.jht.2011.07.004)). Across ten mammal species its stiffness rises to about 1.5 GPa and its strength is no less than 100 MPa ([Bennett et al. 1986](https://doi.org/10.1111/j.1469-7998.1986.tb03609.x)).
+
+A tendon is also a very good spring. Stretched and released, sheep tendon gives back about 93% of the energy put into it ([Ker 1981](https://doi.org/10.1242/jeb.93.1.283)). Animals use that everywhere:
+
+- **Running.** In a human running step at moderate speed, the Achilles tendon stores about 35% of the energy that is lost and regained, and the arch of the foot about 17%: about 35 J per step at 4.5 m/s ([Ker et al. 1987](https://doi.org/10.1038/325147a0), as reported by [Alexander 1991](https://doi.org/10.1242/jeb.160.1.55) and [Fletcher & MacIntosh 2015](https://doi.org/10.1152/japplphysiol.00732.2014)). The arch is a lossier spring, wasting 22% ([Stearne et al. 2016](https://doi.org/10.1038/srep19403)).
+- **Hopping.** Red kangaroos on a treadmill used slightly *less* oxygen as they hopped faster, from 7 to 22 km/h ([Dawson & Taylor 1973](https://doi.org/10.1038/246313a0)); their leg tendons store and return the energy of each landing ([Alexander & Vernon 1975](https://doi.org/10.1111/j.1469-7998.1975.tb05983.x)).
+- **Struts.** In a running turkey, the calf muscle's fibres barely change length while the tendon stretches and recoils, so the muscle holds force cheaply, like a strut, and the spring does the work ([Roberts et al. 1997](https://doi.org/10.1126/science.275.5303.1113)).
+- **Catapults.** A bushbaby's leap needs about fifteen times the power its muscles can deliver directly. The knee extensors slowly stretch sheets of connective tissue, which recoil in the last 13 ms of push-off ([Aerts 1998](https://doi.org/10.1098/rstb.1998.0313)).
+
+### Remote actuation: a finger has no muscle
+
+![Remote actuation in the hand](../journal/2026-12-13-part1-figures/remote.svg "Remote actuation, as a schematic side view. The two long finger flexors sit in the forearm. Their tendons pass the wrist through the carpal tunnel and run along the palm side of the finger, held to the bones by pulleys. The superficial flexor ends on the middle bone; the deep flexor passes through it and ends on the last bone. Without its pulleys, a bent finger's tendon would bowstring across the joints.")
+
+Look at your index finger. There is no muscle in it. The muscles that bend it hard sit in the forearm and pull through long tendons; smaller ones sit in the palm. Counted one way, the thumb and fingers are moved by about 18 muscles inside the hand and about 18 outside it, though counts differ by convention ([Santello, Baud-Bovy & Jörntell 2013](https://doi.org/10.3389/fncom.2013.00023)).
+
+The two long finger flexors show the layout best. The **superficial flexor** (flexor digitorum superficialis) splits into four tendons that end on the middle bones of the four fingers; the **deep flexor** (flexor digitorum profundus) sends its four tendons through the split ends of the superficial ones, to the last bones ([Okafor & Varacallo](https://www.ncbi.nlm.nih.gov/books/NBK539723/); [Lung & Burns](https://www.ncbi.nlm.nih.gov/books/NBK526046/)). With the thumb's long flexor, that makes nine tendons, which pass the wrist alongside the median nerve through the **carpal tunnel** ([Deak, Black & Bordoni](https://www.ncbi.nlm.nih.gov/books/NBK545198/)). Along each finger, a sheath with a series of fibrous **pulleys**, five ring-shaped and three cross-shaped, plus one in the palm, holds the tendons against the bones ([Doyle 1988](https://doi.org/10.1016/s0363-5023(88)80082-0)). Tear the strongest of them and the tendon bowstrings away from the bone when the finger bends ([Berrigan et al. 2022](https://doi.org/10.1002/jum.15796)).
+
+Why build a hand this way? The fingers stay slim and light, so they can move fast and reach into small spaces, while the heavy motors sit up the arm, near the body.[^why] The price is coupling. One forearm muscle serves several fingers, its tendons partly joined, and the brain's commands overlap too. Press hard with one finger and the others push as well, by up to two thirds of their own maximum; the authors put most of that down to the nervous system rather than the tendons ([Zatsiorsky, Li & Latash 2000](https://doi.org/10.1007/s002219900261)). The thumb, index and little finger move most independently, the middle and ring fingers least ([Häger-Ross & Schieber 2000](https://doi.org/10.1523/JNEUROSCI.20-22-08542.2000)); the deep flexor's tendon to the index finger separates from the other three above the wrist, which helps ([Lung & Burns](https://www.ncbi.nlm.nih.gov/books/NBK526046/)).
+
+[^why]: This is the engineering reading of the layout, mine rather than a source's.
+
+Remote actuation is the first idea from muscle that engineers copied, and the next part of this series starts from it.
+
+## Fibre types
+
+Not all fibres are the same. Adult human limb muscle uses three main kinds of myosin, and fibres are named after the one they carry ([Smerdu et al. 1994](https://doi.org/10.1152/ajpcell.1994.267.6.C1723); [Schiaffino & Reggiani 2011](https://doi.org/10.1152/physrev.00031.2010)):
+
+| | Type I | Type IIa | Type IIx |
+| --- | --- | --- | --- |
+| Myosin gene | MYH7 (slow) | MYH2 | MYH1 |
+| Unloaded shortening speed | 1 | about 4 | about 9 |
+| Force per area | similar | similar | similar |
+| Mitochondria | 1 | 0.7 | 0.4 |
+| Capillaries | 1 | 0.8 | 0.6 |
+| Built for | endurance | both | speed, short bursts |
+
+*Speeds of single human fibres at 12 °C, relative to type I ([Bottinelli et al. 1996](https://doi.org/10.1113/jphysiol.1996.sp021617), as tabulated by [Pellegrino et al. 2003](https://doi.org/10.1113/jphysiol.2002.027375); the IIx value rests on four fibres). Force per area: skinned fibres give 0.20 N/mm² whatever their type ([Larsson & Moss 1993](https://doi.org/10.1113/jphysiol.1993.sp019964)). Mitochondria and capillaries relative to type I ([Zierath & Hawley 2004](https://doi.org/10.1371/journal.pbio.0020348)).*
+
+A fourth myosin, IIb, makes the fastest fibres of mice and rats but isn't made in human limb muscle; older human papers that say "IIB" mean IIx ([Smerdu et al. 1994](https://doi.org/10.1152/ajpcell.1994.267.6.C1723)). The real specialists are elsewhere: the muscles that move the eye use as many as eleven myosins, including a "superfast" one of their own ([Hoh 2024](https://doi.org/10.3390/ijms25084546)).
+
+Muscles mix the types in different proportions. The soleus, deep in the calf, is about 70% type I ([Edgerton, Smith & Simpson 1975](https://doi.org/10.1007/bf01003594)); the vastus lateralis on the front of the thigh, about 41% in young adults ([Staron et al. 2000](https://doi.org/10.1177/002215540004800506)). People differ too. Elite distance runners have about 79% slow fibres in the calf ([Costill, Fink & Pollock 1976](https://doi.org/10.1249/00005768-197600820-00015)), yet two marathoners with similar best times had 50% and 98% ([Zierath & Hawley 2004](https://doi.org/10.1371/journal.pbio.0020348)). Training shifts the mix, most readily from IIx towards IIa; shifts between type I and type II happen too, but less ([Plotkin et al. 2021](https://doi.org/10.3390/sports9090127)).
+
+## Growth
+
+A muscle is the only actuator I know of that gets stronger because it is used hard. How?
+
+![How a fibre grows](../journal/2026-12-13-part1-figures/growth.svg "A simplified chain from load to growth. Tension on a working fibre is sensed, by a mechanism still debated, and switches on mTORC1, a signalling hub that raises protein synthesis for a day or two after each session. Over weeks the fibre adds myofibrils alongside the old ones. Satellite cells, stem cells under the fibre's outer sheath, can fuse with it and add nuclei.")
+
+**Bigger fibres, not more of them.** In adults, a muscle grows mainly because its fibres grow thicker, adding myofibrils side by side. Fibre number seems fixed: bodybuilders' biceps hold about as many fibres as untrained men's, and the spread between people, 172,085 to 418,884 fibres in that study, dwarfs any effect of training ([MacDougall et al. 1984](https://doi.org/10.1152/jappl.1984.57.5.1399)). Fibres can also add sarcomeres end to end, but whether exercise reliably does that is now argued over: a 2025 meta-analysis of animal studies found almost no effect of lengthening exercise on sarcomere number ([Blazevich, Herzog & Nunes 2025](https://doi.org/10.1016/j.jshs.2025.101073)).
+
+**Slowly, after the nerves.** Strength rises first through the nervous system, with growth taking over after three to five weeks ([Moritani & deVries 1979](https://pubmed.ncbi.nlm.nih.gov/453338/)). With hard training three times a week, the thigh's cross-section was measurably larger by day 20 and about 7% larger by day 35 ([Seynnes, de Boer & Narici 2007](https://doi.org/10.1152/japplphysiol.00789.2006)), though part of any early rise is swelling from damage ([Damas et al. 2016](https://doi.org/10.1007/s00421-015-3243-4)). Studies like these work out to roughly 0.1 to 0.2% of cross-section a day (my arithmetic). Losing it is faster: a leg in a cast lost 3.5% of its quadriceps' cross-section in five days and 8.4% in two weeks, with strength falling faster still ([Wall et al. 2014](https://doi.org/10.1111/apha.12190)).
+
+**One session, two days of building.** A hard session raises the rate at which muscle makes protein for a day or two:
+
+![Protein synthesis after one session](../journal/2026-12-13-part1-figures/protein_synthesis.svg "Muscle protein synthesis after one session of heavy resistance exercise, as a percentage above rest. Phillips and colleagues (1997), fasted untrained adults: synthesis up 112% at 3 hours, 65% at 24 and 34% at 48; breakdown up 31% and 18%. MacDougall and colleagues (1995), exercised arm against resting arm: synthesis up 50% at 4 hours and 109% at 24. Every value, with its source, in protein_synthesis.csv.")
+
+In the fasted volunteers of [Phillips et al. (1997)](https://doi.org/10.1152/ajpendo.1997.273.1.E99), breakdown rose too, and the muscle's net protein balance stayed negative at every time point: the session alone, without food, built nothing. The two studies also disagree on timing, one peaking at 3 hours and the other at 24. And in untrained people much of the early rise goes to repair; it only tracks growth once the damage of the first weeks has passed ([Damas et al. 2016](https://doi.org/10.1113/JP272472)).
+
+**The hub: mTORC1.** The signal from tension to protein runs through a protein kinase complex called **mTORC1**. Block it with the drug rapamycin, and overloaded rodent muscle doesn't grow ([Bodine et al. 2001](https://doi.org/10.1038/ncb1101-1014)) and the rise in protein synthesis after exercise in people disappears ([Drummond et al. 2009](https://doi.org/10.1113/jphysiol.2008.163816)). Two details matter. Mice whose muscles lack a working receptor for the growth factor IGF-1 still grew under load as much as normal mice ([Spangenburg et al. 2008](https://doi.org/10.1113/jphysiol.2007.141507)): the trigger is mechanical, not hormonal. And in mice whose muscle lacks raptor, mTORC1's partner, load still raised protein synthesis but the fibres didn't grow, so mTORC1 is necessary for growth without being the whole story ([You et al. 2019](https://doi.org/10.1096/fj.201801653RR)). What senses the tension in the first place is still debated: candidates include the fibre's anchors to its membrane, the giant spring protein titin, and a lipid signal, phosphatidic acid, made at the Z-discs when the fibre is stretched ([Hornberger et al. 2006](https://doi.org/10.1073/pnas.0600678103); [Roberts et al. 2023](https://doi.org/10.1152/physrev.00039.2022)). Tension seems to be what matters, not the weight on the bar: light loads lifted to failure grow muscle about as much as heavy ones, though heavy loads build more strength ([Mitchell et al. 2012](https://doi.org/10.1152/japplphysiol.00307.2012); [Schoenfeld et al. 2017](https://doi.org/10.1519/JSC.0000000000002200)).
+
+**Stem cells and nuclei.** A fibre is one cell with hundreds of nuclei, and a bigger fibre needs more of them. New ones come from **satellite cells**, stem cells tucked between the fibre and its outer sheath, first described in 1961 from electron micrographs ([Mauro 1961](https://doi.org/10.1083/jcb.9.2.493)). Without them, injured muscle doesn't regenerate at all ([Lepper, Partridge & Fan 2011](https://doi.org/10.1242/dev.067595)). Whether growth needs them is a live argument. Mice stripped of more than 90% of their satellite cells still doubled an overloaded muscle's mass in two weeks, with no new nuclei, each nucleus serving about a third more fibre ([McCarthy et al. 2011](https://doi.org/10.1242/dev.068858)); another lab, measuring fibres rather than whole muscle, found no growth without them ([Egner, Bruusgaard & Gundersen 2016](https://doi.org/10.1242/dev.134411)). The current view is that muscle can start adapting without satellite cells but needs them to go all the way ([Murach et al. 2021](https://doi.org/10.1096/fj.202101096R)).
+
+The nuclei may also be a memory. In mice, nuclei gained during overload stayed through months of wasting ([Bruusgaard et al. 2010](https://doi.org/10.1073/pnas.0913935107)), which would explain why lost muscle comes back faster. In people the evidence is mixed: one study found no new nuclei with training and no faster regrowth ([Psilander et al. 2019](https://doi.org/10.1152/japplphysiol.00917.2018)); another found nuclei that stayed, with no clear benefit yet ([Cumming et al. 2024](https://doi.org/10.1113/JP285675)).
+
+**And a brake.** Muscle mass also has an off switch. Mice without the gene for **myostatin** have muscles two to three times heavier than normal ([McPherron, Lawler & Lee 1997](https://doi.org/10.1038/387083a0)), and the double-muscled Belgian Blue and Piedmontese cattle carry broken copies of the same gene ([McPherron & Lee 1997](https://doi.org/10.1073/pnas.94.23.12457)).
+
+## Muscle, as an engineer would see it
+
+Put all of that together and describe muscle the way an engineer describes an actuator:
+
+| Property | Typical | Best |
+| --- | --- | --- |
+| Strain (how far it shortens) | 20% | over 40% |
+| Stress (force per area) | 0.1 MPa | 0.35 MPa |
+| Work per cycle | 8 kJ/m³ | 40 kJ/m³ |
+| Power per kilogram | 50 W/kg | 284 W/kg |
+| Efficiency | 20 to 35%, fuel to work | about 40% |
+| Lifetime | over a billion cycles | |
+| Stiffness, active against relaxed | about 50 times | |
+
+*From the table for mammalian skeletal muscle in [Madden et al. 2004](https://doi.org/10.1109/JOE.2004.833135), which draws on [Hunter & Lafontaine 1992](https://doi.org/10.1109/SOLSEN.1992.228297); overall efficiency from [Barclay 2017](https://doi.org/10.1111/1440-1681.12850).*
+
+None of those numbers is remarkable on its own. An electric motor is more efficient; a hydraulic ram is stronger. What no machine matches yet is the whole package. Muscle is its own gearbox, trading speed for force along Hill's curve. It can be told to deliver a fraction of a percent of its force, or all of it, in steps sized for the job. It carries its own length and force sensors, wired into fast loops. It runs on the same fuel as everything else in the body, repairs itself, and gets stronger the more it is used.
+
+Part 2 is seventy years of trying to build one, and why, for now, factories still choose the motor.

@@ -1,0 +1,521 @@
+---
+// The motor pool: a simulated pool of motor units after Fuglevand, Winter & Patla (1993). The reader sets the drive
+// and watches units join in order of size (recruitment) and fire faster (rate coding), with the muscle's force and
+// its wobble. Two switches: a small hand muscle against a biceps-like one (how far recruitment reaches), and the
+// order of recruitment (small units first, as in life, or the largest first). Runs in real time, 1 ms steps; the same
+// model in Python is parts/01-how-muscles-work/motor_pool.py. Styles are global and prefixed mp-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="mpool" data-mpool>
+	<div class="mp-head">
+		<p class="mp-label">The motor pool</p>
+		<div class="mp-controls">
+			<div class="mp-seg" role="group" aria-label="Muscle">
+				<button class="mp-chip" type="button" data-muscle="hand" aria-pressed="true">Hand muscle</button>
+				<button class="mp-chip" type="button" data-muscle="arm" aria-pressed="false">Biceps-like</button>
+			</div>
+			<div class="mp-seg" role="group" aria-label="Recruitment order">
+				<button class="mp-chip" type="button" data-order="size" aria-pressed="true">Small first</button>
+				<button class="mp-chip" type="button" data-order="reversed" aria-pressed="false">Big first</button>
+			</div>
+		</div>
+	</div>
+
+	<div class="mp-body">
+		<div class="mp-pool-wrap">
+			<svg class="mp-pool" viewBox="0 0 300 250" role="img" data-pool aria-labelledby="mp-title mp-desc">
+				<title id="mp-title">A pool of motor units</title>
+				<desc id="mp-desc">
+					A grid of 120 dots, one per motor unit, in the order they are recruited (top left first). Dot size
+					shows how much force the unit's twitch makes. As the drive rises, units join in order and every
+					active unit fires faster; each dot flashes when its unit fires.
+				</desc>
+			</svg>
+			<p class="mp-note" aria-hidden="true">dot size = twitch force; a flash = one impulse</p>
+		</div>
+		<div class="mp-trace-wrap">
+			<svg class="mp-trace" viewBox="0 0 340 250" aria-hidden="true" data-trace></svg>
+		</div>
+	</div>
+
+	<div class="mp-drive">
+		<label class="mp-cname" for="mp-drive-range">Drive to the pool</label>
+		<input id="mp-drive-range" class="mp-range" type="range" min="0" max="100" step="1" value="20" data-drive />
+		<output class="mp-drive-value" for="mp-drive-range" data-drive-value>20%</output>
+	</div>
+
+	<div class="mp-stats" role="status" aria-live="polite">
+		<div class="mp-stat">
+			<p class="mp-stat-label">Units recruited</p>
+			<p class="mp-stat-value" data-units>&nbsp;</p>
+			<p class="mp-stat-note" data-units-note>&nbsp;</p>
+		</div>
+		<div class="mp-stat">
+			<p class="mp-stat-label">Force</p>
+			<p class="mp-stat-value" data-force>&nbsp;</p>
+			<p class="mp-stat-note">of the pool's maximum</p>
+		</div>
+		<div class="mp-stat">
+			<p class="mp-stat-label">Wobble</p>
+			<p class="mp-stat-value" data-cv>&nbsp;</p>
+			<p class="mp-stat-note">standard deviation ÷ mean, last 2 s</p>
+		</div>
+	</div>
+
+	<p class="mp-caption">
+		{
+			caption ??
+				'A simulated pool of 120 motor units, built to the published model of Fuglevand, Winter and Patla (1993). Raise the drive: small units join first, and every active unit fires faster. In the small hand muscle all units are in by about half the drive, and force grows by firing faster after that; in the biceps-like muscle recruitment carries on almost to the top. Now switch to Big first and hold a small force: it comes in coarse steps and wobbles several times more. A model, simplified: no fatigue, no feedback, and each unit fires a little irregularly on its own.'
+		}
+	</p>
+</section>
+
+<script>
+	// Fuglevand, Winter & Patla (1993), J Neurophysiol 70:2470, doi:10.1152/jn.1993.70.6.2470: parameters below.
+	const N = 120; // motor units
+	const RR = 30; // range of recruitment thresholds (excitation units)
+	const RP = 100; // range of peak twitch forces
+	const RT = 3; // range of contraction times
+	const TL = 90; // longest contraction time, ms
+	const MFR = 8; // minimum firing rate, Hz
+	const PFR1 = 35; // peak firing rate of the first unit, Hz
+	const PFRD = 10; // fall in peak firing rate from first to last unit, Hz
+	const CV = 0.2; // interspike-interval coefficient of variation
+	// How far recruitment reaches. 'hand': all units in at about half the maximum drive (small hand muscles);
+	// 'arm': recruitment continues to about 90% (biceps). Set through the rate-coding gain, as the model does.
+	const LAST_RECRUIT = { hand: 0.5, arm: 0.9 } as const;
+
+	const SVGNS = 'http://www.w3.org/2000/svg';
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) => {
+		const e = document.createElementNS(SVGNS, tag);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		parent?.append(e);
+		return e;
+	};
+
+	// The pool. order 'size': the smallest twitch has the lowest threshold (the size principle); 'reversed': the
+	// largest does. Units are listed in order of recruitment threshold either way.
+	type Unit = { rte: number; P: number; T: number; pfr: number };
+	const lnRR = Math.log(RR);
+	const lnRP = Math.log(RP);
+	const makeUnits = (order: 'size' | 'reversed'): Unit[] =>
+		Array.from({ length: N }, (_, k) => {
+			const i = k + 1;
+			const rte = Math.exp((lnRR / N) * i);
+			const P = Math.exp((lnRP / N) * (order === 'size' ? i : N + 1 - i));
+			const T = TL * Math.pow(1 / P, Math.log(RT) / lnRP); // ms
+			return { rte, P, T, pfr: PFR1 - (PFRD * rte) / RR };
+		});
+	let units = makeUnits('size');
+	const RTE_N = units[N - 1].rte;
+
+	// Twitch force-frequency gain (Fuglevand et al. 1993): 1 below a normalised rate of 0.4, then saturating.
+	const sat = (x: number) => (1 - Math.exp(-2 * x * x * x)) / x;
+	const S04 = sat(0.4);
+	const gainOf = (T: number, isi: number) => {
+		const x = T / isi;
+		return x <= 0.4 ? 1 : sat(x) / S04;
+	};
+
+	// Each unit's twitch, P t/T exp(1 - t/T), as a two-pole filter so the force runs in constant time per step.
+	const DT = 1; // ms
+	const makeFilters = (us: Unit[]) =>
+		us.map((u) => {
+			const a = Math.exp(-DT / u.T);
+			return { a, c: (u.P * Math.E * DT) / u.T, y1: 0, y2: 0, x1: 0 };
+		});
+	let filt = makeFilters(units);
+
+	const gauss = () => {
+		let u = 0;
+		let v = 0;
+		while (u === 0) u = Math.random();
+		while (v === 0) v = Math.random();
+		return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+	};
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-mpool]')) {
+		const pool = root.querySelector<SVGSVGElement>('[data-pool]')!;
+		const trace = root.querySelector<SVGSVGElement>('[data-trace]')!;
+		const range = root.querySelector<HTMLInputElement>('[data-drive]')!;
+		const out = root.querySelector<HTMLElement>('[data-drive-value]')!;
+		const orderBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-order]')];
+		const muscleBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-muscle]')];
+		const q = (s: string) => root.querySelector<HTMLElement>(s)!;
+
+		let muscle: 'hand' | 'arm' = 'hand';
+		let drive = Number(range.value) / 100;
+		// Rate-coding gain so that the last unit is recruited at LAST_RECRUIT of the maximum excitation.
+		let g = 1;
+		let EMAX = 1;
+		let FMAX = 1;
+		const setMuscle = (m: 'hand' | 'arm') => {
+			muscle = m;
+			EMAX = RTE_N / LAST_RECRUIT[m];
+			g = (units[N - 1].pfr - MFR) / (EMAX - RTE_N);
+			// The pool's maximum mean force: every unit at its peak rate (twitch area P e T, times rate, times gain).
+			FMAX = units.reduce((s, u) => {
+				const isi = 1000 / u.pfr;
+				return s + u.P * Math.E * u.T * (u.pfr / 1000) * gainOf(u.T, isi);
+			}, 0);
+			muscleBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.muscle === m)));
+		};
+		setMuscle('hand');
+
+		// State.
+		const next = new Float64Array(N).fill(Infinity); // time of next spike, ms
+		const gainNow = new Float64Array(N).fill(1);
+		const flash = new Float64Array(N);
+		let t = 0;
+		const HIST = 3000; // ms of force kept for the trace
+		const hist = new Float32Array(HIST);
+		let hi = 0;
+
+		// Pool layout: a 12 x 10 grid, smallest unit top left.
+		const COLS = 12;
+		const dots = units.map((_, k) => {
+			const cx = 14 + (k % COLS) * 24.4;
+			const cy = 14 + Math.floor(k / COLS) * 24.4;
+			return el('circle', { cx, cy, r: 3, class: 'mp-dot' }, pool);
+		});
+		const sizeDots = () => dots.forEach((d, k) => d.setAttribute('r', String(2.2 + 8.6 * Math.sqrt(units[k].P / RP))));
+		sizeDots();
+
+		// Trace: force zoomed around its own mean (±25%), so the wobble shows at any level.
+		const TW = 340;
+		const TH = 250;
+		const tm = { l: 40, r: 6, t: 12, b: 26 };
+		const ZOOM = 0.25;
+		let ym = 0.1;
+		const ty = (f: number) => {
+			const half = Math.max(ym, 0.004) * ZOOM;
+			const u = Math.max(-1.08, Math.min(1.08, (f - ym) / half));
+			return tm.t + ((1 - u) / 2) * (TH - tm.t - tm.b);
+		};
+		for (const [v, lab] of [[1, '+25%'], [0.5, ''], [0, 'mean'], [-0.5, ''], [-1, '−25%']] as const) {
+			const yy = tm.t + ((1 - v) / 2) * (TH - tm.t - tm.b);
+			el('line', { x1: tm.l, x2: TW - tm.r, y1: yy, y2: yy, class: v === 0 ? 'mp-grid mp-grid-mid' : 'mp-grid' }, trace);
+			const t0 = el('text', { x: tm.l - 6, y: yy + 3.5, class: 'mp-tick' }, trace);
+			t0.textContent = lab;
+		}
+		const tl = el('text', { x: TW - tm.r, y: TH - 8, class: 'mp-tick' }, trace);
+		tl.textContent = 'force over the last 3 s, zoomed to its mean';
+		const line = el('polyline', { class: 'mp-line', points: '' }, trace);
+
+		const isiFor = (u: (typeof units)[number], E: number) => {
+			const fr = Math.min(MFR + g * (E - u.rte), u.pfr);
+			const mu = 1000 / fr;
+			return Math.max(mu * (1 + CV * gauss()), 2);
+		};
+
+		const step = () => {
+			const E = drive * EMAX;
+			let F = 0;
+			for (let i = 0; i < N; i++) {
+				const u = units[i];
+				let x = 0;
+				if (E >= u.rte) {
+					if (next[i] === Infinity) next[i] = t + Math.random() * isiFor(u, E);
+					if (t >= next[i]) {
+						const isi = isiFor(u, E);
+						gainNow[i] = gainOf(u.T, isi);
+						x = gainNow[i];
+						next[i] = t + isi;
+						flash[i] = 1;
+					}
+				} else {
+					next[i] = Infinity;
+				}
+				const f = filt[i];
+				const y = 2 * f.a * f.y1 - f.a * f.a * f.y2 + f.c * f.a * f.x1;
+				f.y2 = f.y1;
+				f.y1 = y;
+				f.x1 = x;
+				F += y;
+			}
+			hist[hi] = F / FMAX;
+			hi = (hi + 1) % HIST;
+			t += DT;
+		};
+
+		let last = performance.now();
+		let frame = 0;
+		let visible = true;
+		const draw = () => {
+			let recruited = 0;
+			const E = drive * EMAX;
+			for (let i = 0; i < N; i++) {
+				const on = E >= units[i].rte;
+				if (on) recruited += 1;
+				const d = dots[i];
+				d.setAttribute('class', on ? (flash[i] > 0.35 ? 'mp-dot mp-fire' : 'mp-dot mp-on') : 'mp-dot');
+				flash[i] *= 0.55;
+			}
+			// Force trace, 3 s, decimated to 1 point per 10 ms.
+			let pts = '';
+			const x0 = tm.l;
+			const span = TW - tm.l - tm.r;
+			for (let j = 0; j < HIST; j += 10) {
+				const v = hist[(hi + j) % HIST];
+				pts += `${(x0 + (j / HIST) * span).toFixed(1)},${ty(v).toFixed(1)} `;
+			}
+			line.setAttribute('points', pts);
+			// Stats over the last 2 s.
+			let s = 0;
+			let s2 = 0;
+			const M = 2000;
+			for (let j = HIST - M; j < HIST; j++) {
+				const v = hist[(hi + j) % HIST];
+				s += v;
+				s2 += v * v;
+			}
+			const mean = s / M;
+			const sd = Math.sqrt(Math.max(s2 / M - mean * mean, 0));
+			ym += 0.15 * (mean - ym);
+			q('[data-units]').textContent = `${recruited} of ${N}`;
+			const fastest = recruited ? Math.min(MFR + g * (E - units[0].rte), units[0].pfr) : 0;
+			q('[data-units-note]').textContent = recruited ? `the first fires about ${Math.round(fastest)} times a second` : 'the pool is silent';
+			q('[data-force]').textContent = `${(mean * 100).toFixed(mean < 0.1 ? 1 : 0)}%`;
+			q('[data-cv]').textContent = mean > 0.002 ? `${((100 * sd) / mean).toFixed(1)}%` : '–';
+		};
+
+		const tick = (now: number) => {
+			const ms = Math.min(now - last, 60);
+			last = now;
+			for (let k = 0; k < Math.round(ms / DT); k++) step();
+			frame += 1;
+			draw();
+			if (visible) requestAnimationFrame(tick);
+		};
+
+		range.addEventListener('input', () => {
+			drive = Number(range.value) / 100;
+			out.textContent = `${range.value}%`;
+		});
+		orderBtns.forEach((b) =>
+			b.addEventListener('click', () => {
+				const order = b.dataset.order as 'size' | 'reversed';
+				units = makeUnits(order);
+				filt = makeFilters(units);
+				next.fill(Infinity);
+				setMuscle(muscle);
+				sizeDots();
+				orderBtns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+			}),
+		);
+		muscleBtns.forEach((b) => b.addEventListener('click', () => setMuscle(b.dataset.muscle as 'hand' | 'arm')));
+
+		// Warm up 3 s so the trace starts full, then run while on screen.
+		for (let k = 0; k < HIST; k++) step();
+		draw();
+		if ('IntersectionObserver' in window) {
+			new IntersectionObserver((entries) => {
+				const was = visible;
+				visible = entries.some((e) => e.isIntersecting);
+				if (visible && !was) {
+					last = performance.now();
+					requestAnimationFrame(tick);
+				}
+			}).observe(root);
+			visible = false;
+		} else {
+			requestAnimationFrame(tick);
+		}
+		if (reduced) {
+			// Still live, but no flashing: show recruited units only.
+			root.classList.add('mp-reduced');
+		}
+	}
+</script>
+
+<style is:global>
+	.mpool {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.mp-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem 1.25rem;
+		flex-wrap: wrap;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.mp-label,
+	.mp-stat-label {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.mp-controls,
+	.mp-seg {
+		display: flex;
+		gap: 0.375rem;
+		flex-wrap: wrap;
+	}
+	.mp-controls {
+		gap: 0.5rem 0.875rem;
+	}
+	.mp-chip {
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 999px;
+		background: transparent;
+		padding: 0.25rem 0.75rem;
+		color: var(--ink-2, #52514e);
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		cursor: pointer;
+	}
+	.mp-chip:hover {
+		border-color: var(--accent, #1f4ebf);
+		color: var(--accent, #1f4ebf);
+	}
+	.mp-chip[aria-pressed='true'] {
+		border-color: var(--accent, #1f4ebf);
+		background: var(--accent, #1f4ebf);
+		color: var(--paper, #fff);
+	}
+	.mp-chip:focus-visible,
+	.mp-range:focus-visible {
+		outline: 2px solid var(--accent, #1f4ebf);
+		outline-offset: 2px;
+	}
+	.mp-body {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+		gap: 1.25rem;
+		margin-top: 0.875rem;
+		align-items: start;
+	}
+	.mp-pool,
+	.mp-trace {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.mp-note {
+		margin: 0.25rem 0 0;
+		font-size: var(--fs-label, 0.6875rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.mp-dot {
+		fill: var(--paper, #fff);
+		stroke: var(--rule, #e4e3df);
+		stroke-width: 1;
+	}
+	.mp-dot.mp-on {
+		fill: var(--accent-wash, #e3e9f8);
+		stroke: var(--accent, #1f4ebf);
+		stroke-opacity: 0.6;
+	}
+	.mp-dot.mp-fire {
+		fill: var(--accent, #1f4ebf);
+		stroke: var(--accent, #1f4ebf);
+	}
+	.mp-reduced .mp-dot.mp-fire {
+		fill: var(--accent-wash, #e3e9f8);
+		stroke-opacity: 0.6;
+	}
+	.mp-grid {
+		stroke: var(--rule, #e4e3df);
+		stroke-width: 1;
+	}
+	.mp-tick {
+		fill: var(--ink-3, #6b6a66);
+		font-size: 10px;
+		text-anchor: end;
+		font-variant-numeric: tabular-nums;
+	}
+	.mp-grid-mid {
+		stroke: var(--ink-4, #8a8984);
+		stroke-dasharray: 2 3;
+	}
+	.mp-line {
+		fill: none;
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 1.6;
+		stroke-linejoin: round;
+	}
+	.mp-drive {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		align-items: center;
+		gap: 0.5rem 0.875rem;
+		margin-top: 0.875rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+	}
+	.mp-cname {
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.mp-range {
+		width: 100%;
+		accent-color: var(--accent, #1f4ebf);
+	}
+	.mp-drive-value {
+		min-width: 3rem;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-small, 0.8125rem);
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+		color: var(--accent, #1f4ebf);
+	}
+	.mp-stats {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 1rem;
+		margin-top: 1rem;
+	}
+	.mp-stat p {
+		margin: 0;
+	}
+	.mp-stat-value {
+		margin-top: 0.25rem !important;
+		font-size: 1.5rem;
+		line-height: 1.2;
+		font-variant-numeric: tabular-nums;
+	}
+	.mp-stat-note {
+		margin-top: 0.125rem !important;
+		font-size: var(--fs-label, 0.6875rem);
+		line-height: 1.4;
+		color: var(--ink-3, #6b6a66);
+	}
+	.mp-caption {
+		margin: 1rem 0 0;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+	@media (max-width: 36rem) {
+		.mp-body {
+			grid-template-columns: 1fr;
+		}
+		.mp-stats {
+			grid-template-columns: 1fr;
+			gap: 0.75rem;
+		}
+		.mp-stat {
+			display: grid;
+			grid-template-columns: 1fr auto;
+			align-items: baseline;
+			column-gap: 0.75rem;
+		}
+		.mp-stat-value {
+			grid-column: 2;
+			grid-row: 1 / span 2;
+			font-size: 1.25rem;
+		}
+	}
+</style>
