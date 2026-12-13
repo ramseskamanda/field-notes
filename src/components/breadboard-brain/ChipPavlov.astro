@@ -1,0 +1,367 @@
+---
+// Part 6: Pavlov's neuron on the chip, live, in real time: the reference model the SKY130 circuit was built to
+// (src/lib/chip-neuron.ts, a port of sim/pavlov_model.py). Hold the bell and the food, or play Part 1's protocol. The
+// slider sets a leak current on the weight's capacitor: the leak pulls the capacitor's voltage down, and the weight is
+// an exponential of minus that voltage, so on this chip a leaky weight creeps up between trials. Check 27 holds its
+// per-trial weights within 2% of lambda of ngspice's on Part 1's protocol (sim/live_06.py; journal 2026-12-13-part6-live).
+interface Props {
+	caption?: string;
+	id?: string;
+}
+const { caption, id } = Astro.props;
+---
+
+<figure class="chip-pavlov" id={id}>
+	<div class="cl-bar">
+		<span>Live · Pavlov's neuron on a chip</span>
+		<span class="cl-status" aria-live="polite">Hold the bell and the food</span>
+	</div>
+	<div class="cl-stage">
+		<canvas role="img" aria-label="The weight over the last 40 seconds, as a fraction of its most (lambda), with the spikes above it and the bell and food below it; a dotted line marks the weight above which the bell alone fires."></canvas>
+	</div>
+	<div class="cl-controls">
+		<span class="cl-group">
+			<button type="button" class="cl-hold" data-hold="bell">Bell</button>
+			<button type="button" class="cl-hold" data-hold="food">Food</button>
+		</span>
+		<span class="cl-group">
+			<button type="button" data-act="protocol" aria-pressed="false">Part 1's protocol</button>
+			<button type="button" data-act="fast" aria-pressed="false">4× speed</button>
+			<button type="button" data-act="reset">Reset</button>
+		</span>
+	</div>
+	<div class="cl-controls">
+		<label class="cl-slider">Leak <input type="range" data-k="leak" min="0" max="100" step="1" value="0" /><output data-o="leak">0 fA</output></label>
+		<span class="cl-read">Weight <output data-o="w">0.000 λ</output></span>
+		<span class="cl-read">Spikes <output data-o="spikes">0</output></span>
+	</div>
+	<p class="cl-caveat">
+		The equations the circuit was designed from, with its measured numbers. Left out: the readout's own small curvature, the switches' charge, and
+		mismatch. The leak is one steady current. On the chip, the weight's two switches leak about 5 fA all the time, so a weight left alone rises 112%
+		in 10 minutes; between trials it barely moves, because after each bell the nodes around it settle and push it back by about a second's worth.
+	</p>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<script>
+	import { DT, PAVLOV, PERIOD, PavlovChip, STIM } from '../../lib/chip-neuron';
+
+	const SPAN_S = 40;
+	const SAMPLE = 500; // steps per history sample: 10 ms
+	const START = 0.5; // s: Part 1's protocol starts its first trial here
+	const STEPS = Math.round(1 / DT);
+	const PROTOCOL_S = START + PERIOD * PAVLOV.protocol.length;
+
+	for (const fig of document.querySelectorAll<HTMLElement>('figure.chip-pavlov')) {
+		const canvas = fig.querySelector('canvas')!;
+		const ctx = canvas.getContext('2d')!;
+		const status = fig.querySelector<HTMLElement>('.cl-status')!;
+		const out = (k: string) => fig.querySelector<HTMLOutputElement>(`[data-o="${k}"]`)!;
+		const btn = (sel: string) => fig.querySelector<HTMLButtonElement>(sel)!;
+		const leakInput = fig.querySelector<HTMLInputElement>('[data-k="leak"]')!;
+		const css = (v: string) => getComputedStyle(fig).getPropertyValue(v).trim() || '#888';
+
+		const chip = new PavlovChip();
+		const held = { bell: false, food: false };
+		let protocol = false;
+		let pStep = 0;
+		let fast = false;
+		let running = false;
+		let visible = true;
+		let started = false;
+		let last = 0;
+		let carry = 0;
+		let spikes = 0;
+		let since = 0;
+		let sSpike = false;
+		let sBell = false;
+		let sFood = false;
+		const nHist = Math.round((SPAN_S * STEPS) / SAMPLE);
+		const hist: { w: number; s: boolean; b: boolean; f: boolean }[] = [];
+
+		const protocolAt = (step: number): [boolean, boolean] => {
+			const t = step * DT - START;
+			if (t < 0) return [false, false];
+			const k = Math.floor(t / PERIOD);
+			if (k >= PAVLOV.protocol.length || t - k * PERIOD >= STIM) return [false, false];
+			const [b, f] = PAVLOV.protocol[k];
+			return [!!b, !!f];
+		};
+		const inputs = (): [boolean, boolean] => (protocol ? protocolAt(pStep) : [held.bell, held.food]);
+
+		const draw = () => {
+			const dpr = window.devicePixelRatio || 1;
+			const w = canvas.clientWidth;
+			const h = canvas.clientHeight;
+			canvas.width = Math.round(w * dpr);
+			canvas.height = Math.round(h * dpr);
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			ctx.clearRect(0, 0, w, h);
+			const pad = { l: 44, r: 12, t: 22, b: 46 };
+			const x = (i: number) => w - pad.r - ((nHist - 1 - i) / nHist) * (w - pad.l - pad.r);
+			const y = (v: number) => h - pad.b - (Math.min(v, 1.25) / 1.25) * (h - pad.t - pad.b);
+			ctx.font = `11px ${css('--mono')}`;
+			ctx.fillStyle = css('--ink-3');
+			ctx.strokeStyle = css('--rule');
+			ctx.lineWidth = 1;
+			for (const v of [0, 0.25, 0.5, 0.75, 1]) {
+				ctx.beginPath();
+				ctx.moveTo(pad.l, y(v));
+				ctx.lineTo(w - pad.r, y(v));
+				ctx.stroke();
+				ctx.fillText(v === 1 ? '1 λ' : `${v}`, 4, y(v) + 4);
+			}
+			ctx.fillText(`the last ${SPAN_S} s`, pad.l, h - 6);
+			ctx.setLineDash([2, 4]);
+			ctx.strokeStyle = css('--ink-3');
+			ctx.beginPath();
+			ctx.moveTo(pad.l, y(PAVLOV.firing_level));
+			ctx.lineTo(w - pad.r, y(PAVLOV.firing_level));
+			ctx.stroke();
+			ctx.setLineDash([]);
+			ctx.fillText('the bell alone fires above this', w - pad.r - 232, y(PAVLOV.firing_level) - 5);
+			const off = nHist - hist.length;
+			for (let i = 0; i < hist.length; i++) {
+				const s = hist[i];
+				const xi = x(off + i);
+				if (s.b) {
+					ctx.fillStyle = css('--accent-wash');
+					ctx.fillRect(xi, h - pad.b + 10, 2, 6);
+				}
+				if (s.f) {
+					ctx.fillStyle = '#f6d3c0';
+					ctx.fillRect(xi, h - pad.b + 19, 2, 6);
+				}
+				if (s.s) {
+					ctx.fillStyle = css('--accent');
+					ctx.fillRect(xi, pad.t - 16, 1.5, 9);
+				}
+			}
+			ctx.fillStyle = css('--ink-3');
+			ctx.fillText('bell', 4, h - pad.b + 17);
+			ctx.fillText('food', 4, h - pad.b + 27);
+			ctx.strokeStyle = css('--accent');
+			ctx.lineWidth = 1.8;
+			ctx.beginPath();
+			hist.forEach((s, i) => (i ? ctx.lineTo(x(off + i), y(s.w)) : ctx.moveTo(x(off + i), y(s.w))));
+			ctx.stroke();
+			out('w').value = `${chip.w.toFixed(3)} λ`;
+			out('spikes').value = `${spikes}`;
+		};
+
+		const tick = (now: number) => {
+			if (!running) return;
+			const dt = Math.min(0.25, (now - last) / 1000);
+			last = now;
+			carry += (dt / DT) * (fast ? 4 : 1);
+			let n = Math.floor(carry);
+			carry -= n;
+			while (n-- > 0) {
+				const [b, f] = inputs();
+				if (chip.step(b, f)) {
+					spikes++;
+					sSpike = true;
+				}
+				sBell ||= b;
+				sFood ||= f;
+				if (++since >= SAMPLE) {
+					hist.push({ w: chip.w, s: sSpike, b: sBell, f: sFood });
+					if (hist.length > nHist) hist.shift();
+					since = 0;
+					sSpike = sBell = sFood = false;
+				}
+				if (protocol && ++pStep * DT >= PROTOCOL_S) {
+					setProtocol(false);
+					status.textContent = "Part 1's protocol done: 5 bells, 5 food, 10 pairings, 15 bells";
+					break;
+				}
+			}
+			if (protocol) {
+				const k = Math.floor((pStep * DT - START) / PERIOD) + 1;
+				status.textContent = `Part 1's protocol: trial ${Math.max(1, Math.min(35, k))} of 35`;
+			}
+			draw();
+			if (visible) requestAnimationFrame(tick);
+			else running = false;
+		};
+		const start = () => {
+			started = true;
+			if (running || !visible) return;
+			running = true;
+			last = performance.now();
+			requestAnimationFrame(tick);
+		};
+		const setProtocol = (on: boolean) => {
+			protocol = on;
+			pStep = 0;
+			btn('[data-act="protocol"]').setAttribute('aria-pressed', String(on));
+			if (on) {
+				chip.reset();
+				spikes = 0;
+				start();
+			}
+		};
+
+		for (const b of fig.querySelectorAll<HTMLButtonElement>('[data-hold]')) {
+			const k = b.dataset.hold as 'bell' | 'food';
+			const on = () => {
+				if (protocol) setProtocol(false);
+				held[k] = true;
+				b.setAttribute('aria-pressed', 'true');
+				status.textContent = held.bell && held.food ? 'Bell and food: learning' : held.bell ? 'Bell' : 'Food';
+				start();
+			};
+			const off = () => {
+				held[k] = false;
+				b.setAttribute('aria-pressed', 'false');
+			};
+			b.addEventListener('pointerdown', (e) => {
+				b.setPointerCapture(e.pointerId);
+				on();
+			});
+			b.addEventListener('pointerup', off);
+			b.addEventListener('pointercancel', off);
+			b.addEventListener('keydown', (e) => {
+				if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+					e.preventDefault();
+					on();
+				}
+			});
+			b.addEventListener('keyup', (e) => {
+				if (e.key === ' ' || e.key === 'Enter') off();
+			});
+		}
+		fig.addEventListener('click', (ev) => {
+			const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
+			if (!b || b.dataset.hold) return;
+			if (b.dataset.act === 'protocol') setProtocol(!protocol);
+			else if (b.dataset.act === 'fast') {
+				fast = !fast;
+				b.setAttribute('aria-pressed', String(fast));
+			} else if (b.dataset.act === 'reset') {
+				setProtocol(false);
+				chip.reset();
+				spikes = 0;
+				hist.length = 0;
+				status.textContent = 'Hold the bell and the food';
+				draw();
+			}
+		});
+		leakInput.addEventListener('input', () => {
+			const fA = Number(leakInput.value);
+			chip.leak = fA * 1e-15;
+			out('leak').value = `${fA} fA`;
+			start();
+		});
+		new IntersectionObserver((entries) => {
+			visible = entries.some((e) => e.isIntersecting);
+			if (visible && started) start();
+		}).observe(fig);
+		new ResizeObserver(draw).observe(canvas);
+		draw();
+	}
+</script>
+
+<style>
+	.chip-pavlov {
+		margin: 2.25rem 0 2.75rem;
+	}
+	.cl-bar,
+	.cl-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1.1rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		text-transform: uppercase;
+	}
+	.cl-bar {
+		justify-content: space-between;
+		margin-bottom: 0.55rem;
+		line-height: 1.3;
+	}
+	.cl-status {
+		color: var(--accent);
+		letter-spacing: 0.02em;
+		text-align: right;
+		text-transform: none;
+	}
+	.cl-stage {
+		border: 1px solid var(--rule);
+		background: var(--plate);
+	}
+	canvas {
+		display: block;
+		width: 100%;
+		height: 15rem;
+	}
+	.cl-controls {
+		margin-top: 0.7rem;
+	}
+	.cl-slider {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		cursor: pointer;
+	}
+	.cl-slider input {
+		width: 9rem;
+		accent-color: var(--accent);
+	}
+	.cl-slider output,
+	.cl-read output {
+		min-width: 3.6em;
+		color: var(--text);
+		text-transform: none;
+	}
+	.cl-group {
+		display: inline-flex;
+		border: 1px solid var(--rule);
+	}
+	button {
+		appearance: none;
+		margin: 0;
+		padding: 0.45rem 0.7rem;
+		border: 0;
+		background: var(--paper);
+		color: var(--ink-3);
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: inherit;
+		cursor: pointer;
+		touch-action: none;
+	}
+	.cl-group button + button {
+		border-left: 1px solid var(--rule);
+	}
+	button[aria-pressed='true'] {
+		background: var(--accent);
+		color: var(--paper);
+	}
+	button:hover:not([aria-pressed='true']) {
+		color: var(--accent);
+	}
+	button:focus-visible,
+	.cl-slider input:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.cl-caveat {
+		margin: 0.7rem 0 0;
+		color: var(--ink-3);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.5;
+	}
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.55;
+	}
+</style>

@@ -1,0 +1,372 @@
+---
+// Part 6: a transistor, as a symbol and as a device (original artwork). Left: the circuit symbol of an n-type MOSFET
+// with its four terminals, gate, drain, source and body; the arrow sits on the body and points in, as the four-terminal
+// symbol draws an n-type device. Right: a simplified cross-section of the same device, not to scale: a p-type body,
+// two n+ regions (source and drain), the thin gate oxide, the polysilicon gate, metal contacts on source, drain and
+// gate, the channel under the gate, and the gate's length L and width W. The oxide's thickness, 4.148 nm, is toxe in
+// SkyWater's nfet_01v8 model card (sky130_fd_pr__nfet_01v8.spice, the same in every bin).
+// Text is 13.5 px or more in viewBoxes 200 and 400 wide, so it stays at 11 px or more on a 375 px phone.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+
+// The cross-section (viewBox 400 x 340). The silicon's surface is at y = SURF.
+const SURF = 162;
+const gate = { x: 125, y: 118, w: 150, h: 38 }; // polysilicon; its width along the page is L
+const oxide = { x: 88, y: 156, w: 224, h: 6 };
+const body = { x: 8, y: SURF, w: 384, h: 126 };
+const nDepth = 34;
+const nR = 10;
+const nplus = (x: number, w: number) =>
+	`M${x},${SURF} V${SURF + nDepth - nR} Q${x},${SURF + nDepth} ${x + nR},${SURF + nDepth} H${x + w - nR} ` +
+	`Q${x + w},${SURF + nDepth} ${x + w},${SURF + nDepth - nR} V${SURF} Z`;
+const nSource = nplus(15, gate.x - 15); // self-aligned: the n+ regions stop at the gate's edges
+const nDrain = nplus(gate.x + gate.w, 385 - gate.x - gate.w);
+const cS = { x: 46, y: 144, w: 36, h: 18 }; // metal contacts
+const cD = { x: 318, y: 144, w: 36, h: 18 };
+const cG = { x: 185, y: 106, w: 30, h: 12 };
+const PIN = 94; // the terminals' pins
+const LABEL = 84;
+const terminals = [
+	{ x: cS.x + cS.w / 2, to: cS.y, t: 'source (S)' },
+	{ x: cG.x + cG.w / 2, to: cG.y, t: 'gate (G)' },
+	{ x: cD.x + cD.w / 2, to: cD.y, t: 'drain (D)' },
+];
+
+// The polysilicon's hatching: lines at 45 degrees, clipped to the gate.
+const hatch: string[] = [];
+for (let c = gate.x + gate.y + 7; c < gate.x + gate.w + gate.y + gate.h; c += 8) {
+	const xa = Math.max(gate.x, c - (gate.y + gate.h));
+	const xb = Math.min(gate.x + gate.w, c - gate.y);
+	if (xb - xa > 0.5) hatch.push(`M${xa},${c - xa}L${xb},${c - xb}`);
+}
+
+// Arrowheads, 9 long and 9 wide, tip at (x, y).
+const headR = (x: number, y: number) => `${x},${y} ${x - 9},${y - 4.5} ${x - 9},${y + 4.5}`;
+const headL = (x: number, y: number) => `${x},${y} ${x + 9},${y - 4.5} ${x + 9},${y + 4.5}`;
+// The "into the page" mark: a circle with a cross.
+const into = (x: number, y: number, r: number) => {
+	const d = r * 0.7071;
+	return { x, y, r, d: `M${x - d},${y - d}L${x + d},${y + d}M${x + d},${y - d}L${x - d},${y + d}` };
+};
+const wMark = into(257, 137, 7.5);
+const wKey = into(16, 325, 6);
+const DIM = 62; // the L dimension line
+---
+
+<figure class="tx-fig">
+	<div class="tx-bar"><span>A transistor, as a symbol and as a device</span></div>
+	<div class="tx-plate">
+		<div class="tx-grid">
+			<div class="tx-tile tx-sym">
+				<p class="tx-head"><span class="tx-num">1</span> The symbol</p>
+				<svg
+					viewBox="0 0 200 340"
+					role="img"
+					aria-label="The circuit symbol of an n-type transistor. The gate, on the left, is a line separated from the channel by a gap: the oxide. The drain leaves the channel at the top, the source at the bottom, and the body to the right, with an arrow on the body pointing in, which marks an n-type transistor."
+					xmlns="http://www.w3.org/2000/svg"
+				>
+					<path class="tx-wire" d="M130,61.5 V126 H84" />
+					<path class="tx-wire" d="M84,198 H130 V266.5" />
+					<path class="tx-wire" d="M23.5,162 H72" />
+					<path class="tx-wire" d="M84,162 H174.5" />
+					<path class="tx-thick" d="M72,114 V210" />
+					<path class="tx-thick" d="M84,114 V138 M84,150 V174 M84,186 V210" />
+					<polygon class="tx-head-ink" points="86.5,162 99,156.5 99,167.5" />
+					<circle class="tx-pin" cx="130" cy="58" r="3.5" />
+					<circle class="tx-pin" cx="20" cy="162" r="3.5" />
+					<circle class="tx-pin" cx="178" cy="162" r="3.5" />
+					<circle class="tx-pin" cx="130" cy="270" r="3.5" />
+					<text class="tx-term" x="130" y="46" text-anchor="middle">drain (D)</text>
+					<text class="tx-term" x="6" y="150">gate (G)</text>
+					<text class="tx-term" x="150" y="150" text-anchor="middle">body (B)</text>
+					<text class="tx-term" x="130" y="292" text-anchor="middle">source (S)</text>
+					<path class="tx-leader" d="M78,206 L62,234" />
+					<text class="tx-lab" x="8" y="248">gap: the oxide</text>
+					<text class="tx-note" x="100" y="318" text-anchor="middle">arrow pointing in:</text>
+					<text class="tx-note" x="100" y="335" text-anchor="middle">an n-type transistor</text>
+				</svg>
+			</div>
+			<div class="tx-tile">
+				<p class="tx-head"><span class="tx-num">2</span> The device <span class="tx-job">· cut through, not to scale</span></p>
+				<svg
+					viewBox="0 0 400 340"
+					role="img"
+					aria-label="A cross-section of the same transistor, not to scale. A p-type silicon body, the B terminal. At its surface, two n+ regions: the source on the left and the drain on the right, each with a metal contact on top. Between them, on the surface, a thin layer of oxide, about 4 nanometres thick (4.1 nm in SKY130's core transistors), and on the oxide the polysilicon gate, with a metal contact of its own. Under the gate, between source and drain, is the channel, where electrons flow from source to drain. The gate's length L runs along the channel; its width W runs into the page."
+					xmlns="http://www.w3.org/2000/svg"
+				>
+					{/* the oxide's label, at the top, with a leader down to the oxide */}
+					<text class="tx-lab" x="396" y="18" text-anchor="end">oxide, about 4 nm:</text>
+					<text class="tx-lab" x="396" y="35" text-anchor="end">4.1 nm in SKY130's core transistors</text>
+					<path class="tx-leader" d={`M290,43 V${oxide.y + oxide.h / 2}`} />
+					<circle class="tx-leader-dot" cx="290" cy={oxide.y + oxide.h / 2} r="2.2" />
+
+					{/* L, the gate's length, above the gate */}
+					<path class="tx-ext" d={`M${gate.x},${DIM - 8} V${gate.y - 5} M${gate.x + gate.w},${DIM - 8} V${gate.y - 5}`} />
+					<path class="tx-dim" d={`M${gate.x},${DIM} H192 M208,${DIM} H${gate.x + gate.w}`} />
+					<polygon class="tx-head-ink" points={headL(gate.x, DIM)} />
+					<polygon class="tx-head-ink" points={headR(gate.x + gate.w, DIM)} />
+					<text class="tx-var" x="200" y={DIM + 5.5} text-anchor="middle">L</text>
+
+					{/* the silicon: the p-type body, the n+ regions, the channel */}
+					<rect class="tx-body" x={body.x} y={body.y} width={body.w} height={body.h} />
+					<path class="tx-n" d={nSource} />
+					<path class="tx-n" d={nDrain} />
+					<rect class="tx-chan" x={gate.x} y={SURF + 0.8} width={gate.w} height="6" />
+					<path class="tx-flow" d="M140,180 H253" />
+					<polygon class="tx-head-accent" points={headR(262, 180)} />
+
+					{/* the oxide, the gate and the metal contacts */}
+					<rect class="tx-oxide" x={oxide.x} y={oxide.y} width={oxide.w} height={oxide.h} />
+					<rect class="tx-poly" x={gate.x} y={gate.y} width={gate.w} height={gate.h} />
+					<path class="tx-hatch" d={hatch.join('')} />
+					<rect class="tx-edge" x={gate.x} y={gate.y} width={gate.w} height={gate.h} />
+					<rect class="tx-metal" x={cS.x} y={cS.y} width={cS.w} height={cS.h} />
+					<rect class="tx-metal" x={cD.x} y={cD.y} width={cD.w} height={cD.h} />
+					<rect class="tx-metal" x={cG.x} y={cG.y} width={cG.w} height={cG.h} />
+					<text class="tx-small" x={cG.x + cG.w + 6} y={cG.y + 10}>metal</text>
+					<text class="tx-lab tx-halo" x={gate.x + 8} y="142">polysilicon</text>
+					<circle class="tx-pin" cx={wMark.x} cy={wMark.y} r={wMark.r} />
+					<path class="tx-cross" d={wMark.d} />
+					<text class="tx-var tx-halo" x={wMark.x - 12} y="142.5" text-anchor="end">W</text>
+
+					{/* the terminals */}
+					{
+						terminals.map((t) => (
+							<>
+								<path class="tx-wire" d={`M${t.x},${PIN + 3.5} V${t.to}`} />
+								<circle class="tx-pin" cx={t.x} cy={PIN} r="3.5" />
+								<text class="tx-term" x={t.x} y={LABEL} text-anchor="middle">
+									{t.t}
+								</text>
+							</>
+						))
+					}
+
+					{/* labels in the silicon */}
+					<text class="tx-lab" x={cS.x + cS.w / 2} y="184" text-anchor="middle">n+ source</text>
+					<text class="tx-lab" x={cD.x + cD.w / 2} y="184" text-anchor="middle">n+ drain</text>
+					<text class="tx-lab" x="200" y="212" text-anchor="middle"><tspan class="tx-chan-name">channel:</tspan> where electrons flow</text>
+					<text class="tx-lab" x="200" y="229" text-anchor="middle">from source to drain</text>
+					<text class="tx-lab" x="200" y="266" text-anchor="middle">body (B): p-type silicon</text>
+
+					{/* the key to L and W */}
+					<path class="tx-dim" d="M7,307.5 H25" />
+					<polygon class="tx-head-ink" points="6,307.5 12,304.5 12,310.5" />
+					<polygon class="tx-head-ink" points="26,307.5 20,304.5 20,310.5" />
+					<text class="tx-note" x="32" y="312"><tspan class="tx-var-sm">L</tspan>: gate length, along the channel</text>
+					<circle class="tx-pin" cx={wKey.x} cy={wKey.y} r={wKey.r} />
+					<path class="tx-cross" d={wKey.d} />
+					<text class="tx-note" x="32" y="329.5"><tspan class="tx-var-sm">W</tspan>: gate width, into the page</text>
+				</svg>
+			</div>
+		</div>
+	</div>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+	.tx-fig {
+		margin: 2.25rem 0 2.75rem;
+	}
+	.tx-bar {
+		margin-bottom: 0.55rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		line-height: 1.3;
+		text-transform: uppercase;
+	}
+	.tx-plate {
+		padding: clamp(0.75rem, 1.6vw, 1.25rem);
+		border: 1px solid var(--rule);
+		background: var(--plate);
+	}
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.5;
+	}
+	/* Phones: the two drawings stack, the device at most 28rem wide, so labels stay at 11 px or more. From 48rem the
+	   symbol (viewBox 200 wide) and the device (400 wide) sit side by side at about the same scale. */
+	.tx-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.75rem;
+		max-width: 28rem;
+		margin-inline: auto;
+	}
+	@media (min-width: 48rem) {
+		.tx-grid {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+			gap: 1.5rem;
+			max-width: none;
+		}
+	}
+	.tx-head {
+		margin: 0 0 0.35rem;
+		padding-bottom: 0.4rem;
+		border-bottom: 1px solid var(--rule);
+		color: var(--ink);
+		font-family: var(--sans);
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+	.tx-num {
+		display: inline-block;
+		min-width: 1.35em;
+		color: var(--accent);
+		font-family: var(--mono);
+	}
+	.tx-job {
+		color: var(--ink-3);
+		font-weight: 400;
+	}
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		overflow: visible;
+	}
+	.tx-sym svg {
+		max-width: 15rem;
+		margin-inline: auto;
+	}
+	.tx-wire,
+	.tx-thick {
+		fill: none;
+		stroke: var(--ink);
+		stroke-width: 1.6;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+	.tx-thick {
+		stroke-width: 3.2;
+	}
+	.tx-pin {
+		fill: var(--plate);
+		stroke: var(--ink);
+		stroke-width: 1.4;
+	}
+	.tx-cross {
+		fill: none;
+		stroke: var(--ink);
+		stroke-width: 1.3;
+	}
+	.tx-head-ink {
+		fill: var(--ink);
+	}
+	.tx-head-accent {
+		fill: var(--accent);
+	}
+	.tx-leader,
+	.tx-ext {
+		fill: none;
+		stroke: var(--ink-3);
+		stroke-width: 1;
+	}
+	.tx-leader-dot {
+		fill: var(--ink-3);
+	}
+	.tx-dim {
+		fill: none;
+		stroke: var(--ink);
+		stroke-width: 1.2;
+	}
+	.tx-body {
+		fill: var(--wash);
+		stroke: var(--ink);
+		stroke-width: 1.4;
+	}
+	.tx-n {
+		fill: var(--accent-wash);
+		stroke: var(--ink-2);
+		stroke-width: 1.2;
+	}
+	.tx-chan {
+		fill: var(--accent);
+	}
+	.tx-flow {
+		fill: none;
+		stroke: var(--accent);
+		stroke-width: 1.6;
+	}
+	.tx-oxide {
+		fill: var(--plate);
+		stroke: var(--ink);
+		stroke-width: 1.2;
+	}
+	.tx-poly {
+		fill: var(--plate);
+	}
+	.tx-hatch {
+		fill: none;
+		stroke: var(--ink-4);
+		stroke-width: 0.9;
+	}
+	.tx-edge {
+		fill: none;
+		stroke: var(--ink);
+		stroke-width: 1.6;
+	}
+	.tx-metal {
+		fill: var(--ink-2);
+	}
+	.tx-term {
+		fill: var(--ink);
+		font-family: var(--sans);
+		font-size: 13.5px;
+		font-weight: 600;
+	}
+	.tx-lab {
+		fill: var(--ink-2);
+		font-family: var(--sans);
+		font-size: 13.5px;
+	}
+	.tx-small,
+	.tx-note {
+		fill: var(--ink-3);
+		font-family: var(--sans);
+		font-size: 13.5px;
+	}
+	.tx-chan-name {
+		fill: var(--accent);
+		font-weight: 600;
+	}
+	.tx-var {
+		fill: var(--ink);
+		font-family: var(--serif);
+		font-size: 17px;
+		font-style: italic;
+	}
+	.tx-var-sm {
+		fill: var(--ink-2);
+		font-family: var(--serif);
+		font-size: 15px;
+		font-style: italic;
+	}
+	/* A white rim behind text set on the hatching. */
+	.tx-halo {
+		paint-order: stroke;
+		stroke: var(--plate);
+		stroke-width: 4px;
+		stroke-linejoin: round;
+	}
+	@media (max-width: 47.99rem) {
+		:global(.prose) > .tx-fig {
+			margin-inline: calc(-1 * var(--gutter));
+		}
+		.tx-bar,
+		figcaption {
+			padding-inline: var(--gutter);
+		}
+		.tx-plate {
+			border-inline: 0;
+		}
+	}
+</style>

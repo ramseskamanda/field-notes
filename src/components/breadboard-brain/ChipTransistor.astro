@@ -1,0 +1,246 @@
+---
+// Part 6: one SKY130 transistor below threshold, live. The EKV law fitted to ngspice (src/lib/chip-neuron.ts) on a log
+// axis and a linear one, with ngspice's own curve drawn over it at the nearest temperature it was run at. Sliders: the
+// gate voltage, kappa (the slope; ngspice's curve stays put) and the temperature. Check 27 holds the law within 10% of
+// ngspice's I_D over 1 pA-100 nA (sim/live_06.py; journal 2026-12-13-part6-live).
+interface Props {
+	caption?: string;
+	id?: string;
+}
+const { caption, id } = Astro.props;
+---
+
+<figure class="chip-fet" id={id}>
+	<div class="cl-bar">
+		<span>Live · one transistor, below threshold</span>
+		<span class="cl-status" aria-live="polite"></span>
+	</div>
+	<div class="cl-stage">
+		<canvas role="img" aria-label="Drain current against gate voltage for one SKY130 n-type transistor: on a log axis the current is a straight line over many decades below threshold; on a linear axis it looks like nothing until about 0.5 V. The law in blue, ngspice's simulation as grey dots."></canvas>
+	</div>
+	<div class="cl-controls">
+		<label class="cl-slider">Gate voltage <input type="range" data-k="vgs" min="0" max="0.9" step="0.005" value="0.3" /><output data-o="vgs"></output></label>
+		<label class="cl-slider"><span class="cl-greek">κ</span> <input type="range" data-k="kappa" min="0.5" max="0.9" step="any" /><output data-o="kappa"></output></label>
+		<label class="cl-slider">Temperature <input type="range" data-k="temp" min="0" max="50" step="1" value="27" /><output data-o="temp"></output></label>
+	</div>
+	<p class="cl-caveat">
+		The EKV law, fitted to ngspice for this one transistor (nfet_01v8, 2/4 µm, drain at 0.5 V). Left out: mismatch (copies differ by a few millivolts of
+		threshold), the drain voltage's small pull, strong inversion's detail, and p-type devices, whose SKY130 model has a known fault at these currents.
+	</p>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<script>
+	import { TRANSISTOR, drainCurrent, ngspiceCurve, ut } from '../../lib/chip-neuron';
+
+	const fmtA = (a: number) => {
+		const units: [string, number][] = [['µA', 1e-6], ['nA', 1e-9], ['pA', 1e-12], ['fA', 1e-15]];
+		for (const [u, k] of units) if (a >= k) return `${(a / k).toPrecision(3)} ${u}`;
+		return `${(a / 1e-15).toPrecision(2)} fA`;
+	};
+
+	for (const fig of document.querySelectorAll<HTMLElement>('figure.chip-fet')) {
+		const canvas = fig.querySelector('canvas')!;
+		const ctx = canvas.getContext('2d')!;
+		const status = fig.querySelector<HTMLElement>('.cl-status')!;
+		const input = (k: string) => fig.querySelector<HTMLInputElement>(`[data-k="${k}"]`)!;
+		const output = (k: string) => fig.querySelector<HTMLOutputElement>(`[data-o="${k}"]`)!;
+		const css = (v: string) => getComputedStyle(fig).getPropertyValue(v).trim() || '#888';
+		input('kappa').value = String(TRANSISTOR.kappa); // step=any, so the law starts exactly at the fitted value
+
+		const draw = () => {
+			const vgs = Number(input('vgs').value);
+			const kappa = Number(input('kappa').value);
+			const tC = Number(input('temp').value);
+			output('vgs').value = `${vgs.toFixed(3)} V`;
+			output('kappa').value = kappa.toFixed(3);
+			output('temp').value = `${tC} °C`;
+			const ng = ngspiceCurve(tC);
+			const id = drainCurrent(vgs, tC, kappa);
+			const ngAt = (() => {
+				const p = ng.points;
+				for (let i = 1; i < p.length; i++) if (p[i][0] >= vgs) return p[i - 1][1] * Math.pow(p[i][1] / p[i - 1][1], (vgs - p[i - 1][0]) / (p[i][0] - p[i - 1][0]));
+				return p[p.length - 1][1];
+			})();
+			const decade = ((ut(tC) * Math.LN10) / kappa) * 1000;
+			status.textContent = `I_D ${fmtA(id)} · ngspice ${fmtA(ngAt)} · ×10 every ${decade.toFixed(0)} mV`;
+
+			const dpr = window.devicePixelRatio || 1;
+			const w = canvas.clientWidth;
+			const h = canvas.clientHeight;
+			canvas.width = Math.round(w * dpr);
+			canvas.height = Math.round(h * dpr);
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			ctx.clearRect(0, 0, w, h);
+			const stacked = w < 520;
+			const panels = stacked
+				? [{ x0: 0, y0: 0, pw: w, ph: h / 2 }, { x0: 0, y0: h / 2, pw: w, ph: h / 2 }]
+				: [{ x0: 0, y0: 0, pw: w * 0.55, ph: h }, { x0: w * 0.58, y0: 0, pw: w * 0.42, ph: h }];
+			ctx.font = `11px ${css('--mono')}`;
+			const VMAX = 0.9;
+			panels.forEach((P, k) => {
+				const log = k === 0;
+				const pad = { l: log ? 46 : 46, r: 10, t: 20, b: 24 };
+				const X = (v: number) => P.x0 + pad.l + (v / VMAX) * (P.pw - pad.l - pad.r);
+				const lo = -15;
+				const hi = -5;
+				const Y = log
+					? (i: number) => P.y0 + P.ph - pad.b - ((Math.log10(Math.max(i, 1e-16)) - lo) / (hi - lo)) * (P.ph - pad.t - pad.b)
+					: (i: number) => P.y0 + P.ph - pad.b - (Math.min(i, 1.2e-7) / 1e-7) * (P.ph - pad.t - pad.b);
+				// grid and labels
+				ctx.lineWidth = 1;
+				ctx.fillStyle = css('--ink-3');
+				ctx.strokeStyle = css('--rule');
+				const ys = log ? [1e-15, 1e-12, 1e-9, 1e-6] : [0, 25e-9, 50e-9, 75e-9, 100e-9];
+				for (const i of ys) {
+					ctx.beginPath();
+					ctx.moveTo(P.x0 + pad.l, Y(i));
+					ctx.lineTo(P.x0 + P.pw - pad.r, Y(i));
+					ctx.stroke();
+					ctx.fillText(log ? fmtA(i).replace('1.00 ', '1 ') : `${(i * 1e9).toFixed(0)} nA`, P.x0 + 2, Y(i) + 4);
+				}
+				for (const v of [0, 0.3, 0.6, 0.9]) {
+					ctx.textAlign = v === 0 ? 'left' : v === 0.9 ? 'right' : 'center';
+					ctx.fillText(`${v} V`, X(v), P.y0 + P.ph - 6);
+				}
+				ctx.textAlign = 'left';
+				ctx.fillStyle = css('--ink-2');
+				ctx.fillText(log ? 'log axis' : 'linear axis', P.x0 + pad.l + 4, P.y0 + 12);
+				ctx.fillStyle = css('--ink-3');
+				if (log) {
+					// the range check 27 grades: 1 pA to 100 nA
+					ctx.fillStyle = 'rgba(31, 78, 191, 0.05)';
+					ctx.fillRect(P.x0 + pad.l, Y(1e-7), P.pw - pad.l - pad.r, Y(1e-12) - Y(1e-7));
+				}
+				// ngspice: grey dots
+				ctx.fillStyle = '#a9a9a9';
+				for (const [v, i] of ng.points) {
+					if (!log && i > 1.2e-7) continue;
+					if (log && (i < 1e-15 || i > 1e-5)) continue;
+					ctx.beginPath();
+					ctx.arc(X(v), Y(i), 1.8, 0, 2 * Math.PI);
+					ctx.fill();
+				}
+				// the law: blue
+				ctx.strokeStyle = css('--accent');
+				ctx.lineWidth = 1.8;
+				ctx.beginPath();
+				let started = false;
+				for (let px = 0; px <= P.pw - pad.l - pad.r; px++) {
+					const v = (px / (P.pw - pad.l - pad.r)) * VMAX;
+					const i = drainCurrent(v, tC, kappa);
+					if (!log && i > 1.2e-7) break;
+					if (log && i < 1e-16) continue;
+					if (!started) {
+						ctx.moveTo(X(v), Y(i));
+						started = true;
+					} else ctx.lineTo(X(v), Y(i));
+				}
+				ctx.stroke();
+				// the gate voltage's marker
+				ctx.strokeStyle = css('--ink-3');
+				ctx.setLineDash([3, 3]);
+				ctx.beginPath();
+				ctx.moveTo(X(vgs), P.y0 + pad.t);
+				ctx.lineTo(X(vgs), P.y0 + P.ph - pad.b);
+				ctx.stroke();
+				ctx.setLineDash([]);
+				if (log || id <= 1.2e-7) {
+					ctx.fillStyle = css('--accent');
+					ctx.beginPath();
+					ctx.arc(X(vgs), Y(id), 4, 0, 2 * Math.PI);
+					ctx.fill();
+				}
+			});
+			ctx.fillStyle = css('--ink-3');
+			ctx.fillText(`ngspice at ${ng.t} °C: dots`, panels[0].x0 + 50, panels[0].y0 + 26);
+		};
+
+		fig.addEventListener('input', draw);
+		new ResizeObserver(draw).observe(canvas);
+	}
+</script>
+
+<style>
+	.chip-fet {
+		margin: 2.25rem 0 2.75rem;
+	}
+	.cl-bar,
+	.cl-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1.1rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		text-transform: uppercase;
+	}
+	.cl-bar {
+		justify-content: space-between;
+		margin-bottom: 0.55rem;
+		line-height: 1.3;
+	}
+	.cl-status {
+		color: var(--accent);
+		letter-spacing: 0.02em;
+		text-align: right;
+		text-transform: none;
+	}
+	.cl-stage {
+		border: 1px solid var(--rule);
+		background: var(--plate);
+	}
+	canvas {
+		display: block;
+		width: 100%;
+		height: 16rem;
+	}
+	@media (max-width: 36rem) {
+		canvas {
+			height: 26rem;
+		}
+	}
+	.cl-controls {
+		margin-top: 0.7rem;
+	}
+	.cl-slider {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		cursor: pointer;
+	}
+	.cl-slider input {
+		width: 8rem;
+		accent-color: var(--accent);
+	}
+	.cl-greek {
+		text-transform: none;
+		font-size: 1.15em;
+	}
+	.cl-slider output {
+		text-transform: none;
+		min-width: 4.2em;
+		color: var(--text);
+	}
+	.cl-slider input:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.cl-caveat {
+		margin: 0.7rem 0 0;
+		color: var(--ink-3);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.5;
+	}
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.55;
+	}
+</style>

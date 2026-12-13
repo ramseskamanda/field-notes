@@ -1,0 +1,390 @@
+---
+title: "Shrink, analog: a neuron as a handful of transistors"
+description: "Part 1's neuron, and Pavlov's neuron that learns, rebuilt from a few dozen transistors on SkyWater's open chip process and simulated with the foundry's own models, in real time. What a transistor does below its threshold, why the leak decides everything, what copies on one chip disagree about, and what a spike costs."
+date: 2026-12-13
+part: 6
+draft: false
+---
+
+import Circuit from '../site/src/components/Circuit.astro';
+import Aside from '../site/src/components/Aside.astro';
+import Details from '../site/src/components/Details.astro';
+import TransistorDiagram from '../site/src/components/TransistorDiagram.astro';
+import LogicGateDiagram from '../site/src/components/LogicGateDiagram.astro';
+import GpuCoreDiagram from '../site/src/components/GpuCoreDiagram.astro';
+import ChipSchematic from '../site/src/components/ChipSchematic.astro';
+import ChipTransistor from '../site/src/components/ChipTransistor.astro';
+import ChipDpiNeuron from '../site/src/components/ChipDpiNeuron.astro';
+import ChipPavlov from '../site/src/components/ChipPavlov.astro';
+
+# Shrink, analog: a neuron as a handful of transistors
+
+*Breadboard Brain, part 6. December 2026.*
+
+**Short version:** part 5 shrank part 1's neuron into whole numbers on an FPGA. This part shrinks it the other way, into a handful of transistors on a real chip process, SkyWater's open SKY130, simulated with the foundry's own transistor models. It starts with what a transistor is, how a few of them make a logic gate, and why building a neuron from them is nothing like building a processor. The key is a fact Carver Mead noticed in the 1980s: below its threshold, a transistor's current grows exponentially with its gate voltage, through the same physics that opens an ion channel. That lets a current of a few picoamps and a capacitor of a few picofarads make part 1's 100 ms time constant, in real time. The first neuron built here, Mead's axon-hillock, has no leak, and that turns out to matter more than anything else. The second, Indiveri's DPI neuron, is part 1's equation exactly, written in currents instead of voltages: its firing rates land within 7% of part 1's formula. Then Pavlov's neuron, which learns, with its weight stored as a current: the same 35 of 35 trials fire as in part 1, and its weight stays within 0.6% of part 1's at every trial. Along the way: the foundry's model of one transistor type is wrong at these currents, copies of the same neuron on one chip disagree by about 13%, warming the chip by one degree shortens its time constant by 7%, and a spike costs half a nanojoule, 300,000 times less than on the breadboard.
+
+**How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The equations, the part values and the measured numbers sit in blocks marked *Technical*, closed by default.
+
+The method is the series' own. Before anything was built, a spec fixed what "it works" means, and every circuit was checked against a Python model of its own equations and against part 1's numbers. What failed, and what changed along the way, is [at the end](#how-i-checked-all-this).
+
+<Aside kind="note" title="Simulated, on a real process">
+No chip was made for this part. Every circuit here ran in ngspice, an open circuit simulator, with SkyWater's own transistor models for its 130 nm process, the same models a designer would use before sending a chip to be made. Making it is a later step.
+</Aside>
+
+## What a transistor is
+
+A transistor is a valve for electric current. It has three terminals that matter (a fourth, the body, usually sits at a fixed voltage). Current flows between two of them, the *source* and the *drain*, through a thin layer of silicon called the channel. The voltage on the third, the *gate*, decides how much: the gate sits on a layer of glass a few nanometres thick, so it draws no current itself, but its electric field pulls charge into the channel or pushes it out.
+
+<TransistorDiagram caption="An n-type transistor as a symbol (left) and as a device (right, simplified and not to scale). A positive gate voltage pulls electrons into the thin channel under the gate, and current flows between source and drain. W is how wide the channel is, L how long." />
+
+Digital chips use a transistor as a switch: the gate is either at 0 V (off) or at the supply voltage (fully on), and nothing in between matters. But in between is where this post lives. Below the gate voltage at which the transistor "turns on", its *threshold*, the current doesn't stop. It shrinks, by the same factor for every few tens of millivolts, over many decades: from microamps down to femtoamps.
+
+<Aside kind="plain">
+Below threshold, a transistor's current is an exponential of its gate voltage: for the transistors used here, every 80–90 millivolts on the gate multiplies the current by ten. That is the same law that sets how many ions cross a cell membrane at a given voltage, because in both cases charges must climb over an energy barrier, and the number that make it falls exponentially with the barrier's height. Carver Mead built a whole field, neuromorphic engineering, on that coincidence.
+</Aside>
+
+Here is one SKY130 transistor, simulated, on both kinds of axis. On the log axis the current is a straight line over eight decades. On the linear axis everything below about 0.5 V looks like zero, but on this neuron's scale it isn't: the neurons in this post run on picoamps, a few thousand millionths of a microamp.
+
+![The exponential transistor](../journal/2026-12-12-sky130-process/sky130_transistor.png "One SKY130 n-type transistor (nfet_01v8, 2/1 µm), simulated in ngspice with SkyWater's models: drain current against gate voltage on a log axis, with the straight-line fit that gives κ, and the same curve on a linear axis.")
+
+And live: move the gate voltage, the slope (κ), and the temperature. The blue line is the law below; the grey dots are ngspice running SkyWater's models.
+
+<ChipTransistor caption="One SKY130 transistor, live. The blue line is the law in the Technical block below, with four numbers fitted to the simulation; the grey dots are ngspice with SkyWater's models at the nearest temperature it was run at. Drag the gate voltage along the log axis and the current changes by ten every 87 mV; on the linear axis nothing seems to happen until 0.5 V. Change κ and the slope turns around the threshold, away from the dots. Warm the transistor and the whole curve shifts left: the same gate voltage gives more current." />
+
+<Details summary="The subthreshold law, and κ">
+
+Below threshold, in saturation (drain voltage above about 0.1 V), an n-type transistor's drain current is
+
+$$I_D = I_0 \, e^{\kappa V_{GS} / U_T},$$
+
+with $U_T = kT/q = 25.9$ mV at 27 °C, and $\kappa$ (between 0 and 1) how strongly the gate controls the channel: it divides the gate's voltage between the gate oxide and the silicon below. The current grows tenfold every $U_T \ln 10 / \kappa$ volts.
+
+For SKY130's `nfet_01v8`, measured from the slope of $\ln I_D$ between 1 pA and 1 nA (drain at 0.5 V), $\kappa$ = 0.668–0.754 across the twelve sizes used (W from 1 to 4 µm, L from 1 to 8 µm), with $R^2 \ge 0.9999$. At 2/4 µm, the size of the DPI neuron's pair, $\kappa$ = 0.685: a decade every 87 mV.
+
+The live component above uses the EKV model's form, which joins weak inversion smoothly to strong:
+
+$$I_D = I_\text{spec} \ln^2\!\left(1 + e^{\kappa (V_{GS} - V_{T0}) / 2U_T}\right),$$
+
+fitted to ngspice for 2/4 µm at 27 °C: $\kappa$ = 0.687, $V_{T0}$ = 0.568 V, $I_\text{spec}$ = 305 nA, with $V_{T0}$ falling 0.58 mV per kelvin and $I_\text{spec}$ growing as $T^{0.5}$. Against ngspice it is within 3.0% from 1 pA to 100 nA at 27 °C, and within 4.4% from 0 to 50 °C. The spec's limit for the live component was 10% (check 27).
+
+</Details>
+
+## From transistors to logic gates
+
+Two transistors, one n-type and one p-type, make the simplest logic gate, an inverter. The p-type transistor (which conducts when its gate is low) connects the output to the supply; the n-type (which conducts when its gate is high) connects it to ground. Whatever the input, one of them is on and the other off, so the output is pulled firmly to the opposite of the input, and almost no current flows. Four transistors make a NAND gate, whose output is low only when both inputs are high; and from NAND gates alone you can build any logic at all, a whole processor included.
+
+<LogicGateDiagram caption="A NAND gate three ways. Its logic: the symbol and truth table. Its circuit: two p-type transistors in parallel to the supply, two n-type in series to ground. Its layout: SkyWater's own 1× NAND cell from the sky130_fd_sc_hd standard-cell library (Apache-2.0), drawn here from the cell's geometry. Each transistor is where a polysilicon gate crosses a diffusion strip. Sizes are W/L in µm." />
+
+The layout is the gate as it would be made: layers of doped silicon, polysilicon and metal, a few micrometres across. Every digital chip, the processor in your phone included, is billions of cells like this one, placed and wired by software.
+
+## A neuron is not a processor
+
+This is where a transistor neuron and a processor part ways.
+
+A processor, or a GPU, uses transistors only as switches. A designer doesn't draw them: they write code that describes the logic, and tools turn it into billions of standard cells, placed and wired automatically. Everything marches to a clock, and every value is a number made of bits.
+
+<GpuCoreDiagram caption="What NVIDIA calls a CUDA core, inside its streaming multiprocessor (SM), after the A100 whitepaper. The SM has four identical blocks; each has a scheduler that issues one instruction to 32 threads at a time, a register file, and rows of arithmetic units. One CUDA core is one of those units: a 32-bit floating-point adder-multiplier. An A100 has 6,912 of them." />
+
+A CUDA core is a small arithmetic unit: one of 16 in each block of an NVIDIA GPU's streaming multiprocessor, 64 in the multiprocessor, and thousands in the whole chip. It adds and multiplies 32-bit floating-point numbers, as the scheduler tells it to, alongside its neighbours.
+
+NVIDIA doesn't publish how many transistors a CUDA core takes. To get a rough number, I wrote the operation it is built around, a 32-bit multiply-add, as code, checked it against exact arithmetic, and let open-source tools build it from logic gates: about 40,000 to 50,000 transistors, before the extras a real core adds. The neurons in this post take 6 to 26. Yet all the CUDA cores on an A100's chip together hold under 1% of its 54.2 billion transistors; the rest are tensor cores, memories, schedulers and the circuits that move numbers between them.
+
+<Details summary="Counting a CUDA core's transistors">
+
+The design is a textbook single-path fused multiply-add, $y = a \times b + c$ rounded once to nearest-even: the 24 × 24-bit product of the significands, the addend shifted into a 76-bit window with a sticky bit, one add or subtract, a leading-zero count, a normalising shift and the rounding. It is combinational and handles normal numbers only. It was checked in Icarus Verilog on 20,000 cases (seed 6) against exact rational arithmetic, including massive cancellation, 2,845 exact zeros, operands far apart and 556 rounding ties: all match. Yosys 0.71 then synthesised it to static CMOS gates and counted their transistors: 40,532 with a Booth multiplier and gates of up to three inputs (9,509 gates), 44,228 with a plain array multiplier, 51,712 from NAND, NOR and inverters alone. A real core is pipelined over several clock cycles and handles subnormal numbers, infinities and NaN, which add transistors; a full-custom datapath and a richer cell library remove some. The GA100 chip carries 8,192 of these units (an A100 switches on 6,912 of them): 8,192 × 51,712 is 0.42 billion, 0.8% of 54.2 billion.
+
+</Details>
+
+To simulate a neuron on a CUDA core, you write part 1's equation as code, and the core steps it forward like part 5's FPGA did, one number at a time, billions of times a second.
+
+The neurons in this post are the opposite on every count:
+
+| | A processor (CPU, GPU, TPU) | A transistor neuron |
+|---|---|---|
+| Transistors | billions, as switches | a few dozen, mostly *between* on and off |
+| Values | numbers of 32 bits, exact | currents and voltages, continuous |
+| Time | a clock, gigahertz | none: the physics runs continuously, in real time |
+| What computes | logic gates, from code | the transistors' own physics |
+| How it's made | written as code, synthesised by tools | drawn transistor by transistor |
+| Speed | nanoseconds per step | milliseconds, like a real neuron, on purpose |
+| Copies | identical to the last bit | each one a little different |
+
+<Aside kind="plain">
+A processor *calculates* what a neuron would do. An analog neuron *does* it: its capacitor charges like a membrane, its leak is a current that flows like the membrane's leak, and the equation is never written down anywhere on the chip. The price is that it's only as exact as the transistors are alike.
+</Aside>
+
+## The process: SKY130
+
+SKY130 is a 130 nm process from SkyWater Technology, and its design kit is open: the transistor models, the standard cells and the layout rules are published, so anyone can design a chip and simulate it with the same models the foundry uses. Every circuit in this post was simulated in ngspice with SkyWater's continuous BSIM4 models.
+
+Simulating at picoamps needs care. A simulator treats currents smaller than its tolerances as zero, and its defaults are about a picoamp, the size of the leak this neuron runs on. So the tolerances were lowered a thousand times, and every result was checked to move by less than 0.5% when they were lowered ten times more.
+
+<Details summary="The process, and the simulator">
+
+- **Models:** SkyWater's `sky130_fd_pr` continuous models (BSIM4), from `fossi-foundation/skywater-pdk-libs-sky130_fd_pr` at commit `29b55153`, which includes a fix to the Monte Carlo parameters used for mismatch below. Corner `tt` and 27 °C unless stated.
+- **Simulator:** ngspice 47. Solver settings: `gmin` = 10⁻¹⁵ S and `abstol` = 10⁻¹⁶ A (the defaults, 10⁻¹² of each, are the size of the currents here), `reltol` = 10⁻⁴, the gear method. Lowering `gmin` and `abstol` tenfold and halving the time step moves the DPI neuron's rates by at most 0.19%.
+- **Leakage:** every switch that touches a slow node (the membrane, the refractory capacitor, the weight) was checked to leak less than a tenth of the smallest current it competes with. The worst is 2.6%, the feedback switch against the membrane's leak.
+- **Capacitors:** the membrane's and the weight's are MIM capacitors (metal–insulator–metal, about 2 fF per µm²), because SKY130's models don't include the gate leakage of transistors used as capacitors.
+
+</Details>
+
+## A bug in the foundry's model
+
+SKY130's p-type transistor has a known fault: at the currents this post uses, its model's current bends the wrong way as the gate voltage rises, which no real transistor does (SkyWater's issue [#381](https://github.com/google/skywater-pdk/issues/381), still open). I tried to fix it, against SkyWater's own measurements of real dies.
+
+![The p-type model against silicon](../journal/2026-12-12-sky130-pfet/pfet_vs_silicon.png "SkyWater's p-type model (pfet_01v8) against measurements of real dies at the same sizes: a quantity that should only fall as the current grows (U_T·gm/I_D) rises in the model, a hump that the silicon doesn't have.")
+
+The cause turned out to be two parameters in the short devices' model cards, which make the curve's slope too shallow below threshold and then bend it as it joins the strong-inversion region. A refit, after eleven attempts, removed the hump at every size measured, matched the dies better than SkyWater's card on measurements no fit had seen, and kept the strong-inversion currents unchanged. But with the body biased away from the source, a case the fit never saw, a smaller hump remained at 8 of 36 sizes (SkyWater's card has it at 22). By the rule fixed in advance, that makes the fix a documented miss.
+
+So the neurons here keep their exponential parts on n-type transistors, whose model is sound, and use p-type transistors only as switches, mirrors and current sources, all at least 2 µm long, where the fault doesn't reach.
+
+<Details summary="The fault, the cause and the refit">
+
+- **The symptom:** $U_T \cdot g_m / I_D$, which equals $\kappa$ in weak inversion and must fall monotonically as the current grows, rises by up to 0.031 in SkyWater's `pfet_01v8` model at short lengths (0.15–0.5 µm).
+- **The data:** SkyWater's measured I–V sweeps of real dies (`google/skywater-pdk-sky130-raw-data`, CoolCAD Electronics, Apache-2.0), at nine sizes from 0.42/0.15 to 7/8 µm. Two cautions: the "2605" die series draws 3.6 times the current per µm of the "8xxx" series at the same labelled size, so it can't be the same structure; and 8 of 17 narrow 8xxx dies glitch.
+- **The cause:** the short bins carry an effective `voff` near −0.39 V and an `nfactor` of 2.5–3, so the weak-inversion slope is 0.37 where silicon's is 0.56 (at 7/0.15 µm), and BSIM4's blend into strong inversion bulges. The cleanest lever is `minv`, BSIM4's moderate-inversion parameter, unused in SkyWater's card.
+- **The refit:** a correction to four parameters at the bins' corners, bilinear in 1/L and 1/W, continuous across bin edges. Attempt 11: monotonic at all nine measured sizes and 36 scanned ones at zero body bias; strong inversion within 2% of the original; 4 measured points outside the dies' spread, each by 0.1–6.9 mV of gate voltage where the dies themselves span 7–69 mV.
+- **Held out:** on three sets of measurements no fit had used, the refit puts more points inside the dies' range than SkyWater's card (305 against 242, 1,097 against 893, 623 against 610), with a smaller error. But with the body at 0.9 or 1.8 V, $U_T g_m/I_D$ still rises by 0.010–0.018 at 8 of 36 cases. The spec required none, so the refit is not adopted.
+
+</Details>
+
+## The first try: Mead's axon-hillock
+
+Carver Mead's axon-hillock neuron is the classic first silicon neuron: six transistors and two capacitors. The input current charges a capacitor, the membrane. Two inverters in a row watch it, and when the membrane reaches their switching point the output jumps up. A second capacitor feeds that jump back onto the membrane, kicking it higher, so the switch is decisive. While the output is high, a reset current empties the membrane until the inverters switch back, and the cycle starts again.
+
+<Aside kind="plain">
+The axon-hillock is a bucket that only fills. Every drop of input current counts toward the next spike, however slowly it comes. There is no leak to drain it away between drops.
+</Aside>
+
+<ChipSchematic circuit="axon-hillock" caption="Mead's axon-hillock in SKY130: the membrane capacitor charged by the input, two inverters (P1–N1 and P2–N2) with a feedback capacitor from their output back to the membrane, and a reset path (R1, R2) that empties the membrane while the output is high. Sizes are W/L in µm. Every part and connection drawn here is checked against the simulated netlist by a script." />
+
+![The axon-hillock at work](../journal/2026-12-13-axon-hillock/axon_hillock.png "Left: the membrane (blue) charges at 3.7 pA, kicks up when it reaches the inverters' switching point, is emptied by the reset while the output (orange) is high, then kicks back down. Right: its firing rate against input, in ngspice (dots), on its own formula (dashed), written down before the circuit ran: a straight line from zero.")
+
+**How close it gets.** The axon-hillock does exactly what its own formula says. Its rate is within 0.46% of the formula at eight currents from 1 to 10 pA. But that formula is a straight line from zero: it fires at any input, however small, about one spike per second per picoamp. Even a tenth of the input that the DPI neuron below needs to fire at all makes it fire at 146 Hz.
+
+<Details summary="The axon-hillock's formula">
+
+With no leak, the input current $I_\text{in}$ charges the membrane from just below the switching point $V_{sw}$ up to it in
+
+$$t_L = \frac{C_\text{tot}\, \Delta V}{I_\text{in}}, \qquad \Delta V = \frac{C_{fb} V_{dd}}{C_\text{tot}},$$
+
+and the reset current $I_r$ empties it in $t_H = C_\text{tot} \Delta V / (I_r - I_\text{in})$, so the rate $1/(t_L + t_H)$ rises linearly from zero. As drawn: $C_\text{mem}$ = 2.0 pF, $C_{fb}$ = 0.50 pF, total 2.54 pF with parasitics; $V_{sw}$ = 0.672 V; kick $\Delta V$ = 0.355 V; reset current 0.94 nA. The formula was re-derived for the circuit as drawn (including the reset path's slight leak, 36 fA) and written down before the transient ran; the rate is within 0.46% of it at all eight currents (the spec allowed 10%).
+
+</Details>
+
+## The leak decides
+
+Part 1's neuron has a leak: between inputs, its membrane drains back toward rest through a resistor, faster the fuller it is. That's what gives it a *rheobase*, an input below which it never fires, and the curved shape of its firing rate. A neuron with no leak, or with a leak of a fixed size, can't have that shape, however its parts are tuned.
+
+![The leak decides](../journal/2026-12-13-dpi-buffers/variation/leak_decides.png "Firing rate against input, in multiples of the rheobase. Part 1's formula (dashed) and breadboard (squares). A neuron whose leak is a constant current, fitted as well as possible, is 49% off at worst; Mead's axon-hillock, with no leak and its input scale fitted the same way, 29% off, and it fires below the rheobase. The DPI neuron in SKY130 (dots), with its own rheobase and no fitting, is within 7%.")
+
+<Aside kind="plain">
+A true leak is one that grows with how full the membrane is. Most silicon neurons leak through a single transistor, which drains the same current however full the membrane is: a constant leak. To get part 1's curve, the leak has to be proportional to the membrane, and a single transistor's voltage can't do that over the range a neuron needs. Its current can.
+</Aside>
+
+## The DPI neuron: part 1's equation, in currents
+
+Giacomo Indiveri's DPI neuron (the name comes from its input stage, a "differential pair integrator") gets a true leak with a trick. Instead of storing the membrane as a voltage, it stores it as a *current*: the current through one transistor whose gate is the capacitor's voltage. Because that current is an exponential of the voltage, a leak current of a fixed size makes the stored current decay *in proportion to itself*, exactly as part 1's membrane voltage does. The circuit is part 1's equation, written in currents.
+
+<Aside kind="plain">
+The DPI's membrane is a current that lives on a logarithmic scale. Adding or removing a fixed amount of charge from the capacitor moves the voltage by a fixed amount, and that *multiplies* the stored current by a fixed factor. So a steady leak current makes the membrane current fall by the same fraction every millisecond: an exponential decay, with a time constant set by the leak, 100 ms here, as in part 1.
+</Aside>
+
+The rest of the neuron supplies the spike and the reset: a spike generator that switches when the membrane current reaches its threshold, a positive-feedback path that makes the switch decisive, a reset that pulls the membrane back, and a refractory block that holds it there for 10 ms. Here is the whole circuit, 26 transistors and two capacitors.
+
+<ChipSchematic circuit="dpi-neuron" caption="The DPI neuron in SKY130, in the order a spike travels: the DPI (ML1–ML3 and the membrane capacitor), the spike generator (MA1–MA6), the spike buffer, the reset and refractory block (MR1–MR6), and the reset buffer. It is drawn as the mirror image of Chicca et al.'s published circuit, so that its exponential pair is n-type. The buffers are starved, each limited to 1 nA by a transistor (S1–S4) on one bias, V_sb. Every part and connection is checked against the simulated netlist by a script." />
+
+And live, in real time: set the input, and watch the membrane current climb on its log axis to the spike level, get held at reset for 10 ms, and climb again.
+
+<ChipDpiNeuron caption="The DPI neuron's equation, running in real time with the SKY130 circuit's measured time constant, refractory time and rheobase. The left panel is the membrane current over the last second, on a log axis: it rises steeply out of the reset, then slows as it nears the input's level, and spikes if that level is above the dashed line. The right panel puts its rate on part 1's curve, with the circuit's own rates in grey. Below 1× rheobase it never fires, as part 1's neuron doesn't. The equation is held to the circuit: within 5% of its rate at every input tested." />
+
+For comparison, part 1's breadboard neuron, the same equation in volts:
+
+<Circuit
+	file="circuits/01-one-neuron/lif.txt"
+	title="Part 1's leaky integrate-and-fire neuron: RC membrane, comparator threshold, 555 spike and reset"
+	caption="Part 1's analog neuron, live in CircuitJS. CircuitJS can't simulate a transistor below its threshold (its MOSFET is a simple model that is either on or off there), so the chip's circuits in this post are live through their own equations, checked against ngspice, rather than in CircuitJS."
+	height={460}
+/>
+
+<Details summary="The DPI equation, and how it maps onto part 1's">
+
+Chicca et al. (2014), eq. 6, without adaptation:
+
+$$\left(1 + \frac{I_{th}}{I_\text{mem}}\right) \tau \frac{dI_\text{mem}}{dt} + I_\text{mem} = \frac{I_{th}}{I_\tau} I_\text{in}, \qquad \tau = \frac{C_\text{mem} U_T}{\kappa I_\tau},$$
+
+with a spike when $I_\text{mem}$ reaches $I_{spk}$, then $I_\text{mem}$ held near zero for $t_\text{ref}$. While $I_\text{mem} \gg I_{th}$ this is part 1's leaky integrate-and-fire equation, $\tau\, dV/dt = -V + RI$, with $V \to I_\text{mem}$, $RI \to (I_{th}/I_\tau) I_\text{in}$ and the threshold $\theta \to I_{spk}$. The firing rate at $x$ times the rheobase is then part 1's formula,
+
+$$f = \frac{1}{t_\text{ref} + \tau \ln \frac{x}{x-1}}.$$
+
+As built: $C_\text{mem}$ = 5.0 pF, $I_\tau$ = 1.78 pA (the leak transistor ML3, 1/4 µm, gate at $V_{lk}$ = 1.3009 V), $I_{spk}/I_{th}$ = 864, the rheobase 1.537 nA, $t_\text{ref}$ = 9.96 ms. The membrane current's time constant, read on the pair's own currents, is 100.5 ms.
+
+</Details>
+
+![The DPI neuron](../journal/2026-12-13-dpi-buffers/stage-b/dpi_neuron.png "The DPI neuron in SKY130, in ngspice. Left: the membrane current at 1.5 times the rheobase, on a log axis (read from the pair's own currents): it climbs toward the rheobase level, spikes, is held at reset for 10 ms, and climbs again. Right: its firing rate (dots) on part 1's formula (dashed) and over part 1's breadboard rates (squares).")
+
+**How close it gets.** The DPI neuron follows part 1's formula within 7% from just above its rheobase to five times it, and much closer at the higher rates.
+
+| Check | Result | Limit |
+|---|---|---|
+| Firing rate against part 1's formula, 10 inputs from 1.1× to 5× rheobase | within 7.0% (worst at 1.1×; 2.3% at 5×) | 10% |
+| Time constant, from a step of input | 98.6 ms | 100 ms ± 10% |
+| A true leak: membrane current proportional to input at 0.2×, 0.5× and 0.9× rheobase | within 1.3%; the three time constants within 1.4% | 5% |
+| Refractory hold after each of 67 spikes | 9.92–10.05 ms | 10 ms ± 10% |
+| Rheobase: silent at 0.95×, regular at 1.1× | silent; regular to 0.001% | |
+
+<Aside kind="caveat" title="Where the circuit departs from the paper">
+The published DPI neuron has about 15 transistors; this one has 26. At picoamps, the published spike generator turned on its positive feedback well before the spike, and its reset let go of the membrane within a tenth of a millisecond. So the spike and the reset each drive their switches through a pair of logic inverters (buffers), and the refractory hold is timed by its own capacitor and current alone. Those buffers then turned out to burn 91% of the neuron's energy, and were limited to 1 nA each (see [what a spike costs](#what-a-spike-costs)); that slowed the spike's trigger slightly, so the rates sit 2–3% further below part 1's formula than before. The time constant is read by converting the membrane voltage to a current, which needs κ; with the κ of a different measurement the true-leak check failed at first (5.9% against 5%), as the record shows.
+</Aside>
+
+## Pavlov's neuron on the chip
+
+Part 1's climax was Pavlov's neuron: a neuron with two inputs, food, which always makes it fire, and a bell, whose strength, the *weight*, learns. Each time the bell rings with food, the weight moves a fifth of the way toward its maximum; each time it rings without food, a fifth of the way toward zero. After a few pairings the bell alone makes the neuron fire; after a few bells alone it stops.
+
+On the chip, the weight is stored the same way as the DPI's membrane: as a current, in a second, slower DPI. While the bell rings with food, a fixed current pushes it up; while the bell rings alone, a leak pulls it down; with no bell, two switches cut it off and a 100 pF capacitor holds it. A copy of the weight's current, read only while the bell rings, is the bell's input to the neuron.
+
+<Aside kind="plain">
+The neuron learns because it predicts: the weight is how much it expects food when the bell rings. On the chip, that expectation is a voltage on a capacitor, and because the weight is an exponential of that voltage, the circuit's own physics turns the learning rule's steps into the right fractions. Like the membrane, the weight lives on a log scale.
+</Aside>
+
+Three ways to build the weight were tried first as idealised models: Mead's follower-integrator, this DPI, and switched capacitors. All three met the spec's accuracy with a factor of two to spare, and the DPI was the simplest: it reuses the same three-transistor circuit that leaks the membrane. The follower-integrator needs the whole weight to fit in about 30 mV, where a few millivolts of mismatch would be a tenth of it; switched capacitors need a clock and about three times the transistors. The first build still missed, by 5.6% of the weight's range: the transistor that stores the weight and the one that reads it saw it with slightly different slopes, because their bodies sat at different voltages. The revision put each of those pairs in its own isolated well (SKY130's deep n-well), with its body tied to its source; let the storage transistor reach the capacitor only while bell and food are both on; widened the readout; and gave learning and forgetting their own trimmed leaks.
+
+<ChipSchematic circuit="weight" caption="What Pavlov's neuron adds to the DPI neuron, 24 transistors: the food synapse and food, inverted; the weight, a second DPI whose input flows only while bell and food are both on; the two leaks, one for learning and one for forgetting, chosen by food; and the bell's readout, a copy of the weight's current mirrored into the neuron's input. W1, W2, R1 and R2 sit in their own p-wells with their bodies tied to their sources. The probe that reads the weight in simulation isn't drawn: it isn't part of the chip." />
+
+<ChipPavlov caption="Pavlov's neuron on a chip, live and in real time: the equations the circuit was designed from, with its measured numbers. Hold Bell and Food together a few times, then Bell alone: the weight (blue) rises toward its maximum while you pair them, and once it passes the dotted line the bell alone makes the neuron fire. Or play part 1's whole training run. The Leak slider adds a leak current to the weight's capacitor; on this chip that makes the weight creep up, not down. Its trials match the circuit's within 0.5% of the weight's range." />
+
+![Pavlov's neuron on the chip](../journal/2026-12-13-dpi-buffers/stage-c/pavlov_neuron.png "Part 1's training run on the SKY130 circuit, in ngspice. Left: the weight through 5 bells, 5 food, 10 bells with food and 15 bells alone (blue), over part 1's weight after each trial (circles). Right: spikes in each trial, beside part 1's.")
+
+**How close it gets.** The chip's Pavlov's neuron learns and forgets as part 1's does, trial for trial.
+
+| Check | Result | Limit |
+|---|---|---|
+| The weight after each of 35 trials, against part 1's | within 0.59% of the weight's range | 2% |
+| Which trials fire | the same 35 of 35; bell alone silent before training, food alone fires 5 of 5 | 35 of 35 |
+| Pairings until the bell alone fires | 6, as part 1 | at most 10 |
+| Bells alone until it stops | 3, as part 1 | at most 15 |
+| Learning rate, fitted per trial | −0.85% (learning), −0.63% (forgetting) from part 1's 0.192 | 5% |
+| Drift of the weight in each gap between trials | at most 0.005% of its range | 0.5% |
+
+<Aside kind="caveat" title="Where the chip departs from part 1">
+Part 1's synapses were diodes into the membrane, so their push weakened as the membrane rose; the chip's synapses are currents, and push the same however full the membrane is. So the chip fires fewer spikes per trial once trained (23–30 in the pairings, against part 1's 23–44; 5 on the first bell alone, against 20), and the weight at which the bell alone starts to fire was set by design, at part 1's 71% of the range. The spec graded which trials fire, not how many spikes.
+</Aside>
+
+<Details summary="The weight's equations and the circuit's numbers">
+
+While the bell rings, the weight's DPI follows
+
+$$\left(1 + \frac{1}{v}\right) \tau_L \frac{dv}{dt} = v_\infty - v \quad \text{(with food)}, \qquad \tau_L \frac{dv}{dt} = -v \quad \text{(without)},$$
+
+with $w = v / v_\infty$ the weight as a fraction of its maximum λ, $v_\infty = I_\lambda / I_{\tau L}$ = 10⁴, and $\tau_L$ = 4.69 s, so a one-second bell moves the weight by α = 0.192 of the remaining gap, part 1's Rescorla–Wagner rate. As built: a 100 pF MIM capacitor; the storage pair 0.42/8 µm in its own well; the learning leak $V_{lkW}$ = 1.32645 V (0.85 pA) and the forgetting leak $V_{lkE}$ = 1.32778 V (0.82 pA), trimmed so that learning and forgetting each run at part 1's rate; the readout pair 10/4 µm, its far side carrying 1% of the weight's current at λ. The bell's gain was trimmed so that a one-second bell alone fires from 0.710 of λ. Food is 3.52 times the rheobase, which fires 22 spikes in a trial (part 1: 23).
+
+</Details>
+
+## Remembering costs leakage
+
+A weight held on a capacitor slowly leaks away. On the breadboard, part 1's 1 µF capacitor lost 3.4% of its charge in ten minutes at worst. Part 5's register lost nothing: bits don't leak. On the chip, the capacitor is 10,000 times smaller, and the switches beside it leak a few femtoamps, about 30,000 electrons a second. That is enough.
+
+![Remembering costs leakage](../journal/2026-12-13-weight-hold/remembering.png "A weight left alone for 10 minutes, no bell: on the chip (blue, ngspice, from just after a bell), on part 1's capacitor (orange, worst case and typical) and in part 5's register (green). The chip's weight rises by 112%.")
+
+Left alone for ten minutes, the chip's weight more than doubles. It rises, not falls: the leak pulls the capacitor's voltage down, and the weight grows as that voltage falls. Between trials, the weight barely moves: in the first quarter of a second after each bell, the nodes around it settle and nudge it back by 0.1%, about as much as the leak adds in a gap. But a neuron left alone for minutes would wake up expecting food far more than it had learned to.
+
+<Aside kind="plain">
+Analog chips that must remember for hours don't store weights on bare capacitors. They trap charge on a floating gate, a piece of polysilicon sealed in glass, where it stays for years; or they refresh their capacitors regularly. SKY130 has only one layer of polysilicon, and ngspice can't simulate charge tunnelling onto a floating gate, so this part stops at the capacitor.
+</Aside>
+
+<Details summary="Where the leak comes from">
+
+With no bell, the weight's capacitor loses a net 4.9 fA through the drain junctions of its two switches: 3.3 fA through XWD1 (the diode's switch) and 1.6 fA through XWL2 (the leak's switch), measured directly. Removed, the drift vanishes (below 10⁻²¹ A). The same leak flows from the steady state and from just after a bell. The weight is $w \propto e^{-\kappa V_w / U_T}$ up to a constant, so 4.9 fA on 100 pF lowers $V_w$ by 29 mV in 10 minutes and raises the weight by a factor of 2.12. Just after a bell, $V_w$ first rises by 16 µV as the floating nodes beside it settle (about 6 fC more than the switches' currents account for), which offsets about 1.3 s of drift; in part 1's 1.5 s gaps that keeps the drift below 0.005% of the range per gap.
+
+</Details>
+
+## Copies disagree, and warmth changes them
+
+Every transistor on a real chip is a little different from its neighbours: a few atoms more or less of dopant under its gate shift its threshold by a few millivolts, and below threshold a few millivolts change the current by tens of percent. SkyWater's models include that scatter, so the simulator can build 200 different copies of the same neuron, each with its transistors scattered as on a real chip.
+
+**How close they get.** At the same input, the 200 copies fire at rates that differ by 12.7% (one standard deviation), close to the 13.9% predicted beforehand from the model files.
+
+![Copies disagree](../journal/2026-12-13-dpi-buffers/variation/copies_disagree.png "Left: 200 copies of the DPI neuron at one input (twice the rheobase), with mismatch drawn from SkyWater's models. Middle: the time constant against temperature, with the leak set by a fixed gate voltage (orange) or by a constant current (blue). Right: the rate in units of the neuron's own time constant, with both the input and the leak from gate voltages (orange) or both from constant currents (blue).")
+
+Most of that spread comes from four transistors: the spike generator's, whose small threshold differences move the spike's trigger level. The leak, the input pair and the refractory timer add the rest.
+
+Temperature is a bigger effect. A leak set by a fixed gate voltage grows about 7% for every degree, because the transistor's current is an exponential of its voltage over a temperature-dependent scale. The neuron's time constant shrinks by as much: from 703 ms at 0 °C to 25 ms at 50 °C. Set by a constant current instead, the time constant moves by only 0.5% per degree.
+
+<Aside kind="plain">
+Temperature mostly rescales time, as long as every current in the neuron comes from the same kind of source. With every bias from a gate voltage, the neuron at 0 °C behaves like the neuron at 50 °C slowed down: its rate in units of its own time constant changes by only 0.4% per degree. But with the input and the leak from constant currents and the threshold set by voltages, the threshold drifts with temperature and the neuron at 0 °C stops firing altogether. The spec predicted ratios would survive either way; they survive only if everything is set alike.
+</Aside>
+
+Copies from different wafers differ more still. In SkyWater's process corners, the slowest and fastest combinations of n-type and p-type transistors, the same neuron's time constant ranges from 29 to 414 ms, and at the same input one corner is silent while another fires at 83 Hz. Each recovers a sensible rate once its input is set relative to its own rheobase: real chips are calibrated, neuron by neuron.
+
+<Details summary="Mismatch, temperature and corners, with the predictions">
+
+- **Mismatch** (200 Monte Carlo samples, corner `tt_mm`, mismatch only, seeds 1–200, input 2× the nominal rheobase): coefficient of variation of the rate 12.70%. Predicted before the run from SkyWater's mismatch coefficients (σ(V_T) = 3.36 mV·µm/√(WL) for n-type with a geometry factor, 5.86 mV·µm/√(WL) for p-type) and first-order sensitivities: 13.88%; the spec's band was ±30%. The rate's log regressed on every transistor's own threshold draw explains R² = 0.996 of the spread. The largest shares: the spike generator's diodes and inverter (MA1–MA4, 4.9–6.1% each), the DPI pair (4.5–4.7%), the leak (3.2%). Rates: mean 12.0 Hz, 2.5th–97.5th percentiles 8.9–14.7 Hz; every copy fires.
+- **Temperature** (0, 27, 50 °C): with the leak from a fixed gate voltage, τ = 703, 100.5, 24.9 ms, −6.70% per kelvin against −6.80% predicted from the subthreshold law at the leak transistor's own gate overdrive (−0.47 V). With the leak from a constant current (through a diode-connected copy), +0.52% per kelvin (limit 1%). The rate in units of τ, both sources gate voltages: +0.36% per kelvin (limit 0.67%, a tenth of the first slope); both constant currents: silent at 0 °C, so check 24 fails, as predicted before it ran: the threshold, $e^{\kappa (V_{thr} - V_{sw})/U_T}$, is a ratio set by voltages over $U_T$.
+- **Corners:** rheobase 0.52–3.85 nA, τ 29–414 ms, refractory 4.0–26.8 ms across `ss`, `ff`, `sf`, `fs`; at 2× the nominal rheobase `sf` is silent and `fs` fires at 83 Hz; at 2× its own rheobase each fires at 3.4–31 Hz.
+
+</Details>
+
+## What a spike costs
+
+The first version of the DPI neuron used 5 nanojoules per spike, and 91% of that went into its two pairs of logic buffers. A logic inverter is meant to switch quickly; given an input that moves slowly, like a membrane approaching its threshold or the refractory capacitor recharging over 25 ms, it spends milliseconds half on, with current flowing straight through both its transistors. That is the axon-hillock's weakness too: its first inverter's input is the membrane itself, and it sits near the switching point all the time.
+
+Limiting each buffer's current with one more transistor, a technique called current starving, cut the neuron's energy tenfold, to 0.51 nanojoules per spike, within 5% of what was predicted beforehand. Nearly all of what remains is the input current itself flowing through the neuron, which is the signal, not overhead.
+
+![Energy per spike](../journal/2026-12-13-dpi-buffers/variation/energy_per_spike.png "Energy per spike, from breadboard to chip, on a log scale: part 1's breadboard (its circuit simulated in ngspice), the axon-hillock and the DPI neuron in SKY130 (simulated), and published silicon neurons (measured or simulated, as labelled). Part 5's FPGA has no estimate: the open tools it used report no power.")
+
+The breadboard neuron spends 163 microjoules per spike just from its 5 V supply: 300,000 times more. Most of that is the comparator's and timer's dividers and the LED; the capacitor's own charge is a tiny part. The chip spends its energy where the physics is: half a nanojoule to integrate the input for 80 ms and fire. Published silicon neurons that run at biological speed sit between about 16 and 900 picojoules per spike (DYNAP-SE2, measured: 150); the femtojoule neurons run thousands of times faster, with femtofarad capacitors.
+
+<Details summary="The energy, branch by branch">
+
+At 2× rheobase (3.07 nA in, 12.16 Hz), from the supply current over 10 s (121 whole cycles): total 0.512 nJ per spike (predicted 0.489 nJ). The input branch (ML1) 389 pJ and the reset (MR6, which recharges the membrane and carries the input during the hold) 66 pJ; the reset buffer 38 pJ and the spike buffer 15 pJ (before starving: 3.33 and 1.21 nJ); the spike generator, the refractory recharge, the leak and the junctions 3.8 pJ together. The axon-hillock at the same rate (11.1 pA in) spends 20.2 nJ, 99.97% in its first inverter (the spec predicted it higher: it is 39.5×). Part 1's breadboard deck at 2× its rheobase (50 µA, 12.6 Hz): 163 µJ per spike from its 5 V supply, plus 248 µJ for the 555's output (the LED), which the deck's behavioural model draws from elsewhere; the real comparator's and timer's quiescent currents would add more.
+
+</Details>
+
+## The recipe card
+
+Part 1's recipe card turned each term of a neuron model into a part. Here it is with the FPGA's column from part 5 and the chip's from this part.
+
+| Model term | Breadboard (part 1) | FPGA (part 5) | Chip (part 6) |
+|---|---|---|---|
+| membrane | capacitor | a register, a whole number | a capacitor whose voltage stores a current, on a log scale |
+| leak | resistor | a bit shift | a picoamp current through one transistor |
+| input | a current | a number added every tick | a current drawn out of the DPI |
+| threshold | comparator | a comparison | an inverter's switching point, with positive feedback |
+| reset | a transistor switch | set the register to zero | a transistor that pulls the membrane to the supply |
+| refractory period | a 555 one-shot | a counter of 102 ticks | a small capacitor recharged by a picoamp current |
+| synapse | a diode and a resistor | a subtraction and a multiplication | a current mirror |
+| learning weight | a capacitor charged through a switch | a register, updated each tick | a current stored on a 100 pF capacitor, in a second DPI |
+| time | real time | a clock, 10,240 ticks a second | real time |
+
+## How I checked all this
+
+The spec, frozen before anything was built, has 27 checks for this part. Most passed; these didn't, or changed:
+
+- **The p-type model's fix** is a documented miss: the refit removes the hump with the body at the source, but not with the body biased, a case the fit never saw.
+- **Check 24 (ratios survive temperature)** fails. As first written, it compared the rate in hertz with the time constant, which couldn't pass in either case, since temperature rescales time; this was noticed before it ran, and the author chose to grade the rate in units of the time constant, for both kinds of bias source. That passes with gate voltages and fails with constant currents, as predicted.
+- **The true-leak check** first failed (5.9% against 5%) because the membrane current was read from its voltage with the κ of a different measurement. The spec's own rule said to use the transistor's measured κ; with it the check passes at 1.3%, and the failure stays on the record.
+- **Pavlov's neuron took one design revision** (the isolated wells, the guarded diode, the wider readout, the two leaks), of the three the spec allowed.
+- **The DPI neuron took a second revision after its checks had passed:** starving the buffers, to cut its energy. Every check was run again on the revised circuit, with the predictions for mismatch and temperature recomputed before they ran. The revision slowed the spike's trigger, so the worst rate against part 1's formula went from −3.8% to −7.0%, still inside the 10% limit.
+
+Some smaller things I'd flag:
+
+- **The predictions came first,** written and committed before each run they predict: mismatch (13.9% predicted, 12.7% measured), temperature (−6.8% per kelvin predicted, −6.7% measured), energy (0.49 nJ predicted, 0.51 nJ measured).
+- **An earlier guess about the weight's leak was wrong.** I expected the 10-minute hold to overstate the leak because of its starting state; rerunning it from just after a bell showed the same leak, and found the small settling effect that protects the weight between trials instead.
+- **The p-type cross-check:** every circuit was also simulated with the refitted p-type model; since all p-type transistors here are at least 2 µm long, where the refit changes nothing, the results are identical, as they should be.
+- **The live components on this page** run their circuits' equations, not the circuits: the transistor law is within 3.0% of ngspice from 1 pA to 100 nA, the DPI neuron's rates within 4.1% of the circuit's, Pavlov's weights within 0.5% of the weight's range.
+- **The schematics** are checked by a script against the simulated netlists: every part's size, every bias and every connection, traced through the drawing.
+- **There is no breadboard render** for this part: there is no breadboard at chip level, so the series' third tool, de:volt, has nothing to draw.
+
+## What's next
+
+The next shrink puts this neuron into a layout, the shapes on a chip's layers, on its way to being made.
+
+## Sources
+
+- **The neuron's physics:** Mead 1989, *Analog VLSI and Neural Systems*, Addison-Wesley; Mead 1990, ["Neuromorphic electronic systems", *Proc. IEEE* 78(10):1629–1636](https://doi.org/10.1109/5.58356). Enz, Krummenacher & Vittoz 1995, ["An analytical MOS transistor model valid in all regions of operation…"](https://doi.org/10.1007/BF01239381), *Analog Integrated Circuits and Signal Processing* 8:83–114.
+- **Silicon neurons:** Indiveri et al. 2011, ["Neuromorphic silicon neuron circuits", *Front. Neurosci.* 5:73](https://doi.org/10.3389/fnins.2011.00073). Chicca, Stefanini, Bartolozzi & Indiveri 2014, ["Neuromorphic electronic circuits for building autonomous cognitive systems", *Proc. IEEE* 102(9):1367–1388](https://doi.org/10.1109/JPROC.2014.2313954) ([arXiv:1403.6428](https://arxiv.org/abs/1403.6428)). Livi & Indiveri 2009, [ISCAS](https://doi.org/10.1109/ISCAS.2009.5118408).
+- **Weights in silicon:** Cauwenberghs & Yariv 1994, [*IEEE Trans. Circuits Syst. II*](https://doi.org/10.1109/82.338627) (refreshing capacitors); Diorio, Hasler, Minch & Mead 1996, [*IEEE Trans. Electron Devices*](https://doi.org/10.1109/16.543035) (floating gates). Rescorla & Wagner 1972, in Black & Prokasy (eds.), *Classical Conditioning II*, pp. 64–99.
+- **Mismatch and temperature:** Pelgrom, Duinmaijer & Welbers 1989, ["Matching properties of MOS transistors", *IEEE JSSC* 24(5):1433–1440](https://doi.org/10.1109/JSSC.1989.572629). Rizzo et al., [arXiv:2412.14029](https://arxiv.org/abs/2412.14029).
+- **Energy:** Richter et al., DYNAP-SE2, [arXiv:2310.00564](https://arxiv.org/abs/2310.00564). Rubino et al. 2021, [*IEEE TCAS-I*](https://doi.org/10.1109/TCSI.2020.3035575). Sourikopoulos et al. 2017, [*Front. Neurosci.* 11:123](https://doi.org/10.3389/fnins.2017.00123).
+- **The process and tools:** SkyWater's open PDK, [skywater-pdk](https://github.com/google/skywater-pdk), its device models [sky130_fd_pr](https://github.com/fossi-foundation/skywater-pdk-libs-sky130_fd_pr), standard cells [sky130_fd_sc_hd](https://github.com/fossi-foundation/skywater-pdk-libs-sky130_fd_sc_hd) and measured data [skywater-pdk-sky130-raw-data](https://github.com/google/skywater-pdk-sky130-raw-data) (Apache-2.0); the p-type model's issue [#381](https://github.com/google/skywater-pdk/issues/381). [ngspice](https://ngspice.sourceforge.io/).
+- **The GPU:** NVIDIA, [*NVIDIA A100 Tensor Core GPU Architecture*, whitepaper V1.0, 2020](https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf), Figure 7 (p. 22), the SM's key features (p. 20), the CUDA core counts (p. 19) and the chip's transistor count (p. 14). The CUDA core's count: [Yosys](https://yosyshq.net/yosys/) and [Icarus Verilog](https://steveicarus.github.io/iverilog/).

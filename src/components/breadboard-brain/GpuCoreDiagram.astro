@@ -1,0 +1,351 @@
+---
+// Part 6: what a CUDA core is, inside its streaming multiprocessor (original artwork, redrawn). Drawn after NVIDIA,
+// "NVIDIA A100 Tensor Core GPU Architecture" whitepaper V1.0 (2020), Figure 7 (the GA100 streaming multiprocessor),
+// p. 22, and its text. Left: one SM, small: the L1 instruction cache across the top, four identical processing blocks,
+// the 192 KB L1 data cache / shared memory, and four texture units. Right: one processing block, enlarged: L0
+// instruction cache, warp scheduler and dispatch unit (32 thread/clk each), register file (16,384 x 32-bit), 16 INT32,
+// 16 FP32 and 8 FP64 units, one third-generation Tensor Core, 8 load/store units and one special function unit. One
+// FP32 unit is drawn in the accent: one "CUDA core", as NVIDIA counts them (64 FP32 CUDA cores per SM; 6,912 in the
+// A100 product). The units are drawn as unlabelled cells under a name and a count; the miniature blocks in the SM are
+// the enlarged block's own geometry, scaled.
+// Text is 13.5 px or more in viewBoxes 200 and 400 wide, so it stays at 11 px or more on a 375 px phone.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+
+// One processing block, in its own coordinates: 396 x 422.
+const B = { w: 396, h: 422 };
+const bars = [
+	{ y: 10, h: 26, t: 'L0 Instruction Cache' },
+	{ y: 42, h: 26, t: 'Warp Scheduler (32 thread/clk)' },
+	{ y: 74, h: 26, t: 'Dispatch Unit (32 thread/clk)' },
+	{ y: 106, h: 34, t: 'Register File (16,384 × 32-bit)' },
+].map((b) => ({ ...b, x: 10, w: 376 }));
+const ROW0 = 188; // the first row of units
+const CH = 17; // a unit's height
+const RG = 5; // the gap between rows
+const ROWS = 8;
+const CW = 34; // a unit's width
+const groups = [
+	{ name: 'INT32', count: '× 16', xs: [10, 49] },
+	{ name: 'FP32', count: '× 16', xs: [99, 138] },
+	{ name: 'FP64', count: '× 8', xs: [188] },
+].map((g) => ({ ...g, cx: (g.xs[0] + g.xs[g.xs.length - 1] + CW) / 2 }));
+const HI = { group: 1, col: 1, row: 3 }; // the one FP32 unit drawn in the accent
+const cells = groups.flatMap((g, gi) =>
+	g.xs.flatMap((x, ci) =>
+		Array.from({ length: ROWS }, (_, r) => ({
+			x,
+			y: ROW0 + r * (CH + RG),
+			hi: gi === HI.group && ci === HI.col && r === HI.row,
+		})),
+	),
+);
+const gridEnd = ROW0 + ROWS * CH + (ROWS - 1) * RG;
+const tensor = { x: 238, y: ROW0, w: 148, h: gridEnd - ROW0 };
+const LDY = 390; // the load/store row
+const LDH = 22;
+const ldst = Array.from({ length: 8 }, (_, k) => ({ x: 10 + k * 36, y: LDY, w: 30, h: LDH }));
+const sfu = { x: 306, y: LDY, w: 80, h: LDH };
+const mid = (y: number, h: number) => y + h / 2 + 4.7; // the baseline that centres 13.5 px text in a box
+
+// The SM (viewBox 200 wide): four blocks, each the block above scaled to 86 wide.
+const MW = 86;
+const s = MW / B.w;
+const MH = B.h * s;
+const minis = [
+	{ x: 10, y: 44, hi: true },
+	{ x: 104, y: 44, hi: false },
+	{ x: 10, y: 44 + MH + 8, hi: false },
+	{ x: 104, y: 44 + MH + 8, hi: false },
+];
+const L1D = { y: 44 + 2 * MH + 16, h: 44 };
+const TEX = { y: L1D.y + L1D.h + 8, h: 24 };
+const SM_H = TEX.y + TEX.h + 8;
+const tex = [10, 57, 104, 151];
+const H1 = Math.ceil(SM_H + 30);
+
+// The block's panel (viewBox 400 wide): the block, then its key, the callout and the note on warps.
+const KEY_Y = B.h + 24;
+const CALL_Y = KEY_Y + 20;
+const NOTE_Y = CALL_Y + 74;
+const H2 = NOTE_Y + 26;
+---
+
+<figure class="gc-fig">
+	<div class="gc-bar"><span>A CUDA core, inside its streaming multiprocessor (SM)</span></div>
+	<div class="gc-plate">
+		<div class="gc-grid">
+			<div class="gc-tile gc-sm">
+				<p class="gc-head"><span class="gc-num">1</span> One SM <span class="gc-job">· four blocks</span></p>
+				<svg
+					viewBox={`0 0 200 ${H1}`}
+					role="img"
+					aria-label="One streaming multiprocessor of an NVIDIA A100, small: an L1 instruction cache across the top, four identical processing blocks in a two-by-two grid, the 192 KB L1 data cache and shared memory below them, and four texture units at the bottom. The top-left block is outlined in blue: it is the one drawn enlarged."
+					xmlns="http://www.w3.org/2000/svg"
+				>
+					<rect class="gc-sm-edge" x="2" y="2" width="196" height={SM_H - 2} />
+					<rect class="gc-mem" x="10" y="10" width="180" height="26" />
+					<text class="gc-lab" x="100" y={mid(10, 26)} text-anchor="middle">L1 Instruction Cache</text>
+					{
+						minis.map((m) => (
+							<>
+								<rect class:list={['gc-mini-edge', m.hi && 'gc-mini-hi']} x={m.x} y={m.y} width={MW} height={MH} />
+								<g transform={`translate(${m.x},${m.y}) scale(${s})`}>
+									{bars.map((b) => (
+										<rect class="gc-mini-mem" x={b.x} y={b.y} width={b.w} height={b.h} vector-effect="non-scaling-stroke" />
+									))}
+									{cells.map((c) => (
+										<rect class:list={['gc-mini-unit', m.hi && c.hi && 'gc-unit-hi']} x={c.x} y={c.y} width={CW} height={CH} vector-effect="non-scaling-stroke" />
+									))}
+									{[tensor, ...ldst, sfu].map((u) => (
+										<rect class="gc-mini-unit" x={u.x} y={u.y} width={u.w} height={u.h} vector-effect="non-scaling-stroke" />
+									))}
+								</g>
+							</>
+						))
+					}
+					<rect class="gc-mem" x="10" y={L1D.y} width="180" height={L1D.h} />
+					<text class="gc-lab" x="100" y={L1D.y + 18} text-anchor="middle">192 KB L1 Data Cache /</text>
+					<text class="gc-lab" x="100" y={L1D.y + 35} text-anchor="middle">Shared Memory</text>
+					{
+						tex.map((x) => (
+							<>
+								<rect class="gc-unit" x={x} y={TEX.y} width="39" height={TEX.h} />
+								<text class="gc-lab" x={x + 19.5} y={mid(TEX.y, TEX.h)} text-anchor="middle">
+									Tex
+								</text>
+							</>
+						))
+					}
+					<text class="gc-note" x="100" y={SM_H + 22} text-anchor="middle">Tex: texture unit</text>
+				</svg>
+			</div>
+			<div class="gc-tile">
+				<p class="gc-head"><span class="gc-num">2</span> One block, enlarged <span class="gc-job">· outlined in blue in 1</span></p>
+				<svg
+					viewBox={`0 0 400 ${H2}`}
+					role="img"
+					aria-label="One processing block, enlarged. From the top: the L0 instruction cache; the warp scheduler and the dispatch unit, each 32 threads per clock; the register file, 16,384 32-bit registers. Then the units, in a grid: 16 INT32 units, 16 FP32 units and 8 FP64 units, with one third-generation Tensor Core beside them; and at the bottom 8 load/store units and one special function unit. One of the 16 FP32 units is drawn in blue: one CUDA core, a 32-bit floating-point unit; there are 16 in a block, 64 in an SM and 6,912 in an A100. The scheduler issues one instruction for a warp of 32 threads, and the block's units carry it out for all of them."
+					xmlns="http://www.w3.org/2000/svg"
+				>
+					<g transform="translate(2,2)">
+						<rect class="gc-block-edge" x="0" y="0" width={B.w} height={B.h} />
+						{
+							bars.map((b) => (
+								<>
+									<rect class="gc-mem" x={b.x} y={b.y} width={b.w} height={b.h} />
+									<text class="gc-lab" x={b.x + b.w / 2} y={mid(b.y, b.h)} text-anchor="middle">
+										{b.t}
+									</text>
+								</>
+							))
+						}
+						{
+							groups.map((g) => (
+								<>
+									<text class="gc-name" x={g.cx} y={ROW0 - 26} text-anchor="middle">
+										{g.name}
+									</text>
+									<text class="gc-count" x={g.cx} y={ROW0 - 10} text-anchor="middle">
+										{g.count}
+									</text>
+								</>
+							))
+						}
+						{cells.map((c) => <rect class:list={['gc-unit', c.hi && 'gc-unit-hi']} x={c.x} y={c.y} width={CW} height={CH} rx="2" />)}
+						<rect class="gc-unit" x={tensor.x} y={tensor.y} width={tensor.w} height={tensor.h} rx="2" />
+						<text class="gc-name" x={tensor.x + tensor.w / 2} y={tensor.y + tensor.h / 2 - 3} text-anchor="middle">Tensor Core</text>
+						<text class="gc-lab" x={tensor.x + tensor.w / 2} y={tensor.y + tensor.h / 2 + 15} text-anchor="middle">third generation</text>
+						<text class="gc-name" x={(ldst[0].x + ldst[7].x + ldst[7].w) / 2} y={LDY - 8} text-anchor="middle">
+							LD/ST <tspan class="gc-count">× 8</tspan>
+						</text>
+						{ldst.map((u) => <rect class="gc-unit" x={u.x} y={u.y} width={u.w} height={u.h} rx="2" />)}
+						<rect class="gc-unit" x={sfu.x} y={sfu.y} width={sfu.w} height={sfu.h} rx="2" />
+						<text class="gc-name" x={sfu.x + sfu.w / 2} y={mid(sfu.y, sfu.h)} text-anchor="middle">SFU</text>
+					</g>
+
+					<text class="gc-note" x="2" y={KEY_Y}>LD/ST: load/store unit · SFU: special function unit</text>
+
+					{/* the callout: the blue unit, one CUDA core */}
+					<rect class="gc-unit gc-unit-hi" x="2" y={CALL_Y} width={CW} height={CH} rx="2" />
+					<text class="gc-lab" x="46" y={CALL_Y + 13}><tspan class="gc-hi-name">one CUDA core:</tspan> a 32-bit floating-point unit</text>
+					<text class="gc-lab" x="46" y={CALL_Y + 30}>(16 in this block, 64 in the SM,</text>
+					<text class="gc-lab" x="46" y={CALL_Y + 47}>6,912 in an A100)</text>
+
+					<text class="gc-note" x="2" y={NOTE_Y}>The scheduler issues one instruction for a warp,</text>
+					<text class="gc-note" x="2" y={NOTE_Y + 17}>32 threads; the block's units carry it out for all.</text>
+				</svg>
+			</div>
+		</div>
+		<p class="gc-src">After NVIDIA, A100 Tensor Core GPU Architecture whitepaper V1.0 (2020), Figure 7, p. 22.</p>
+	</div>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+	.gc-fig {
+		margin: 2.25rem 0 2.75rem;
+	}
+	.gc-bar {
+		margin-bottom: 0.55rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		line-height: 1.3;
+		text-transform: uppercase;
+	}
+	.gc-plate {
+		padding: clamp(0.75rem, 1.6vw, 1.25rem);
+		border: 1px solid var(--rule);
+		background: var(--plate);
+	}
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.5;
+	}
+	/* Phones: the SM and the enlarged block stack, the block at most 28rem wide, so labels stay at 11 px or more. From
+	   48rem the SM (viewBox 200 wide) and the block (400 wide) sit side by side at about the same scale. */
+	.gc-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.75rem;
+		max-width: 28rem;
+		margin-inline: auto;
+	}
+	@media (min-width: 48rem) {
+		.gc-grid {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+			gap: 1.5rem;
+			max-width: none;
+		}
+	}
+	.gc-head {
+		margin: 0 0 0.35rem;
+		padding-bottom: 0.4rem;
+		border-bottom: 1px solid var(--rule);
+		color: var(--ink);
+		font-family: var(--sans);
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+	.gc-num {
+		display: inline-block;
+		min-width: 1.35em;
+		color: var(--accent);
+		font-family: var(--mono);
+	}
+	.gc-job {
+		color: var(--ink-3);
+		font-weight: 400;
+	}
+	.gc-src {
+		margin: 1rem 0 0;
+		color: var(--ink-3);
+		font-family: var(--sans);
+		font-size: var(--fs-label);
+		line-height: 1.4;
+	}
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		overflow: visible;
+	}
+	.gc-sm svg {
+		max-width: 15rem;
+		margin-inline: auto;
+	}
+	.gc-sm-edge {
+		fill: none;
+		stroke: var(--ink);
+		stroke-width: 1.4;
+	}
+	.gc-block-edge {
+		fill: none;
+		stroke: var(--accent);
+		stroke-width: 2;
+	}
+	.gc-mem {
+		fill: var(--wash);
+		stroke: var(--ink-3);
+		stroke-width: 1;
+	}
+	.gc-unit {
+		fill: var(--plate);
+		stroke: var(--ink-2);
+		stroke-width: 1.2;
+	}
+	.gc-unit-hi {
+		fill: var(--accent);
+		stroke: var(--accent);
+	}
+	.gc-mini-edge {
+		fill: var(--plate);
+		stroke: var(--ink-3);
+		stroke-width: 1;
+	}
+	.gc-mini-hi {
+		fill: var(--accent-wash);
+		stroke: var(--accent);
+		stroke-width: 2;
+	}
+	.gc-mini-mem {
+		fill: var(--wash);
+		stroke: var(--ink-4);
+		stroke-width: 0.5;
+	}
+	.gc-mini-unit {
+		fill: var(--plate);
+		stroke: var(--ink-3);
+		stroke-width: 0.5;
+	}
+	.gc-mini-unit.gc-unit-hi {
+		fill: var(--accent);
+		stroke: var(--accent);
+	}
+	.gc-lab {
+		fill: var(--ink-2);
+		font-family: var(--sans);
+		font-size: 13.5px;
+	}
+	.gc-name {
+		fill: var(--ink);
+		font-family: var(--sans);
+		font-size: 13.5px;
+		font-weight: 600;
+	}
+	.gc-count {
+		fill: var(--ink-2);
+		font-family: var(--sans);
+		font-size: 13.5px;
+		font-weight: 400;
+	}
+	.gc-note {
+		fill: var(--ink-3);
+		font-family: var(--sans);
+		font-size: 13.5px;
+	}
+	.gc-hi-name {
+		fill: var(--accent);
+		font-weight: 600;
+	}
+	@media (max-width: 47.99rem) {
+		:global(.prose) > .gc-fig {
+			margin-inline: calc(-1 * var(--gutter));
+		}
+		.gc-bar,
+		figcaption {
+			padding-inline: var(--gutter);
+		}
+		.gc-plate {
+			border-inline: 0;
+		}
+	}
+</style>

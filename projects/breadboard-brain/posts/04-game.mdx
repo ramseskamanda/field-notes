@@ -23,7 +23,7 @@ import Firefly from '../site/src/components/Firefly.astro';
 
 **How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The equations, the part values and the measured numbers sit in blocks marked *Technical*, closed by default: open them if you want the details, skip them if you don't.
 
-The method is the series' own. The circuit implements a model that was simulated in Python first, and what "it works" means was written down, with numbers and tolerances, before the circuit was built. This time there is no published figure to reproduce, because the game is new. So the circuit is checked against the Python model, and against two laws that hold exactly. Seven guesses about how the players would do were also written down before any player was tuned, and the post reports each one, held or not. The circuit runs in three simulators with the same parts and values: [Falstad's CircuitJS](https://www.falstad.com/circuit/) for the live version on this page, [ngspice](https://ngspice.sourceforge.io/) for the measurements, and [de:volt](https://sim.devoltapp.com/) for the breadboard. An AI coding agent (Claude Code) did most of the engineering and checking; I made the calls. What changed along the way, and the guess that didn't hold, are [at the end of this post](#how-i-checked-all-this).
+The method is the series' own. The circuit implements a model that was simulated in Python first, and what "it works" means was written down, with numbers and tolerances, before the circuit was built. This time there is no published figure to reproduce, because the game is new. So the circuit is checked against the Python model, and against two laws that hold exactly. Seven guesses about how the players would do were also written down before any player was tuned, and the post reports each one, held or not. The circuit runs in three simulators with the same parts and values: [Falstad's CircuitJS](https://www.falstad.com/circuit/) for the live version on this page, [ngspice](https://ngspice.sourceforge.io/) for the measurements, and [de:volt](https://sim.devoltapp.com/) for the breadboard. What changed along the way, and the guess that didn't hold, are [at the end of this post](#how-i-checked-all-this).
 
 <NotBuiltYet>
 That includes the breadboard version near the end, in which a small microcontroller runs the game on a screen and the neuron plays it.
@@ -239,8 +239,8 @@ In the measurements, the game is a test bench wrapped around the circuit, in ngs
 <Circuit
 	file="circuits/04-game/firefly-neuron-sliders.txt"
 	title="Firefly's neuron: part 1's integrate-and-fire neuron, resting 100 ms after each spike, with a sensory stage in front"
-	caption="The two senses are on sliders: se, how far below the gap the firefly is, and sw, how fast it is falling. It starts with the firefly a little below the gap (se at 2.6 V), and the LED flashes almost four times a second. Slide se down to 2.5 V, level with the gap's centre, and it stops; slide either up, and it flashes faster. Each flash is a flap."
-	height={760}
+	caption="The neuron is part 1's, drawn as a box with its lamp beside it; the sensory stage is drawn in full. The two senses are on sliders: se, how far below the gap the firefly is, and sw, how fast it is falling. It starts with the firefly a little below the gap (se at 2.6 V), and the LED flashes almost four times a second. Slide se down to 2.5 V, level with the gap's centre, and it stops; slide either up, and it flashes faster. Each flash is a flap."
+	height={480}
 />
 
 ### How close it gets
@@ -287,7 +287,7 @@ On level 1, with speed off, it runs all 20 clean at every rest up to 200 ms, and
 
 ### On a breadboard
 
-On de:volt's virtual breadboards, the circuit is part 1's neuron board with the sensory stage on a smaller board below it: 30 parts in all. With its two senses held steady, from just above the threshold to the fastest firing, the board fires within 2.3% of ngspice.
+On de:volt's virtual breadboard, the circuit is part 1's neuron with the sensory stage beside it, 25 parts on one 830-hole board. With its two senses held steady, from just above the threshold to the fastest firing, the board fires within 2.3% of ngspice (read on the first layout, which put the sensory stage on a board of its own).
 
 To play, though, the board needs something to run the game. On the breadboard version that is a Raspberry Pi Pico, a small microcontroller board. The Pico runs Firefly, draws it on a small OLED screen, 128 by 64 dots, and connects to the neuron in two directions:
 
@@ -299,7 +299,7 @@ A button lets you take over, as in the game at the top of this post. Through the
 <Details summary="The Pico's board, part by part">
 
 - **The Pico's pins:** GP16 and GP17, PWM at 20 kHz, for the two senses; GP15 for the spikes; GP14 for the button, to ground, with the Pico's own pull-up; GP4 and GP5, I2C, for the SSD1306 OLED at address 0x3C.
-- **The smoothing:** each sense is a T, 30 kΩ, then 100 nF to ground, then 30 kΩ into the summing node (for $e$), and 91 kΩ, 33 nF and 91 kΩ (for $w$). The Ts take the places of R1 (113 kΩ) and R2 (226 kΩ) on the sensory board. To a steady signal they are 60 kΩ and 182 kΩ, so the Pico's voltages shrink by the same ratios to give the same currents. Each filter's time constant is 1.5 ms.
+- **The smoothing:** each sense is a T, 30 kΩ, then 100 nF to ground, then 30 kΩ into the summing node (for $e$), and 91 kΩ, 33 nF and 91 kΩ (for $w$). The Ts take the places of R1 (113 kΩ) and R2 (226 kΩ) in the sensory stage. To a steady signal they are 60 kΩ and 182 kΩ, so the Pico's voltages shrink by the same ratios to give the same currents. Each filter's time constant is 1.5 ms.
 - **The arithmetic:** the summing node sits at 2.5 V, so the Pico sets its duty $d$ to $3.3\text{ V}\cdot d = 2.5\text{ V} + 1.062\text{ V/H}\cdot e$, and to $2.5\text{ V} + 0.805\text{ V/(H/s)}\cdot w$. That gives the same currents as $s_e$ and $s_w$ did, so the neuron's drive is unchanged. The duty runs out at 0 and 1, which limits $e$ to −2.35…+0.75 H and $w$ to −3.1…+0.99 H/s. Beyond $e$ = 0.75 H the neuron already fires at 8.4 spikes a second.
 - **The spike divider:** 10 kΩ and 22 kΩ turn 5 V into 3.4 V, under the Pico's limit of 3.63 V. The 555's own high level, about 3.45 V, becomes 2.37 V, above the pin's 2.0 V threshold.
 - **The program:** MicroPython, the same physics as the reference, solved exactly between flaps, on the post's test courses of levels 1 and 2. Each spike's interrupt records its time, and the flap is applied at that time. Each pass of the main loop sends one eighth of the screen, so the senses are updated every few milliseconds.
@@ -371,3 +371,5 @@ Part 5 starts to shrink: one of part 1's neurons on an FPGA, first by hand and t
 - **Insect flight:** Franceschini, Ruffier & Serres 2007, [Curr Biol 17:329](https://doi.org/10.1016/j.cub.2006.12.032).
 - **The neuron:** part 1's leaky integrate-and-fire. Lapicque 1907, in the English translation by Brunel & van Rossum 2007, [Biol Cybern 97:341–349](https://doi.org/10.1007/s00422-007-0189-6), and their commentary, [Biol Cybern 97:337–339](https://doi.org/10.1007/s00422-007-0190-0).
 - **Tools:** [Falstad CircuitJS](https://www.falstad.com/circuit/) (GPL-2.0), [ngspice](https://ngspice.sourceforge.io/), [de:volt](https://sim.devoltapp.com/).
+
+*Updated 13 December 2026: the game's neuron now fits one virtual breadboard where it took two, and the version with the Raspberry Pi Pico two where it took three. The circuits are unchanged, and de:volt's readings and checks quoted above were made on the first layouts. The live circuit is redrawn too, the neuron as a box and the sensory stage framed and wired: it is the same circuit, part for part, and in CircuitJS it plays level 1's course 1000 as the first drawing does, 50 of 50 gaps with 227 flaps, each flap within 1 ms. The other CircuitJS readings above were taken on the first drawing.*

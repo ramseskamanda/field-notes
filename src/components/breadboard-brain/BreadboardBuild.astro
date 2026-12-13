@@ -1,6 +1,6 @@
 ---
 // Part 0: Part 1's integrate-and-fire neuron on its breadboard, built up stage by stage. The board is the one saved in
-// de:volt and checked net by net against its SPICE deck (devolt/01-one-neuron/lif.link): sim/export_board_00.py
+// de:volt and checked net by net against its SPICE deck (devolt/compact/lif.link): sim/export_board_00.py
 // exports every part, wire and hole from that link, gives each a stage, and checks each stage alone against its own
 // deck (site/src/lib/lif-board.json). Nothing here is placed by hand. Holes are dots; tap one to light its strip of
 // five, and everything joined to it at this stage. Drawn twice: across (wide screens) and turned a quarter clockwise
@@ -54,6 +54,13 @@ const center = (p: Part) => {
 	return cy < BY + 300 ? { x: cx, y: cy - (p.kind === 'nmos' ? 44 : 28) } : { x: cx, y: cy + 30 };
 };
 
+// where a two-legged part's body is drawn: on its leads, midway between its pins
+const mid = (p: Part) => {
+	const xs = p.pins.map((q) => q.x);
+	const ys = p.pins.map((q) => q.y);
+	return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+};
+
 const STAGE_CHECK: Record<number, string> = {
 	1: 'Check: switch the current on, and a meter on the membrane climbs toward current × resistance, two thirds of the way in 100 ms.',
 	2: "Check: as the membrane passes 2.5 V, the comparator's output drops from 5 V to 0 V; it rises again when the membrane falls back below the line.",
@@ -80,9 +87,9 @@ const clientData = {
 };
 
 const SHORT: Record<string, string> = { bench_psu: '5 V', current_source: '50 µA' }; // names that fit the turned boxes
-const N = 530; // the narrow layout turns the board a quarter clockwise: (x, y) -> (N - y, x)
+const N = 636; // the narrow layout turns the board a quarter clockwise: (x, y) -> (N - y, x)
 const layouts = [
-	{ cls: 'bb-wide', narrow: false, viewBox: '0 0 1272 524' },
+	{ cls: 'bb-wide', narrow: false, viewBox: '0 0 1272 630' }, // room below the board for the current source
 	{ cls: 'bb-narrow', narrow: true, viewBox: `0 0 ${N} 1280` },
 ];
 const up = (narrow: boolean, x: number, y: number) => (narrow ? `rotate(-90 ${x} ${y})` : undefined);
@@ -149,6 +156,7 @@ const up = (narrow: boolean, x: number, y: number) => (narrow ? `rotate(-90 ${x}
 						</g>
 						{board.parts.map((p) => {
 							const c = center(p);
+							const m = mid(p);
 							let body;
 							if (p.kind === 'resistor') {
 								const a = pin(p, 'a');
@@ -156,7 +164,7 @@ const up = (narrow: boolean, x: number, y: number) => (narrow ? `rotate(-90 ${x}
 								body = (
 									<g>
 										<path class="bb-lead" d={`M${a.x},${a.y}H${b.x}`} />
-										<rect class="bb-body" x={c.x - 17} y={c.y - 6.5} width="34" height="13" rx="6.5" />
+										<rect class="bb-body" x={m.x - 17} y={m.y - 6.5} width="34" height="13" rx="6.5" />
 									</g>
 								);
 							} else if (p.kind === 'capacitor') {
@@ -165,7 +173,7 @@ const up = (narrow: boolean, x: number, y: number) => (narrow ? `rotate(-90 ${x}
 								body = (
 									<g>
 										<path class="bb-lead" d={`M${a.x},${a.y}H${b.x}`} />
-										<circle class="bb-disc" cx={c.x} cy={c.y} r="11" />
+										<circle class="bb-disc" cx={m.x} cy={m.y} r="11" />
 									</g>
 								);
 							} else if (p.kind === 'led') {
@@ -174,7 +182,7 @@ const up = (narrow: boolean, x: number, y: number) => (narrow ? `rotate(-90 ${x}
 								body = (
 									<g>
 										<path class="bb-lead" d={`M${a.x},${a.y}H${k.x}`} />
-										<circle class="bb-led" cx={c.x} cy={c.y} r="12" />
+										<circle class="bb-led" cx={m.x} cy={m.y} r="12" />
 									</g>
 								);
 							} else if (p.kind === 'nmos') {
@@ -257,7 +265,7 @@ const up = (narrow: boolean, x: number, y: number) => (narrow ? `rotate(-90 ${x}
 			))
 		}
 		<div class="bb-stepnote" data-note="5" hidden>
-			<p class="bb-steptitle">The whole board: {board.parts.length} parts and {board.wires.length} wires, as saved in de:volt</p>
+			<p class="bb-steptitle">The whole board: {board.parts.length} parts and {board.wires.length} wires, from its de:volt file</p>
 			<p class="bb-check">Tap any hole to see which others are joined to it, inside the board and through the wires.</p>
 		</div>
 		<p class="bb-tap" data-tap>Tap a hole: its strip of five lights up, and so does everything joined to it at this stage.</p>

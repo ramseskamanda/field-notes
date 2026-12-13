@@ -131,27 +131,26 @@ A breadboard is a plastic block of holes with metal clips underneath. In the mid
 
 A chip's pins are numbered from the notch at one end: pin 1 sits beside the notch (often marked with a dot), and the numbers run down one side and back up the other, anticlockwise seen from above. Putting a chip in the wrong way round is the classic first mistake.
 
-The board below is part 1's neuron as it was laid out in de:volt, a breadboard simulator, and checked hole by hole against the circuit in ngspice. It is built here in the order a person would build it: the supply on the rails first, then one stage at a time, each wired completely before the next goes in. Wire colours follow a common habit: black for ground, red for +5 V, and blue for every signal.
+The board below is part 1's neuron laid out for de:volt, a breadboard simulator, and checked hole by hole against the circuit's netlist. It is built here in the order a person would build it: the supply on the rails first, then one stage at a time, each wired completely before the next goes in. Wire colours follow a common habit: black for ground, red for +5 V, and blue for every signal.
 
-<BreadboardBuild caption="Part 1's neuron on an 830-hole breadboard, as saved in de:volt. Step through the stages; each one's new parts are numbered, and listed below the board with what to check before going on. Tap a hole to light its strip of five and everything joined to it at that stage. On a phone the board is turned a quarter, with strip 1 at the top." />
+<BreadboardBuild caption="Part 1's neuron on an 830-hole breadboard, from its de:volt file. Step through the stages; each one's new parts are numbered, and listed below the board with what to check before going on. Tap a hole to light its strip of five and everything joined to it at that stage. On a phone the board is turned a quarter, with strip 1 at the top." />
 
 Some habits that show on this board:
 
-- **Power first.** The supply goes on the rails before any part does, and the top and bottom rails are joined at the far end, so both sides of the board have power.
-- **Each part near the chip it serves.** The divider and the pull-up sit next to the comparator; the timer's resistor and capacitors next to the 555.
+- **Power first.** The supply goes on the rails before any part does, and the top and bottom rails are joined beside the neuron, so both sides of the board have power.
+- **Each leg in the strip of the pin it serves.** A leg that lands in the right strip needs no wire. The membrane resistor runs from the comparator's ground pin to the reset transistor's drain, the transistor's source shares the timer's ground strip, and its gate strip is where the gate resistor ends. So the whole neuron takes 19 of the board's 63 columns.
 - **Spare inputs tied down.** The LM393 holds two comparators. The second one isn't used, but its inputs still go to ground: an input left unconnected picks up noise and can make the chip misbehave.
 - **Short wires, flat on the board.** They are easier to check by eye, and harder to knock loose.
 
 <Details summary="The board, by numbers">
 
-- **16 parts and 36 wires:** 4 parts and 9 wires for the supply and the membrane; 4 and 11 for the threshold; 6 and 11 for the timer; 2 and 5 for the reset. The supply and the current source sit off the board.
+- **16 parts and 23 wires:** 4 parts and 9 wires for the supply and the membrane; 4 and 7 for the threshold; 6 and 7 for the timer; 2 and none for the reset, whose transistor and gate resistor drop into strips that are already wired. The supply and the current source sit off the board.
 - **Every stage, drawn alone, is wired completely.** A wire belongs to the first stage at which it joins two parts on the board, and the wires that only power the rails come first. Each stage was checked, net by net, against its own circuit file.
-- **One spare.** A ground wire on the saved board runs to an empty strip, left over from importing the circuit into de:volt. It does nothing, and it appears only on the whole board.
-- **Where the holes are:** the layout comes from de:volt's saved file, with the rail holes measured from de:volt's own picture of the board. The script that draws it here places nothing by hand.
+- **Thirteen of the wires only reach a rail.** de:volt's parts have fixed lengths and lie along a row, so a leg can't reach a rail by itself. On a real board seven of those legs can be bent straight into the rail, and the neuron needs about sixteen wires.
+- **An earlier layout** of the same circuit, shown here until 13 December 2026, spread over the whole board and used 36 wires.
+- **Where the holes are:** the layout comes from the board's de:volt file, with the rail holes measured from de:volt's own picture of the board. The script that draws it here places nothing by hand.
 
 </Details>
-
-![Part 1's neuron on a breadboard](../journal/2026-12-06-devolt-lif-tidy/lif-3d.webp "The same board in de:volt's 3D view, lit mid-spike: the membrane capacitor and resistor on the left, the comparator and the 555 right of centre. Rendered in de:volt; 3D part models adapted from the KiCad library, CC BY-SA 4.0.")
 
 ## Testing it stage by stage
 
@@ -241,7 +240,7 @@ Knowing what a working stage looks like is half of debugging. The other half is 
 - **A missing part can still "work".** Leave the membrane resistor out (F5) and the neuron still fires, faster. But it has lost its leak, so it never forgets: at 10 µA, well below the 25 µA the real neuron needs, it fires anyway, about 3.8 times a second. Its spikes look fine; its behaviour has quietly become a different model.
 - **Outside the typical range isn't always broken.** A 2N7000 at the worst threshold its datasheet allows (F6) empties the membrane more slowly, in 0.28 ms instead of 0.03 ms, and the neuron doesn't notice.
 
-Two more slips happened for real, on the virtual board, while it was being wired. The comparator's spare input was left unconnected for a while; de:volt's checker flagged it, and a short wire to ground fixed it. And an LED dropped onto the board landed with both legs in the same rail, shorted, until it was moved. The importer had also brought the LED in as a plain diode, which conducts but never lights.
+Two more slips happened for real, on the first virtual board, while it was being wired. The comparator's spare input was left unconnected for a while; de:volt's checker flagged it, and a short wire to ground fixed it. And an LED dropped onto the board landed with both legs in the same rail, shorted, until it was moved. The importer had also brought the LED in as a plain diode, which conducts but never lights.
 
 <Details summary="The slips: criteria and results">
 
@@ -280,7 +279,7 @@ Every criterion was written down before the run it judges, in a spec saved befor
 - **The stage tests:** all five pass.
 - **The tolerance prediction:** both checks pass, each spread within 3% of its prediction.
 - **The slips:** five of six pass as specified. F2 misses, because its prediction missed a second stable state; run from rest, it passes.
-- **The board:** the one drawn here is de:volt's saved board, part for part and wire for wire, and each of its stages matches its own circuit file.
+- **The board:** the one drawn here is the board's de:volt file, part for part and wire for wire, and each of its stages matches its own circuit file.
 - **The live circuits:** the two new ones match their circuit files, part for part and net for net.
 
 ## What's next
@@ -293,3 +292,5 @@ Every criterion was written down before the run it judges, in a spec saved befor
 - **Datasheets:** Texas Instruments, [LM393](https://www.ti.com/lit/ds/symlink/lm393.pdf) (SLCS005) and [NE555](https://www.ti.com/lit/ds/symlink/ne555.pdf) (SLFS022); onsemi, [2N7000, 2N7002, NDS7002A](https://www.onsemi.com/pub/Collateral/NDS7002A-D.PDF).
 - **Standard values:** IEC 60063, the E series of preferred numbers (E24 for 5% parts).
 - **Tools:** [ngspice](https://ngspice.sourceforge.io/), [Falstad CircuitJS](https://www.falstad.com/circuit/) (GPL-2.0), [de:volt](https://sim.devoltapp.com/).
+
+*Updated 13 December 2026: the breadboard on this page is a more compact layout of the same circuit, with 23 wires where the first had 36. The circuit, its values and its tests are unchanged.*

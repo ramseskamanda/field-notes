@@ -27,8 +27,7 @@ The spark was a video: Global Science Network's [How to Build an Artificial Syna
 
 - **Model first, circuit second.** Every circuit here implements a published model's equations. Before building one, I simulated the equations in Python with the paper's parameters, so I knew what the circuit should do.
 - **Criteria first.** For every circuit I wrote down what "it works" means, with a number and a tolerance, before building it, and committed that to git. One criterion changed after I saw results; that story is [at the end of this post](#how-i-checked-all-this).
-- **One circuit, three simulators.** You play with each circuit in [Falstad's CircuitJS](https://www.falstad.com/circuit/). The numbers come from [ngspice](https://ngspice.sourceforge.io/), a SPICE simulator. The breadboard pictures come from [de:volt](https://sim.devoltapp.com/), a breadboard simulator. All three get the same parts and values, and each was checked against the others.
-- **Who did what.** An AI coding agent (Claude Code) did most of the engineering, simulation and checking. I made the calls on what to build, the criteria and the design.
+- **One circuit, three simulators.** You play with each circuit in [Falstad's CircuitJS](https://www.falstad.com/circuit/). The numbers come from [ngspice](https://ngspice.sourceforge.io/), a SPICE simulator. The breadboards are laid out for [de:volt](https://sim.devoltapp.com/), a breadboard simulator. All three get the same parts and values, and each was checked against the others.
 - **Everything is written down.** Every step has an entry in a [lab notebook](../journal/), failures included, and every figure is drawn from saved data.
 
 **How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The equations, the part values and the measured numbers sit in blocks marked *Technical*, closed by default: open them if you want the details, skip them if you don't.
@@ -360,7 +359,7 @@ At ten input currents from 1.1 to 5 times the rheobase, the circuit's firing rat
 
 </Details>
 
-![The LIF on a breadboard](../journal/2026-12-06-devolt-lif-tidy/lif-3d.webp "The same circuit on a breadboard, lit mid-spike: the membrane capacitor and resistor on the left, the comparator and the 555 right of centre. Rendered in de:volt; 3D part models adapted from the KiCad library, CC BY-SA 4.0.")
+![The LIF on a breadboard](../journal/2026-12-13-compact-boards/lif.svg "The same circuit on a breadboard, in a third of an 830-hole board: the comparator and the timer astride the channel, the reset transistor between them, the membrane's parts below the channel and the timer's above. Ground wires are black, supply red, signals blue. Drawn from the board's de:volt file.")
 
 <Aside kind="caveat">
 The 555's pulse is both the spike and the refractory period, so they always have the same length. The real thing has a spike shape; this has a flat 10 ms pulse. And the threshold is a fixed voltage, where a real neuron's threshold moves with its recent history. A small open-hardware board along these lines, [Lu.i](https://arxiv.org/abs/2404.16664), runs on a coin cell and was made for teaching.
@@ -420,7 +419,7 @@ The circuit's threshold, a 1 ms current pulse, is 547.7 µA, against 560.2 µA f
 
 </Details>
 
-![FitzHugh–Nagumo on a breadboard](../journal/2026-12-06-fhn-relayout/devolt/fhn-3d.webp "The same circuit on two breadboards, mid-spike with its lamp lit. Left: the Kick button, the membrane capacitor and the diode staircase in four branches. Right: two MCP6002 op-amps for the reference, the negative resistor, the integrator and the lamp. Rendered in de:volt; 3D part models adapted from the KiCad library, CC BY-SA 4.0.")
+![FitzHugh–Nagumo on a breadboard](../journal/2026-12-13-compact-boards/fhn.svg "The same circuit on one breadboard. Left: the op-amp of the integrator, with the spike lamp. Across the top: the diode staircase in four branches. Right: the Kick button, then the op-amp of the reference buffer and the negative resistor. The top rails carry 5 V and the 2.5 V reference; the bottom rails carry the membrane voltage and ground. Drawn from the board's de:volt file.")
 
 <Aside kind="caveat">
 The staircase is a cubic made of straight segments, with resistor values rounded to standard parts, so the circuit's cubic is close to the model's but not equal. Real diodes also drift with temperature (about 2 mV per °C), which moves the threshold on a real board.
@@ -515,7 +514,7 @@ Here, two copies of the integrate-and-fire neuron from above are joined by a 4N3
 
 </Details>
 
-![The optocoupler synapse on three breadboards](../journal/2026-12-06-devolt-opto/devolt/opto-3d.webp "Neuron A on top, the synapse in the middle, neuron B below, caught as B fires: both LEDs are lit. The 4N35 sits across the middle board's channel. Rendered in de:volt; 3D part models adapted from the KiCad library, CC BY-SA 4.0.")
+![The optocoupler synapse on one breadboard](../journal/2026-12-13-compact-boards/optosynapse.svg "Neuron A on the left, the 4N35 with its two resistors and diode in the middle, neuron B on the right, all on one 830-hole board. Drawn from the board's de:volt file.")
 
 <Aside kind="caveat">
 Real optocouplers vary a lot from part to part in how much current their light can pass. Here that hardly matters: each spike drives the transistor fully on, so the resistor, not the light, sets the weight. The weight is still set by hand. The next section is about letting the circuit set it.
@@ -603,7 +602,7 @@ The three simulators agree to the millivolt.
 
 </Details>
 
-![Pavlov's neuron on two breadboards](../journal/2026-12-06-devolt-pavlov/devolt/pavlov-3d.webp "The neuron on top; the learning board below, with the Bell button, the Food switch, the two analog switches, the red film capacitor that holds the weight, and its buffer. Rendered in de:volt; 3D part models adapted from the KiCad library, CC BY-SA 4.0.")
+![Pavlov's neuron on one breadboard](../journal/2026-12-13-compact-boards/pavlov.svg "The learning circuit on the left: the weight's buffer, the Bell button, the film capacitor that holds the weight, the Food switch and the two analog switches. The neuron is on the right. One 830-hole board. Drawn from the board's de:volt file.")
 
 **How long it remembers.** A capacitor's memory leaks away. With pessimistic leakage for the capacitor and the buffer, taken from their datasheets, the trained weight loses 3.4% in ten minutes.
 
@@ -650,3 +649,5 @@ Part 2 is about synapses that change: they tire with use, and they strengthen or
 - **Learning:** Walter 1951, ["A machine that learns", Sci Am 185(2):60–63](https://doi.org/10.1038/scientificamerican0851-60). Widrow 1960, ["An adaptive 'Adaline' neuron using chemical 'memistors'", Stanford tech. rep. 1553-2](https://isl.stanford.edu/~widrow/papers/t1960anadaptive.pdf). Rescorla & Wagner 1972, in Black & Prokasy (eds.), *Classical Conditioning II*, pp. 64–99. Widrow & Hoff 1960, ["Adaptive switching circuits", *IRE WESCON Convention Record* 4:96–104](https://isl.stanford.edu/~widrow/papers/c1960adaptiveswitching.pdf). Sutton & Barto 1981, [Psychol Rev 88:135–170](https://doi.org/10.1037/0033-295X.88.2.135). Pershin & Di Ventra 2010, [arXiv:0905.2935](https://arxiv.org/abs/0905.2935).
 - **The video:** Global Science Network, [How to Build an Artificial Synapse](https://www.youtube.com/watch?v=GBvF-Vv2y7c), 2024.
 - **Tools:** [Falstad CircuitJS](https://www.falstad.com/circuit/) (GPL-2.0), [ngspice](https://ngspice.sourceforge.io/), [de:volt](https://sim.devoltapp.com/).
+
+*Updated 13 December 2026: the integrate-and-fire neuron, the FitzHugh–Nagumo neuron, the optocoupler synapse and Pavlov's neuron are shown on more compact breadboards (the synapse on one board where it took three, the FitzHugh–Nagumo neuron and Pavlov's neuron on one where each took two), drawn from their de:volt files. The circuits are unchanged; de:volt's readings quoted above were taken on the first layouts of the same circuits.*

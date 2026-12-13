@@ -1,0 +1,516 @@
+---
+// Part 6: a NAND gate three ways, for readers new to electronics. 1, its logic: the symbol and the truth table.
+// 2, its circuit: SkyWater's cell netlist (sky130_fd_sc_hd__nand2_1.spice), two p-type transistors in parallel from
+// VPWR to Y and two n-type in series from Y to VGND. 3, its layout: the cell's own geometry, read from its GDS by
+// sim/export_nand2_layout.py into src/lib/nand2-layout.json, which also checks the four gates against the netlist
+// (journal/2026-12-13-part6-post/nand2_layout_check.csv). The layout only chooses which layers to draw: nothing in it
+// is redrawn by hand. Three SVGs, side by side on wide screens and stacked on phones, so text stays at 11 px or more.
+import layout from '../../lib/nand2-layout.json';
+
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+// --- 1. The logic: the symbol (inputs A and B, output Y) and the truth table ---
+const TABLE = [
+	[0, 0, 1],
+	[0, 1, 1],
+	[1, 0, 1],
+	[1, 1, 0],
+];
+const col = { a: 64, b: 92, sep: 112, y: 134, left: 44, right: 154 };
+const row0 = 147; // baseline of the first row; rows are 22 apart
+const rows = TABLE.map(([a, b, y], i) => ({ a, b, y, base: row0 + 22 * i, zero: y === 0 }));
+
+// --- 2. The circuit: the transistor symbol is ChipSchematic's (src/lib/chip-schematics.ts, drawPart) ---
+type Fet = { x: number; y: number; type: 'n' | 'p'; flip?: boolean; input: 'A' | 'B' };
+const FETS: Fet[] = [
+	{ x: 40, y: 76, type: 'p', input: 'B' }, // X1: VPWR to Y
+	{ x: 160, y: 76, type: 'p', flip: true, input: 'A' }, // X0: VPWR to Y
+	{ x: 84, y: 158, type: 'n', input: 'A' }, // X3: Y to the node between the two
+	{ x: 84, y: 224, type: 'n', input: 'B' }, // X2: that node to VGND
+];
+const fets = FETS.map(({ x, y, type, flip, input }) => {
+	const s = flip ? -1 : 1;
+	let part = `M${x - 6 * s},${y - 11}V${y + 11}M${x - 6 * s},${y}H${x - 20 * s}` + `M${x},${y - 9}H${x + 16 * s}V${y - 26}M${x},${y + 9}H${x + 16 * s}V${y + 26}`;
+	part += type === 'n' ? `M${x + 7 * s},${y + 5}L${x + 12 * s},${y + 9}L${x + 7 * s},${y + 13}` : `M${x + 10 * s},${y - 13}L${x + 5 * s},${y - 9}L${x + 10 * s},${y - 5}`;
+	return { part, thick: `M${x},${y - 13}V${y + 13}`, pin: { x: x - 20 * s, y }, label: { x: x - 26 * s, y: y + 4.5, a: flip ? 'start' : 'end', t: input } };
+});
+const RAIL = { top: 26, bottom: 268, x0: 24, x1: 176 };
+const circuitWires = [
+	`M${RAIL.x0},${RAIL.top}H${RAIL.x1}M${RAIL.x0},${RAIL.bottom}H${RAIL.x1}`, // the two rails
+	'M56,50V26M144,50V26', // the p-type sources to VPWR
+	'M56,102V118H180M144,102V118', // their drains, joined: Y
+	'M100,118V132M100,184V198M100,250V268', // the n-type stack, Y down to VGND
+].join('');
+const circuitDots = [
+	[56, RAIL.top],
+	[144, RAIL.top],
+	[100, 118],
+	[144, 118],
+	[100, RAIL.bottom],
+];
+const pSize = (() => {
+	const g = layout.gates.find((g) => g.type === 'p')!;
+	return `${g.w.toFixed(1)}/${g.l} µm`;
+})();
+const nSize = (() => {
+	const g = layout.gates.find((g) => g.type === 'n')!;
+	return `${g.w}/${g.l} µm`;
+})();
+
+// --- 3. The layout, in µm from the GDS, y up; drawn with S units per µm, y down ---
+type Layer = { polygons: number[][][] };
+const L = layout.layers as unknown as Record<string, Layer>;
+const SHOWN = ['nwell', 'diff', 'poly', 'li1', 'met1', 'licon1', 'mcon'];
+const pts = SHOWN.flatMap((k) => L[k].polygons.flat());
+const xMin = Math.min(...pts.map((p) => p[0]));
+const xMax = Math.max(...pts.map((p) => p[0]));
+const yMin = Math.min(...pts.map((p) => p[1]));
+const yMax = Math.max(...pts.map((p) => p[1]));
+const S = 72;
+const PAD = 8;
+const X = (x: number) => r2(PAD + (x - xMin) * S);
+const Y = (y: number) => r2(PAD + (yMax - y) * S);
+const d = (k: string) => L[k].polygons.map((p) => 'M' + p.map(([x, y]) => `${X(x)},${Y(y)}`).join('L') + 'Z').join('');
+const box = ([x0, y0, x1, y1]: number[]) => ({ x: X(x0), y: Y(y1), width: r2((x1 - x0) * S), height: r2((y1 - y0) * S) });
+const cell = box(layout.boundary.box);
+const gates = layout.gates.map((g) => box(g.box));
+const at = (t: string) => layout.labels.filter((l) => l.text === t && l.layer !== 'text');
+const pinA = at('A')[0];
+const pinY = at('Y').sort((p, q) => Math.abs(p.y - pinA.y) - Math.abs(q.y - pinA.y))[0]; // Y's label in the row with A and B
+const onCell = [at('B')[0], pinY, pinA].map((l) => ({ x: X(l.x), y: r2(Y(l.y) + 4.5), t: l.text }));
+const midY = (type: string) => {
+	const g = layout.gates.filter((g) => g.type === type);
+	return g.reduce((s, g) => s + (g.box[1] + g.box[3]) / 2, 0) / g.length;
+};
+const side = X(xMax) + 6;
+const beside = [
+	{ y: at('VPWR')[0].y, t: 'VPWR', cls: 'lg-name' },
+	{ y: midY('p'), t: 'p-type', cls: 'lg-val' },
+	{ y: midY('n'), t: 'n-type', cls: 'lg-val' },
+	{ y: at('VGND')[0].y, t: 'VGND', cls: 'lg-name' },
+].map((b) => ({ ...b, y: r2(Y(b.y) + 4.5) }));
+const bar = { x: PAD, y: Y(yMin) + 18 };
+const layoutH = bar.y + 26;
+const [cellW, cellH] = [layout.boundary.box[2] - layout.boundary.box[0], layout.boundary.box[3] - layout.boundary.box[1]];
+const credit = layout.attribution.charAt(0).toUpperCase() + layout.attribution.slice(1) + '.';
+---
+
+<figure class="lg-fig">
+	<div class="lg-bar"><span>A NAND gate · logic, circuit, silicon</span></div>
+	<div class="lg-plate">
+		<div class="lg-grid">
+			<div class="lg-tile">
+				<p class="lg-head"><span class="lg-num">1</span> Logic <span class="lg-job">what it computes</span></p>
+				<svg
+					viewBox="0 0 200 252"
+					role="img"
+					aria-label="The NAND gate's symbol, with inputs A and B and output Y, and its truth table: Y is 1 for inputs 0 0, 0 1 and 1 0, and 0 only when A and B are both 1. Y equals NOT (A AND B)."
+					xmlns="http://www.w3.org/2000/svg"
+				>
+					<path class="wire" d="M32,27H62M32,57H62M134,42H164" />
+					<path class="part" d="M62,12H92A30,30 0 0 1 92,72H62Z" />
+					<circle class="part" cx="128" cy="42" r="6" />
+					<circle class="pin-dot" cx="32" cy="27" r="2.5" />
+					<circle class="pin-dot" cx="32" cy="57" r="2.5" />
+					<circle class="pin-dot" cx="164" cy="42" r="2.5" />
+					<text class="lg-name" x="24" y="31.5" text-anchor="end">A</text>
+					<text class="lg-name" x="24" y="61.5" text-anchor="end">B</text>
+					<text class="lg-name" x="172" y="46.5">Y</text>
+					<text class="lg-note lg-mono" x="88" y="46.5" text-anchor="middle">NAND</text>
+
+					<text class="lg-note" x={(col.a + col.b) / 2} y="100" text-anchor="middle">inputs</text>
+					<text class="lg-note" x={col.y} y="100" text-anchor="middle">output</text>
+					{rows.filter((r) => r.zero).map((r) => <rect class="lg-hi" x={col.left} y={r.base - 15.5} width={col.right - col.left} height="22" />)}
+					<path class="rule" d={`M${col.left},127H${col.right}M${col.sep},107V${row0 + 22 * 3 + 6.5}`} />
+					<text class="lg-name" x={col.a} y="120" text-anchor="middle">A</text>
+					<text class="lg-name" x={col.b} y="120" text-anchor="middle">B</text>
+					<text class="lg-name" x={col.y} y="120" text-anchor="middle">Y</text>
+					{
+						rows.map((r) => (
+							<>
+								<text class="lg-cell" x={col.a} y={r.base} text-anchor="middle">
+									{r.a}
+								</text>
+								<text class="lg-cell" x={col.b} y={r.base} text-anchor="middle">
+									{r.b}
+								</text>
+								<text class:list={['lg-cell', 'lg-out', r.zero && 'lg-zero']} x={col.y} y={r.base} text-anchor="middle">
+									{r.y}
+								</text>
+							</>
+						))
+					}
+					<text class="lg-val lg-mono" x="100" y="242" text-anchor="middle">Y = NOT (A AND B)</text>
+				</svg>
+			</div>
+
+			<div class="lg-tile">
+				<p class="lg-head"><span class="lg-num">2</span> Circuit <span class="lg-job">four transistors</span></p>
+				<svg
+					viewBox="0 0 200 294"
+					role="img"
+					aria-label={`The NAND gate as four transistors. Two p-type transistors, side by side, each connect the supply VPWR to the output Y; one has input B at its gate, the other input A. Each is on when its input is 0, so if either input is 0, Y is pulled up to 1. Two n-type transistors, one above the other, connect Y to ground, VGND; their gates are A and B. Each is on when its input is 1, so only when both are 1 is Y pulled down to 0. The p-type transistors are ${pSize} (width over length), the n-type ${nSize}.`}
+					xmlns="http://www.w3.org/2000/svg"
+				>
+					<path class="wire" d={circuitWires} />
+					{
+						fets.map((f) => (
+							<>
+								<path class="part" d={f.part} />
+								<path class="thick" d={f.thick} />
+								<circle class="pin-dot" cx={f.pin.x} cy={f.pin.y} r="2.5" />
+								<text class="lg-name" x={f.label.x} y={f.label.y} text-anchor={f.label.a}>
+									{f.label.t}
+								</text>
+							</>
+						))
+					}
+					{circuitDots.map(([x, y]) => <circle class="dot" cx={x} cy={y} r="3" />)}
+					<circle class="pin-dot" cx="180" cy="118" r="2.5" />
+					<text class="lg-name" x="186" y="122.5">Y</text>
+					<text class="lg-name" x={RAIL.x0} y="15">VPWR</text>
+					<text class="lg-note" x={RAIL.x1} y="15" text-anchor="end">supply</text>
+					<text class="lg-name" x={RAIL.x0} y="286">VGND</text>
+					<text class="lg-note" x={RAIL.x1} y="286" text-anchor="end">ground</text>
+					<text class="lg-kind" x="100" y="62" text-anchor="middle">p-type</text>
+					<text class="lg-note" x="100" y="78" text-anchor="middle">on at 0</text>
+					<text class="lg-val" x="100" y="94" text-anchor="middle">{pSize}</text>
+					<text class="lg-kind" x="118" y="176">n-type</text>
+					<text class="lg-note" x="118" y="192">on at 1</text>
+					<text class="lg-val" x="118" y="208">{nSize}</text>
+				</svg>
+			</div>
+
+			<div class="lg-tile">
+				<p class="lg-head"><span class="lg-num">3</span> Silicon <span class="lg-job">SkyWater's layout</span></p>
+				<svg
+					viewBox={`0 0 200 ${layoutH}`}
+					role="img"
+					aria-label={`SkyWater's layout of the NAND gate cell, ${cellW} by ${cellH} micrometres, seen from above. Two vertical strips of polysilicon, input B on the left and A on the right, each cross two strips of diffusion: the p-type one at the top, inside the n-well, and the n-type one at the bottom. The four crossings are the four transistors. Local interconnect, joined to them by contacts, makes the output Y between the two strips and ties the outer ends to the VPWR rail at the top and the VGND rail at the bottom, which are metal 1.`}
+					xmlns="http://www.w3.org/2000/svg"
+				>
+					<defs>
+						<pattern id="lg-li1-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+							<rect class="lg-li1-wash" width="5" height="5" />
+							<line class="lg-li1-line" x1="0" y1="0" x2="0" y2="5" />
+						</pattern>
+					</defs>
+					<path class="ly-nwell" d={d('nwell')} />
+					<rect class="ly-cell" {...cell} />
+					<path class="ly-diff" d={d('diff')} />
+					<path class="ly-poly" d={d('poly')} />
+					{gates.map((g) => <rect class="ly-gate" {...g} />)}
+					<path class="ly-li1" d={d('li1')} />
+					<path class="ly-met1" d={d('met1')} />
+					<path class="ly-cut" d={d('licon1') + d('mcon')} />
+					{
+						onCell.map((l) => (
+							<text class="lg-name lg-halo" x={l.x} y={l.y} text-anchor="middle">
+								{l.t}
+							</text>
+						))
+					}
+					{
+						beside.map((b) => (
+							<text class={b.cls} x={side} y={b.y}>
+								{b.t}
+							</text>
+						))
+					}
+					<path class="wire" d={`M${bar.x},${bar.y - 4}V${bar.y + 4}M${bar.x},${bar.y}H${bar.x + S}M${bar.x + S},${bar.y - 4}V${bar.y + 4}`} />
+					<text class="lg-val" x={bar.x + S + 8} y={bar.y + 4.5}>1 µm</text>
+				</svg>
+				<ul class="lg-legend">
+					<li><span class="sw sw-nwell"></span>n-well</li>
+					<li><span class="sw sw-diff"></span>diffusion</li>
+					<li><span class="sw sw-poly"></span>polysilicon</li>
+					<li><span class="sw sw-gate"></span>gate: a transistor</li>
+					<li><span class="sw sw-li1"></span>local interconnect</li>
+					<li><span class="sw sw-met1"></span>metal 1</li>
+					<li><span class="sw sw-cut"></span>contact</li>
+				</ul>
+				<p class="lg-credit">{credit}</p>
+			</div>
+		</div>
+	</div>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+	.lg-fig {
+		/* The layer colours: light diffusion under a darker polysilicon, so the two differ in lightness as well as hue. */
+		--ly-nwell: #f2ecda;
+		--ly-nwell-edge: #b9a674;
+		--ly-diff: #b7dfbd;
+		--ly-diff-edge: #4c9a5c;
+		--ly-poly: #d9483c;
+		--ly-gate: #7d1f18;
+		--ly-li1: #6f47a8;
+		--ly-met1: #2a5bd7;
+		--ly-cut: #1b1b19;
+		margin: 2.25rem 0 2.75rem;
+	}
+	.lg-bar {
+		margin-bottom: 0.55rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		line-height: 1.3;
+		text-transform: uppercase;
+	}
+	.lg-plate {
+		padding: clamp(0.75rem, 1.6vw, 1.25rem);
+		border: 1px solid var(--rule);
+		background: var(--plate);
+	}
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.5;
+	}
+	/* One tile per row, at most 16rem wide, on phones; three side by side from 40rem, each about 190 px wide. Every
+	   SVG is 200 units wide and its smallest text 12 units, so text stays at 11 px or more either way. */
+	.lg-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.75rem;
+		max-width: 16rem;
+		margin-inline: auto;
+	}
+	@media (min-width: 40rem) {
+		.lg-grid {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 1.25rem;
+			max-width: none;
+		}
+	}
+	.lg-head {
+		margin: 0 0 0.6rem;
+		padding-bottom: 0.4rem;
+		border-bottom: 1px solid var(--rule);
+		color: var(--ink);
+		font-family: var(--sans);
+		font-size: 0.875rem;
+		font-weight: 600;
+		line-height: 1.35;
+	}
+	.lg-num {
+		display: inline-block;
+		min-width: 1.35em;
+		color: var(--accent);
+		font-family: var(--mono);
+	}
+	.lg-job {
+		display: block;
+		padding-left: 1.35em;
+		color: var(--ink-3);
+		font-size: var(--fs-small);
+		font-weight: 400;
+	}
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		overflow: visible;
+	}
+	.wire,
+	.part,
+	.thick,
+	.rule {
+		fill: none;
+		stroke: var(--ink);
+		stroke-width: 1.6;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+	.part {
+		stroke-width: 1.8;
+	}
+	.thick {
+		stroke-width: 3.2;
+	}
+	.rule {
+		stroke: var(--ink-3);
+		stroke-width: 1;
+	}
+	.dot {
+		fill: var(--ink);
+	}
+	.pin-dot {
+		fill: var(--plate);
+		stroke: var(--ink);
+		stroke-width: 1.4;
+	}
+	.lg-name {
+		fill: var(--ink);
+		font-family: var(--mono);
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.lg-cell {
+		fill: var(--ink-2);
+		font-family: var(--mono);
+		font-size: 13px;
+	}
+	.lg-out {
+		fill: var(--ink);
+		font-weight: 600;
+	}
+	.lg-zero {
+		fill: var(--accent);
+	}
+	.lg-hi {
+		fill: var(--accent-wash);
+	}
+	.lg-kind {
+		fill: var(--ink);
+		font-family: var(--sans);
+		font-size: 12.5px;
+		font-weight: 600;
+	}
+	.lg-val {
+		fill: var(--ink-2);
+		font-family: var(--sans);
+		font-size: 12.5px;
+	}
+	.lg-note {
+		fill: var(--ink-3);
+		font-family: var(--sans);
+		font-size: 12px;
+	}
+	.lg-mono {
+		font-family: var(--mono);
+	}
+	.lg-halo {
+		paint-order: stroke;
+		stroke: var(--plate);
+		stroke-width: 3.5px;
+		stroke-linejoin: round;
+	}
+	/* The layout's layers, bottom to top. */
+	.ly-nwell {
+		fill: var(--ly-nwell);
+		stroke: var(--ly-nwell-edge);
+		stroke-width: 1;
+	}
+	.ly-cell {
+		fill: none;
+		stroke: var(--ink-3);
+		stroke-width: 1;
+		stroke-dasharray: 4 3;
+	}
+	.ly-diff {
+		fill: var(--ly-diff);
+		stroke: var(--ly-diff-edge);
+		stroke-width: 1;
+	}
+	.ly-poly {
+		fill: var(--ly-poly);
+		fill-opacity: 0.8;
+	}
+	.ly-gate {
+		fill: var(--ly-gate);
+	}
+	.ly-li1 {
+		fill: url(#lg-li1-hatch);
+		stroke: var(--ly-li1);
+		stroke-width: 1;
+	}
+	.lg-li1-wash {
+		fill: var(--ly-li1);
+		fill-opacity: 0.1;
+	}
+	.lg-li1-line {
+		stroke: var(--ly-li1);
+		stroke-width: 1.2;
+	}
+	.ly-met1 {
+		fill: var(--ly-met1);
+		fill-opacity: 0.2;
+		stroke: var(--ly-met1);
+		stroke-width: 1;
+	}
+	.ly-cut {
+		fill: var(--ly-cut);
+	}
+	.lg-legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem 0.9rem;
+		margin: 0.75rem 0 0;
+		padding: 0;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: 0.75rem;
+		line-height: 1.3;
+		list-style: none;
+	}
+	.lg-legend li {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		margin: 0;
+	}
+	.sw {
+		flex: none;
+		width: 0.85rem;
+		height: 0.85rem;
+		border: 1px solid transparent;
+	}
+	.sw-nwell {
+		border-color: var(--ly-nwell-edge);
+		background: var(--ly-nwell);
+	}
+	.sw-diff {
+		border-color: var(--ly-diff-edge);
+		background: var(--ly-diff);
+	}
+	.sw-poly {
+		background: color-mix(in srgb, var(--ly-poly) 80%, white);
+	}
+	.sw-gate {
+		background: var(--ly-gate);
+	}
+	.sw-li1 {
+		border-color: var(--ly-li1);
+		background: repeating-linear-gradient(45deg, var(--ly-li1) 0 1px, color-mix(in srgb, var(--ly-li1) 10%, white) 1px 3.5px);
+	}
+	.sw-met1 {
+		border-color: var(--ly-met1);
+		background: color-mix(in srgb, var(--ly-met1) 20%, white);
+	}
+	.sw-cut {
+		width: 0.6rem;
+		height: 0.6rem;
+		margin-inline: 0.125rem;
+		background: var(--ly-cut);
+	}
+	.lg-credit {
+		margin: 0.6rem 0 0;
+		color: var(--ink-3);
+		font-family: var(--sans);
+		font-size: 0.75rem;
+		line-height: 1.4;
+	}
+	@media (max-width: 47.99rem) {
+		:global(.prose) > .lg-fig {
+			margin-inline: calc(-1 * var(--gutter));
+		}
+		.lg-bar,
+		figcaption {
+			padding-inline: var(--gutter);
+		}
+		.lg-plate {
+			border-inline: 0;
+		}
+	}
+</style>

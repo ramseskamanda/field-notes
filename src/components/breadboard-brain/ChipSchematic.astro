@@ -1,0 +1,229 @@
+---
+// Part 6: a transistor-level schematic (the axon-hillock, the DPI neuron or Pavlov's weight circuit), drawn from
+// site/src/lib/chip-schematics.ts as tiles joined by named nets, as Part 0's LifSchematic. sim/check_schematic_06.py
+// checks every part, bias and connection drawn there against the circuit's netlist in circuits/06-analog/.
+import { SCHEMATICS, allWires, drawNamed, drawPart, junctions } from '../../lib/chip-schematics';
+
+interface Props {
+	circuit: 'axon-hillock' | 'dpi-neuron' | 'weight';
+	caption?: string;
+	/** Draw one tile in the accent and fade the others; leave out to draw all alike. */
+	highlight?: number;
+}
+const { circuit, caption, highlight } = Astro.props;
+const sch = SCHEMATICS[circuit];
+const tiles = sch.tiles.map((t) => ({
+	...t,
+	drawn: t.parts.map(drawPart),
+	named: t.nets.map(drawNamed),
+	wirePaths: allWires(t).map((w) => 'M' + w.map((p) => `${p[0]},${p[1]}`).join('L')),
+	dots: junctions(t),
+}));
+---
+
+<figure class="c6-fig">
+	<div class="c6-bar"><span>{sch.heading}</span></div>
+	<div class="c6-plate">
+		<div class="c6-grid">
+			{
+				tiles.map((t) => (
+					<div class:list={['c6-tile', highlight && (highlight === t.n ? 'c6-on' : 'c6-off')]}>
+						<p class="c6-head">
+							<span class="c6-num">{t.n}</span> {t.title} <span class="c6-job">· {t.job}</span>
+						</p>
+						<svg viewBox={`0 ${t.top ?? 0} ${t.w} ${t.h - (t.top ?? 0)}`} role="img" aria-label={`${t.title}: ${t.job}.`} xmlns="http://www.w3.org/2000/svg">
+							{t.wirePaths.map((d) => (
+								<path class="wire" d={d} />
+							))}
+							{t.drawn.map((p) => (
+								<>
+									<path class="part" d={p.part} />
+									{p.thick && <path class="thick" d={p.thick} />}
+								</>
+							))}
+							{t.named.map((n) => (
+								<path class={n.cls} d={n.d} />
+							))}
+							{t.dots.map((p) => (
+								<circle class="dot" cx={p[0]} cy={p[1]} r="3" />
+							))}
+							{t.drawn.flatMap((p) => p.text).concat(t.named.flatMap((n) => n.texts)).map((x) => (
+								<text class={`c6-${x.cls}`} x={x.x} y={x.y} text-anchor={x.a}>
+									{x.t}
+									{x.sub && (
+										<tspan baseline-shift="sub" font-size="0.72em">
+											{x.sub}
+										</tspan>
+									)}
+									{x.after}
+								</text>
+							))}
+							{(t.notes ?? []).map((x) => (
+								<text class={`c6-${x.cls ?? 'note'}`} x={x.x} y={x.y} text-anchor={x.a ?? 'start'}>
+									{x.t}
+								</text>
+							))}
+						</svg>
+					</div>
+				))
+			}
+		</div>
+	</div>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+	.c6-fig {
+		margin: 2.25rem 0 2.75rem;
+	}
+	.c6-bar {
+		margin-bottom: 0.55rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		line-height: 1.3;
+		text-transform: uppercase;
+	}
+	.c6-plate {
+		padding: clamp(0.75rem, 1.6vw, 1.25rem);
+		border: 1px solid var(--rule);
+		background: var(--plate);
+	}
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.5;
+	}
+	/* One tile per row, at most 28rem wide, so labels stay at 11 px or more; two per row on wide screens, where the
+	   figure runs into the notes margin as the live circuits do. */
+	.c6-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.75rem;
+		max-width: 28rem;
+		margin-inline: auto;
+	}
+	@media (min-width: 78rem) {
+		:global(.prose) > .c6-fig {
+			grid-column: text-start / margin-end;
+		}
+		.c6-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 1.5rem 2.25rem;
+			max-width: none;
+		}
+	}
+	.c6-tile {
+		transition: opacity 160ms ease;
+	}
+	.c6-off {
+		opacity: 0.35;
+	}
+	.c6-head {
+		margin: 0 0 0.35rem;
+		padding-bottom: 0.4rem;
+		border-bottom: 1px solid var(--rule);
+		color: var(--ink);
+		font-family: var(--sans);
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+	.c6-num {
+		display: inline-block;
+		min-width: 1.35em;
+		color: var(--accent);
+		font-family: var(--mono);
+	}
+	.c6-job {
+		color: var(--ink-3);
+		font-weight: 400;
+	}
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		overflow: visible;
+	}
+	.wire,
+	.part,
+	.thick {
+		fill: none;
+		stroke: var(--ink);
+		stroke-width: 1.6;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+	.part {
+		stroke-width: 1.8;
+	}
+	.thick {
+		stroke-width: 3.2;
+	}
+	.c6-on .part,
+	.c6-on .thick {
+		stroke: var(--accent);
+	}
+	.dot {
+		fill: var(--ink);
+	}
+	.pin-dot {
+		fill: var(--plate);
+		stroke: var(--ink);
+		stroke-width: 1.4;
+	}
+	.flag {
+		fill: var(--accent-wash);
+		stroke: var(--accent);
+		stroke-width: 1.2;
+	}
+	.c6-flag {
+		fill: var(--accent);
+		font-family: var(--mono);
+		font-size: 12.5px;
+		font-weight: 600;
+	}
+	.c6-name {
+		fill: var(--ink);
+		font-family: var(--mono);
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.c6-val {
+		fill: var(--ink-2);
+		font-family: var(--sans);
+		font-size: 12.5px;
+	}
+	.c6-bias,
+	.c6-rail {
+		fill: var(--ink-2);
+		font-family: var(--sans);
+		font-size: 12.5px;
+	}
+	.c6-node {
+		fill: var(--ink-3);
+		font-family: var(--mono);
+		font-size: 12px;
+		font-style: italic;
+	}
+	.c6-note {
+		fill: var(--ink-3);
+		font-family: var(--sans);
+		font-size: 12.5px;
+	}
+	@media (max-width: 47.99rem) {
+		:global(.prose) > .c6-fig {
+			margin-inline: calc(-1 * var(--gutter));
+		}
+		.c6-bar,
+		figcaption {
+			padding-inline: var(--gutter);
+		}
+		.c6-plate {
+			border-inline: 0;
+		}
+	}
+</style>

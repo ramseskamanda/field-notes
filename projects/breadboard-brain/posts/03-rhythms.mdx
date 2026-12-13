@@ -21,7 +21,7 @@ import MotifDiagram from '../site/src/components/MotifDiagram.astro';
 
 **How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The equations, the part values and the measured numbers sit in blocks marked *Technical*, closed by default: open them if you want the details, skip them if you don't.
 
-The method is part 1's and part 2's. Every circuit implements a published model, simulated in Python before anything was built. What "it works" means was written down, with numbers and tolerances, before each circuit existed. Each circuit runs in three simulators with the same parts and values: [Falstad's CircuitJS](https://www.falstad.com/circuit/) for the live versions on this page, [ngspice](https://ngspice.sourceforge.io/) for the measurements, and [de:volt](https://sim.devoltapp.com/) for the breadboards. An AI coding agent (Claude Code) did most of the engineering and checking; I made the calls. Two criteria changed along the way, and one circuit misses one criterion; all three are [at the end of this post](#how-i-checked-all-this).
+The method is part 1's and part 2's. Every circuit implements a published model, simulated in Python before anything was built. What "it works" means was written down, with numbers and tolerances, before each circuit existed. Each circuit runs in three simulators with the same parts and values: [Falstad's CircuitJS](https://www.falstad.com/circuit/) for the live versions on this page, [ngspice](https://ngspice.sourceforge.io/) for the measurements, and [de:volt](https://sim.devoltapp.com/) for the breadboards. Two criteria changed along the way, and one circuit misses one criterion; all three are [at the end of this post](#how-i-checked-all-this).
 
 <NotBuiltYet />
 
@@ -89,9 +89,11 @@ A **Tiring** switch decides whether the synapses tire. Off, it ties each stock t
 <Circuit
 	file="circuits/03-rhythms/halfcentre.txt"
 	title="Two neurons take turns: two integrate-and-fire neurons, each inhibiting the other through a synapse that can tire"
-	caption="With Tiring off, B wins: it fires about five times a second, and A stays quiet. Close Tiring: after one long burst, they take turns, four spikes each. Reset starts both neurons at the same level, and then they fire in lockstep for ever, so reload the page instead."
-	height={900}
+	caption="Each box is a circuit an earlier part showed in full: the neurons are part 1's, the synapses part 2's. With Tiring off, B wins: it fires about five times a second, and A stays quiet. Close Tiring: after one long burst, they take turns, four spikes each. Reset starts both neurons at the same level, and then they fire in lockstep for ever, so reload the page instead."
+	height={640}
 />
+
+![Two neurons take turns, on breadboards](../journal/2026-12-13-compact-boards/halfcentre.svg "The same circuit on two breadboards. Above: neuron A on the left and neuron B on the right. Below, from the left: the Tiring switch, the synapse from A to B, the resistor and diode of a start pulse, and the synapse from B to A. In each synapse the two capacitors standing across the channel are the stock and the second, empty one; the three switches above them tie the stock to 5 V when Tiring is off, share the charge and empty it; the op-amp and the transistor beside it turn the release into a current. The two 30 µA sources stand below the boards with the start pulse, which lifts B once so that B fires first. The long wire round the left joins the second synapse to neuron A. Drawn from the board's de:volt file.")
 
 ### How close it gets
 
@@ -192,8 +194,8 @@ Each neuron has a **Kick** button, which pulls its voltage down while held: the 
 <Circuit
 	file="circuits/03-rhythms/motif.txt"
 	title="Three neurons, five rhythms: three FitzHugh–Nagumo neurons, each inhibiting the other two through an optocoupler"
-	caption="Each neuron's LED is lit while it is active. Hold a Kick button for a moment to push that neuron back, and wait half a minute: the three settle into another rhythm. Open Both-ways and only one wave is left. The kicks that work depend on when in the cycle you press; it takes a few tries."
-	height={1100}
+	caption="Cell 1 is drawn in full, a frame to each stage. Cells 2 and 3 are the same circuit, each in a box with its Kick button, its lamp and its diode staircase beside it. Each neuron's LED is lit while it is active. Hold a Kick button for a moment to push that neuron back, and wait half a minute: the three settle into another rhythm. Open Both-ways and only one wave is left. The kicks that work depend on when in the cycle you press; it takes a few tries."
+	height={1000}
 />
 
 ### How close it gets
@@ -233,7 +235,9 @@ This is the neural version of the *ring oscillator* every electronics student me
 
 ### On a breadboard
 
-de:volt runs the whole three-neuron board, 138 parts on four breadboards, at about 85% of real time. A simulator has no noise, so three identical neurons started identically would stay in step for ever. The breadboard version therefore holds neurons 2 and 3 down for half a second and nine tenths of a second after power-up, and from there it settles into the wave 1, 2, 3; with Both-ways open, into the wave 1, 3, 2.
+de:volt runs the whole three-neuron circuit, 134 parts on three breadboards. On its first layout, on four boards, it ran at about 85% of real time. A simulator has no noise, so three identical neurons started identically would stay in step for ever. The breadboard version therefore holds neurons 2 and 3 down for half a second and nine tenths of a second after power-up, and from there it settles into the wave 1, 2, 3; with Both-ways open, into the wave 1, 3, 2.
+
+![Three neurons, five rhythms, on breadboards](../journal/2026-12-13-compact-boards/motif.svg "The three-neuron circuit on three breadboards, one neuron to a board. On each, from the left: the staircase of diodes round the Kick button, the two op-amp chips of the negative resistor and the recovery with the differential pair and its tail beside them, the comparator, and the neuron's two outgoing optocouplers with its LED. The top board also holds the op-amp that makes the 2.5 V and 1.0 V references, and the bottom board the Both-ways switch. To the left: each neuron's current source, and the two pulses that hold neurons 2 and 3 down at power-up. The wires between the boards carry the six synapses, the references and the supply. Drawn from the board's de:volt file.")
 
 <Details summary="de:volt against ngspice">
 
@@ -290,3 +294,5 @@ Part 4 is a side quest: a breadboard brain plays a game.
 - **Three neurons:** Collens, Pusuluri, Kelley, Knapper, Xing, Basodi, Alacam & Shilnikov 2020, [Chaos 30:072101](https://doi.org/10.1063/5.0011374). Wojcik, Schwabedal, Clewley & Shilnikov 2014, [PLoS ONE 9:e92918](https://doi.org/10.1371/journal.pone.0092918). Zang, Liu, Helson & Kumar 2024, [eLife 12:RP88777](https://doi.org/10.7554/eLife.88777).
 - **FitzHugh–Nagumo:** FitzHugh 1961, [Biophys J 1:445–466](https://doi.org/10.1016/S0006-3495(61)86902-6). Nagumo, Arimoto & Yoshizawa 1962, [Proc IRE 50:2061–2070](https://doi.org/10.1109/JRPROC.1962.288235).
 - **Tools:** [Falstad CircuitJS](https://www.falstad.com/circuit/) (GPL-2.0), [ngspice](https://ngspice.sourceforge.io/), [de:volt](https://sim.devoltapp.com/).
+
+*Updated 13 December 2026: the three-neuron circuit now fits three virtual breadboards where it took four, and the two neurons that take turns fit two where they took four. Both boards are now shown, drawn from their de:volt files. The circuits are unchanged; de:volt's readings quoted above, and its speed, were taken on the first layouts. The earlier count of 138 parts included the four boards themselves. The two live circuits are redrawn with boxes, frames and wires in place of most name tags. They are the same circuits, part for part, and in CircuitJS their spikes fall within 0.5 ms of the first drawings', on which the CircuitJS readings above were taken. In the three-neuron circuit the diode staircases of cells 2 and 3 stay outside their boxes: CircuitJS runs diodes slightly differently inside a box, and the rhythm's timing depends on them.*

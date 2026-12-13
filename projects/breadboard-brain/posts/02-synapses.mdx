@@ -20,7 +20,7 @@ import NotBuiltYet from '../site/src/components/NotBuiltYet.astro';
 
 **How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The equations, the part values and the measured numbers sit in blocks marked *Technical*, closed by default: open them if you want the details, skip them if you don't.
 
-The method is part 1's. Every circuit implements a published model, simulated in Python with the paper's parameters before anything was built. What "it works" means was written down, with numbers and tolerances, before each circuit existed. Each circuit runs in three simulators with the same parts and values: [Falstad's CircuitJS](https://www.falstad.com/circuit/) for the live versions on this page, [ngspice](https://ngspice.sourceforge.io/) for the measurements, and [de:volt](https://sim.devoltapp.com/) for the breadboards. An AI coding agent (Claude Code) did most of the engineering and checking; I made the calls. Two of the criteria changed along the way, with the reasons [at the end of this post](#how-i-checked-all-this).
+The method is part 1's. Every circuit implements a published model, simulated in Python with the paper's parameters before anything was built. What "it works" means was written down, with numbers and tolerances, before each circuit existed. Each circuit runs in three simulators with the same parts and values: [Falstad's CircuitJS](https://www.falstad.com/circuit/) for the live versions on this page, [ngspice](https://ngspice.sourceforge.io/) for the measurements, and [de:volt](https://sim.devoltapp.com/) for the breadboards. Two of the criteria changed along the way, with the reasons [at the end of this post](#how-i-checked-all-this).
 
 <NotBuiltYet />
 
@@ -67,7 +67,7 @@ $$
 
 so the response times the rate, the total delivered per second, is the same whatever the rate (their Fig. 2B). I took the limiting frequency to be where the exact steady state comes within 10% of the 1/f line, as Markram, Wang and Tsodyks did a year later ([Markram et al. 1998](https://doi.org/10.1073/pnas.95.9.5323)); with the Fig. 1B values it is 11.3 Hz. That depression signals changes in rate is in Tsodyks and Markram's Figs. 2C and 4.
 
-Before building anything, I simulated the model with the paper's values. Five spikes into a 23 Hz train the response is down to 7.7% of the first, and a spike 500 ms after the train is back to 48%. The iterated rule above and the full model it comes from (the paper's corrected Eq. 1) agree within 1%.
+Before building anything, I simulated the model with the paper's values. By the fifth spike of a 23 Hz train the response is down to 8.6% of the first, and it settles at 7.7%; a spike 500 ms after the train is back to 48%. The iterated rule above and the full model it comes from (the paper's corrected Eq. 1) agree within 1%.
 
 </Details>
 
@@ -82,8 +82,8 @@ Below, neuron A from part 1 drives the synapse at about 4 spikes a second, and n
 <Circuit
 	file="circuits/02-synapses/tiring-synapse.txt"
 	title="A synapse that tires: two integrate-and-fire neurons joined by a charge-sharing synapse"
-	caption="A fires at about 4 Hz. Its first spike fires B; after that the synapse is spent, and B stays quiet. Slide A's drive below 25 µA for twenty seconds to let the synapse refill, then back up: B fires again, once. Reset empties every capacitor, so after a Reset the synapse starts spent and needs about 20 s to refill."
-	height={760}
+	caption="A and B are part 1's neuron, each drawn as a box with its lamp beside it; the synapse between them is drawn in full. A fires at about 4 Hz. Its first spike fires B; after that the synapse is spent, and B stays quiet. Slide A's drive below 25 µA for twenty seconds to let the synapse refill, then back up: B fires again, once. Reset empties every capacitor, so after a Reset the synapse starts spent and needs about 20 s to refill."
+	height={640}
 />
 
 <Details summary="The circuit, part by part">
@@ -102,7 +102,7 @@ So each spike spends a fixed fraction $U$ of what was there, with no multiplier 
 - $C_x$ = 1 µF and $C_s$ = two 1 µF in parallel, so $U$ = 2/3 (the paper's 0.67).
 - $R_{\text{rec}}$ = 8.2 MΩ, so $\tau_{\text{rec}}$ = 8.2 s: the paper's 800 ms, ten times slower, rounded to a standard resistor value.
 - Two analog switches (a CD4066): one joins $C_s$ to $C_x$ during each spike, and the other, driven by the inverted spike, empties $C_s$ through 1 kΩ between spikes.
-- An op-amp (MCP6002) buffers the shared voltage, and a second one, wired as a current pump, turns it into a current into the next neuron.
+- An op-amp (MCP6002) buffers the shared voltage, and a second one, wired as a current pump, turns it into a current into the next neuron. The pump's four resistors (two of 20 kΩ, two of 10 kΩ) should be 0.1% parts: see the caveats below.
 
 </Details>
 
@@ -130,12 +130,13 @@ Driven at different steady rates, it follows the 1/f law: above about one spike 
 
 </Details>
 
-![The tiring synapse on three breadboards](../journal/2026-12-08-devolt-synapses/devolt/tiring-3d.webp "The same circuit on three breadboards. Neuron A on top, with the bench supply and the current source that drives it; the synapse in the middle, with the three red film capacitors (the stock, and the pair it shares its charge with), the switches, and the MCP6002 that turns each release into a current; neuron B below, with its own bias source. Rendered in de:volt; 3D part models adapted from the KiCad library, CC BY-SA 4.0.")
+![The tiring synapse on one breadboard](../journal/2026-12-13-compact-boards/tiring-synapse.svg "The same circuit on one 830-hole breadboard. Neuron A on the left, with the current source that drives it; the synapse in the middle, with the three film capacitors standing across the channel (the stock, and the pair it shares its charge with), the two switches, the inverter and the MCP6002 that turns each release into a current; neuron B on the right, with its own bias source. Drawn from the board's de:volt file.")
 
 <Aside kind="caveat">
 - **Only depression.** Many synapses also *facilitate*: the share each spike releases grows for a while after a spike ([Markram et al. 1998](https://doi.org/10.1073/pnas.95.9.5323)). Doing both at once needs the circuit to multiply two quantities, which two capacitors sharing charge can't do. Here the share is fixed at two thirds.
 - **A simplified version of the model.** The circuit follows the model's spike-to-spike rule, which leaves out the few milliseconds that used resources spend inactive before they start to recover. At 23 Hz that changes each response by less than 1%.
 - **A slightly slower refill during each spike.** While the two capacitors are joined, the resistor has three times as much to refill. At 4 Hz that leaves the steady state 1.2% low.
+- **The current pump needs matched resistors.** The pump that turns each release into a current is a pure current source only if its four resistors are matched. With ordinary 5% resistors it also puts an unwanted resistance across the next neuron's membrane, typically about half a megohm and of either sign, beside the membrane's own 100 kΩ. That moves the neuron's firing threshold by more than a tenth on three boards in four, and on about a third of boards neuron B, which waits just under its threshold, would fire with no input at all. With 0.1% resistors the effect is gone. The simulations use exact values, so they don't show it; a real build should use 0.1% parts for these four.
 - **Depletion is one cause among several.** Depression is usually put down to running out of ready vesicles, but it can also come from feedback onto the terminal and from receptors in the next cell that stop responding for a while ([Zucker & Regehr 2002](https://doi.org/10.1146/annurev.physiol.64.092501.114547)). The model, and this circuit, care only about the arithmetic.
 </Aside>
 
@@ -210,20 +211,20 @@ Each piece of that rule is a piece of the circuit:
 - **The traces.** Each is a 2.2 µF capacitor. Pre's spike resets Pre's to 0 V and Post's spike resets Post's to 5 V, through a low-leakage analog switch; each then relaxes back to mid-rail (2.5 V) through a resistor: 75 kΩ for Pre, so $\tau_+$ = 165 ms, and 150 kΩ for Post, so $\tau_-$ = 330 ms. Those are Bi and Poo's 16.8 and 33.7 ms, slowed ten times, to standard part values. An op-amp follower buffers each trace.
 - **The weight** is the voltage on a 1 µF capacitor in an inverting op-amp integrator referenced to mid-rail (2.5 V), as in Pavlov's neuron. An input below mid-rail makes the weight rise and one above makes it fall: that is why Pre's spike resets Pre's trace to 0 V and Post's resets Post's to 5 V.
 - **The gates.** During each 10 ms Post spike, an analog switch connects Pre's buffered trace through $R_+$ = 390 kΩ to the integrator, so the weight rises in proportion to how far the trace still is from mid-rail. During each Pre spike, a second switch connects Post's trace through $R_-$ = 1.1 MΩ, and the weight falls. The ratio $R_-/R_+$ = 2.8 sets $A_+/A_-$.
-- **The effect on Post.** During each Pre spike, a Howland current pump pushes $w$/33 kΩ into Post's membrane.
+- **The effect on Post.** During each Pre spike, a Howland current pump pushes $w$/33 kΩ into Post's membrane. Its four resistors should be 0.1% parts.
 - **Fast** closes two CD4066 switches that put 43 kΩ beside $R_+$ and 120 kΩ beside $R_-$, about ten times the step on both sides.
 
 The traces are read *linearly*, through a switch, so the window is exponential by construction. The one published STDP circuit built from discrete parts that I found compares its traces against transistor thresholds instead, which makes its window step-shaped or straight-sided ([d'Hollande et al. 2026](https://doi.org/10.1088/2634-4386/ae943a)).
 
 </Details>
 
-**Train it yourself.** The buttons are at the top left of the circuit. Turn **Fast** on. Tap **Pre**, then **Post** about a quarter of a second later, five times, a couple of seconds apart: the weight climbs, and Pre's bump in Post's voltage grows. Then tap **Post** first and **Pre** after: the weight comes back down.
+**Train it yourself.** The Pre and Post buttons are in the circuit's top row, each beside its neuron, and the Fast switch is at the top right. Turn **Fast** on. Tap **Pre**, then **Post** about a quarter of a second later, five times, a couple of seconds apart: the weight climbs, and Pre's bump in Post's voltage grows. Then tap **Post** first and **Pre** after: the weight comes back down.
 
 <Circuit
 	file="circuits/02-synapses/stdp-synapse.txt"
 	title="Order matters: an STDP synapse between two integrate-and-fire neurons, with Pre and Post buttons"
-	caption="Tap Pre, then Post a moment later: the weight rises. Tap Post, then Pre: it falls. The closer the two taps, the bigger the step. With Fast off, the circuit runs at Bi and Poo's rate and each pairing moves the weight about ten times less."
-	height={1000}
+	caption="Pre and Post are part 1's neuron, each a box with its tap button and its lamp beside it; the synapse fills the frames below. Tap Pre, then Post a moment later: the weight rises. Tap Post, then Pre: it falls. The closer the two taps, the bigger the step. With Fast off, the circuit runs at Bi and Poo's rate and each pairing moves the weight about ten times less."
+	height={900}
 />
 
 ### How close it gets
@@ -245,7 +246,7 @@ Training and untraining work as the rule says. Five taps in one order make Pre's
 
 </Details>
 
-![The STDP synapse on four breadboards](../journal/2026-12-08-devolt-synapses/devolt/stdp-3d.webp "The same circuit on four breadboards. Pre on top, with the bench supply. Below it, the traces board: the Pre and Post buttons and the Fast slide switch on the left, then the two trace capacitors and the weight capacitor (red) with two MCP6002s. Then the weight board: the switches that raise and lower the weight and set its speed, and the MCP6002 that pushes Pre's bump into Post. Post at the bottom. Rendered in de:volt; 3D part models adapted from the KiCad library, CC BY-SA 4.0.")
+![The STDP synapse on two breadboards](../journal/2026-12-13-compact-boards/stdp-synapse.svg "The same circuit on two breadboards. Above: Pre on the left and Post on the right, each with its button and the button's kick circuit to its left. Below, the synapse, from the left: the Fast switch, Pre's trace and its buffer, the resistors that set the two rates with the gate that lowers the weight, the integrator, Post's trace, the weight's capacitor with the gate that raises it, and the current pump that pushes Pre's bump into Post. Drawn from the board's de:volt file.")
 
 ### Why Pre must not fire Post
 
@@ -276,6 +277,7 @@ The weight is charge on a capacitor, and charge leaks away. The capacitor itself
 - **The weight changes by the same step whatever its value.** In Bi and Poo's data, strengthening shrank as a connection got stronger (their Fig. 5); weakening didn't. The circuit's steps are the same size until the weight reaches the supply voltage.
 - **Pairs, not triplets.** At higher pairing rates, real synapses don't follow the pair rule: with more pairs per second, strengthening grows, where the pair rule predicts it should shrink ([Pfister & Gerstner 2006](https://doi.org/10.1523/JNEUROSCI.1425-06.2006)). At Bi and Poo's one pairing a second the two agree.
 - **The conditions matter.** Bi and Poo's dish had 3 mM calcium. At the 1.3–1.5 mM found in the brain, single pairings at hippocampal synapses change nothing, and plasticity needs bursts or higher rates ([Inglebert et al. 2020](https://doi.org/10.1073/pnas.2013663117)). STDP is a real and reproducible rule in the conditions where it was found, and one of several the brain uses.
+- **The current pump needs matched resistors,** as in the tiring synapse. With 5% parts it would move Post's firing threshold by more than a tenth on more than half of boards; with 0.1% parts the effect is gone.
 - **Leakage is the weak point on a real board,** as in part 1: a real build needs a switch with a guaranteed low leakage, and should measure the droop.
 </Aside>
 
@@ -311,3 +313,5 @@ Part 3 puts these synapses between neurons: two that take turns, and three that 
 - **STDP:** Hebb 1949, *The Organization of Behavior* (Wiley). Gerstner, Kempter, van Hemmen & Wagner 1996, [Nature 383:76–78](https://doi.org/10.1038/383076a0). Markram, Lübke, Frotscher & Sakmann 1997, [Science 275:213–215](https://doi.org/10.1126/science.275.5297.213). Bi & Poo 1998, [J Neurosci 18:10464–10472](https://doi.org/10.1523/JNEUROSCI.18-24-10464.1998). Bi & Poo 2001, [Annu Rev Neurosci 24:139–166](https://doi.org/10.1146/annurev.neuro.24.1.139). Morrison, Diesmann & Gerstner 2008, [Biol Cybern 98:459–478](https://doi.org/10.1007/s00422-008-0233-1). Pfister & Gerstner 2006, [J Neurosci 26:9673–9682](https://doi.org/10.1523/JNEUROSCI.1425-06.2006). Inglebert, Aljadeff, Brunel & Debanne 2020, [PNAS 117:33639–33648](https://doi.org/10.1073/pnas.2013663117).
 - **Circuits:** d'Hollande, Schneegans, Wang & Rozenberg 2026, [Neuromorph Comput Eng 6:034015](https://doi.org/10.1088/2634-4386/ae943a). Texas Instruments, [TMUX1112](https://www.ti.com/product/TMUX1112) data sheet (SCDS408C). Analog Devices, ADG2712 data sheet (Rev. 0).
 - **Tools:** [Falstad CircuitJS](https://www.falstad.com/circuit/) (GPL-2.0), [ngspice](https://ngspice.sourceforge.io/), [de:volt](https://sim.devoltapp.com/).
+
+*Corrected 13 December 2026: by the model's own rule the fifth response of the 23 Hz train is 8.6% of the first; the post had given 7.7%, which is where the train settles. A caveat on the current pumps' resistor tolerance was added to both synapses. The tiring synapse and the STDP synapse are shown on more compact breadboards, one board where the first took three and two where the second took four; the circuits are unchanged, and de:volt's readings quoted above were taken on the first layouts. The two live circuits are redrawn too: each neuron is a box, each stage sits in a frame, and wires replace most of the name tags. They are the same circuits, part for part, and in CircuitJS their spikes fall within one time step of the first drawings', on which the CircuitJS readings above were taken.*

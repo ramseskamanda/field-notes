@@ -21,7 +21,7 @@ import FixedPointPavlov from '../site/src/components/FixedPointPavlov.astro';
 
 **How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The equations, the part values and the measured numbers sit in blocks marked *Technical*, closed by default: open them if you want the details, skip them if you don't.
 
-The method is the series' own. Before anything was built, a spec fixed what "it works" means: the digital neuron must equal a model of itself at every tick, and match part 1's own numbers within stated tolerances. An AI coding agent (Claude Code) did most of the engineering and checking; I made the calls. What changed along the way is [at the end](#how-i-checked-all-this).
+The method is the series' own. Before anything was built, a spec fixed what "it works" means: the digital neuron must equal a model of itself at every tick, and match part 1's own numbers within stated tolerances. What changed along the way is [at the end](#how-i-checked-all-this).
 
 <Aside kind="note" title="Simulated, on a real chip's layout">
 No board was bought for this part. Every circuit here ran in simulation, and was then laid out for a real chip, a Lattice iCE40 UltraPlus, by the same open tools you would use to program a board. A board would add a blinking LED; it would not change the design.
@@ -96,7 +96,7 @@ Floating-point Euler at the same step has an error of 0.12%: the rest comes from
 
 Why rounding down hurts more with smaller steps: it loses up to one last bit per step, half a bit on average, which is $2^{k-1}$ last bits of drive for a step of $\tau/2^k$. At 16 bits and $\tau/1024$ that is $2^{-7}$ of a threshold, 8% of the margin above rheobase at 1.1 times, which lengthens each interval by about 3%.
 
-The same pattern shows up in a study of fixed-point neuron solvers from the SpiNNaker team: in 16 bits, rounding down put a neuron's spikes far off their times, rounding at random kept them close, and rounding to nearest gave no spikes at all, because its steps underflowed ([Hopkins et al. 2020](https://doi.org/10.1098/rsta.2019.0052)).
+The same pattern shows up in a study of fixed-point neuron solvers from the SpiNNaker team: in 16 bits, rounding down put a neuron's spikes far off their times, rounding to nearest gave no spikes at all, because its steps underflowed, and rounding at random did best, though its spikes still came late ([Hopkins et al. 2020](https://doi.org/10.1098/rsta.2019.0052)).
 
 </Details>
 
@@ -342,3 +342,5 @@ The next shrink leaves digital behind: the same neuron as a handful of transisto
 - **Neurons on FPGAs:** Szczerek & Podobas, "A quarter of a century of neuromorphic architectures on FPGAs", [arXiv:2502.20415](https://arxiv.org/abs/2502.20415).
 - **Compilers:** Lattner et al. 2021, "MLIR", [CGO 2021](https://doi.org/10.1109/CGO51591.2021.9370308). [CIRCT](https://circt.llvm.org/) and its [talks](https://circt.llvm.org/talks/). Nigam, Thomas, Li & Sampson 2021, "Calyx", [ASPLOS 2021](https://doi.org/10.1145/3445814.3446712). Duarte et al. 2018, "hls4ml", [JINST 13:P07027](https://doi.org/10.1088/1748-0221/13/07/P07027); Dillon 2026, [Neuromorph Comput Eng 6:044017](https://doi.org/10.1088/2634-4386/aeb8ba). Umuroglu et al. 2017, "FINN", [FPGA '17](https://doi.org/10.1145/3020078.3021744). Chen et al. 2024, "Allo", [PLDI 2024](https://doi.org/10.1145/3656401). Ye et al. 2022, "ScaleHLS", [HPCA 2022](https://doi.org/10.1109/HPCA53966.2022.00060). Josipović, Ghosal & Ienne 2018, [FPGA '18](https://doi.org/10.1145/3174243.3174264). García Gener & Rollón de Pinedo 2026, "SNN-MLIR", [arXiv:2606.09213](https://arxiv.org/abs/2606.09213). Curzel et al. 2021, "SODA", [ICCAD 2021](https://doi.org/10.1109/ICCAD51958.2021.9643474). Plagwitz et al. 2024, "chisel-snn", [DSD 2024](https://doi.org/10.1109/DSD64264.2024.00032).
 - **Tools:** [Yosys](https://yosyshq.net/yosys/), [nextpnr](https://github.com/YosysHQ/nextpnr), [Project IceStorm](https://github.com/YosysHQ/icestorm), [Verilator](https://verilator.org/), [Icarus Verilog](https://steveicarus.github.io/iverilog/), [CIRCT](https://circt.llvm.org/), and [DigitalJS](https://github.com/tilk/digitaljs): Materzok 2019, ["DigitalJS: a visual Verilog simulator for teaching", CSERC '19](https://doi.org/10.1145/3375258.3375272).
+
+*Corrected 13 December 2026: in the 16-bit case of Hopkins et al., rounding at random did best but still put spikes late; the post had said it kept them close.*

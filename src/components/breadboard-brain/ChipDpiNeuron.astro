@@ -1,0 +1,307 @@
+---
+// Part 6: the DPI neuron, live, in real time. Its equation (src/lib/chip-neuron.ts) with the SKY130 circuit's measured
+// tau, refractory time and rheobase: the membrane current on a log axis as it runs, and its rate on Part 1's curve, for
+// the input the reader sets in multiples of the rheobase. Check 27 holds its f-I within 5% of ngspice's
+// (sim/live_06.py; journal 2026-12-13-part6-live).
+interface Props {
+	caption?: string;
+	id?: string;
+}
+const { caption, id } = Astro.props;
+---
+
+<figure class="chip-dpi" id={id}>
+	<div class="cl-bar">
+		<span>Live · the DPI neuron, in real time</span>
+		<span class="cl-status" aria-live="polite"></span>
+	</div>
+	<div class="cl-stage">
+		<canvas role="img" aria-label="Left: the membrane current over the last second on a log axis, rising toward the dashed spike level, then held at reset for 10 ms after each spike. Right: firing rate against input in multiples of the rheobase: Part 1's formula, the SKY130 circuit's rates as grey dots, and this neuron's rate as a blue dot."></canvas>
+	</div>
+	<div class="cl-controls">
+		<label class="cl-slider">Input <input type="range" data-k="x" min="0.5" max="5" step="0.01" value="2" /><output data-o="x"></output></label>
+		<button type="button" data-act="pause" aria-pressed="false">Pause</button>
+	</div>
+	<p class="cl-caveat">
+		The DPI's equation with the circuit's own time constant (100.5 ms, read on the pair's currents), refractory time and rheobase. Left out: the
+		spike generator's own shape, mismatch (copies differ by about 13%) and temperature.
+	</p>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<script>
+	import { DPI, DT, DpiNeuron, dpiRate, part1Rate } from '../../lib/chip-neuron';
+
+	const SPAN = 1.0; // s of membrane history
+	const sup = (e: number) => String(e).replace('-', '\u207b').replace(/\d/g, (d) => '\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079'[Number(d)]);
+	const SAMPLE = 50; // steps per sample: 1 ms
+
+	for (const fig of document.querySelectorAll<HTMLElement>('figure.chip-dpi')) {
+		const canvas = fig.querySelector('canvas')!;
+		const ctx = canvas.getContext('2d')!;
+		const status = fig.querySelector<HTMLElement>('.cl-status')!;
+		const input = fig.querySelector<HTMLInputElement>('[data-k="x"]')!;
+		const output = fig.querySelector<HTMLOutputElement>('[data-o="x"]')!;
+		const pauseBtn = fig.querySelector<HTMLButtonElement>('[data-act="pause"]')!;
+		const css = (v: string) => getComputedStyle(fig).getPropertyValue(v).trim() || '#888';
+
+		const neuron = new DpiNeuron();
+		const nHist = Math.round(SPAN / (SAMPLE * DT));
+		const hist: { u: number; s: boolean }[] = [];
+		let since = 0;
+		let spiked = false;
+		let rate = 0;
+		let paused = false;
+		let visible = true;
+		let running = false;
+		let last = 0;
+		let carry = 0;
+
+		const update = () => {
+			const x = Number(input.value);
+			output.value = `${x.toFixed(2)}×`;
+			rate = dpiRate(x);
+			const p1 = part1Rate(x);
+			status.textContent =
+				x <= 1 ? `${x.toFixed(2)}× rheobase · below it: no spikes, as Part 1` : `${rate.toFixed(1)} Hz · Part 1's formula ${p1.toFixed(1)} Hz`;
+		};
+
+		const draw = () => {
+			const dpr = window.devicePixelRatio || 1;
+			const w = canvas.clientWidth;
+			const h = canvas.clientHeight;
+			canvas.width = Math.round(w * dpr);
+			canvas.height = Math.round(h * dpr);
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			ctx.clearRect(0, 0, w, h);
+			ctx.font = `11px ${css('--mono')}`;
+			const stacked = w < 520;
+			const A = stacked ? { x0: 0, y0: 0, pw: w, ph: h * 0.55 } : { x0: 0, y0: 0, pw: w * 0.62, ph: h };
+			const B = stacked ? { x0: 0, y0: h * 0.55, pw: w, ph: h * 0.45 } : { x0: w * 0.62, y0: 0, pw: w * 0.38, ph: h };
+			// the membrane current, log axis
+			{
+				const pad = { l: 46, r: 10, t: 22, b: 24 };
+				const lo = -3;
+				const hi = 4;
+				const X = (i: number) => A.x0 + pad.l + (i / (nHist - 1)) * (A.pw - pad.l - pad.r);
+				const Y = (u: number) => A.y0 + A.ph - pad.b - ((Math.log10(Math.max(u, 10 ** lo)) - lo) / (hi - lo)) * (A.ph - pad.t - pad.b);
+				ctx.strokeStyle = css('--rule');
+				ctx.fillStyle = css('--ink-3');
+				ctx.lineWidth = 1;
+				for (let e = lo; e <= hi; e++) {
+					ctx.beginPath();
+					ctx.moveTo(A.x0 + pad.l, Y(10 ** e));
+					ctx.lineTo(A.x0 + A.pw - pad.r, Y(10 ** e));
+					ctx.stroke();
+					if (e !== lo) ctx.fillText(e === 0 ? '1' : e === 1 ? '10' : `10${sup(e)}`, A.x0 + 4, Y(10 ** e) + 4);
+				}
+				ctx.fillText('I_mem / I_th, the last second', A.x0 + pad.l, A.y0 + A.ph - 7);
+				ctx.setLineDash([4, 4]);
+				ctx.strokeStyle = css('--ink-3');
+				ctx.beginPath();
+				ctx.moveTo(A.x0 + pad.l, Y(DPI.u_spk));
+				ctx.lineTo(A.x0 + A.pw - pad.r, Y(DPI.u_spk));
+				ctx.stroke();
+				ctx.setLineDash([]);
+				ctx.fillStyle = css('--plate');
+				ctx.fillRect(A.x0 + A.pw - pad.r - 44, Y(DPI.u_spk) - 16, 40, 13);
+				ctx.fillStyle = css('--ink-3');
+				ctx.fillText('spike', A.x0 + A.pw - pad.r - 40, Y(DPI.u_spk) - 5);
+				const off = nHist - hist.length;
+				ctx.strokeStyle = css('--accent');
+				ctx.lineWidth = 1.6;
+				ctx.beginPath();
+				hist.forEach((s, i) => (i ? ctx.lineTo(X(off + i), Y(s.u)) : ctx.moveTo(X(off + i), Y(s.u))));
+				ctx.stroke();
+				ctx.fillStyle = css('--accent');
+				hist.forEach((s, i) => s.s && ctx.fillRect(X(off + i) - 1, A.y0 + 6, 2, 9));
+			}
+			// the rate on Part 1's curve
+			{
+				const pad = { l: 40, r: 10, t: 22, b: 24 };
+				const X = (x: number) => B.x0 + pad.l + (x / 5.2) * (B.pw - pad.l - pad.r);
+				const Y = (f: number) => B.y0 + B.ph - pad.b - (f / 35) * (B.ph - pad.t - pad.b);
+				ctx.strokeStyle = css('--rule');
+				ctx.fillStyle = css('--ink-3');
+				ctx.lineWidth = 1;
+				for (const f of [0, 10, 20, 30]) {
+					ctx.beginPath();
+					ctx.moveTo(B.x0 + pad.l, Y(f));
+					ctx.lineTo(B.x0 + B.pw - pad.r, Y(f));
+					ctx.stroke();
+					ctx.fillText(`${f} Hz`, B.x0 + 2, Y(f) + 4);
+				}
+				for (const x of [1, 3, 5]) ctx.fillText(`${x}×`, X(x) - 6, B.y0 + B.ph - 7);
+				ctx.strokeStyle = '#b5b5b5';
+				ctx.lineWidth = 2.5;
+				ctx.beginPath();
+				for (let k = 0; k <= 200; k++) {
+					const x = 1.001 + (k / 200) * 4.2;
+					k ? ctx.lineTo(X(x), Y(part1Rate(x))) : ctx.moveTo(X(x), Y(part1Rate(x)));
+				}
+				ctx.stroke();
+				ctx.fillStyle = '#8f8f8f';
+				for (const [x, f] of DPI.ngspice_fI) {
+					ctx.beginPath();
+					ctx.arc(X(x), Y(f), 2.6, 0, 2 * Math.PI);
+					ctx.fill();
+				}
+				const x = Number(input.value);
+				ctx.fillStyle = css('--accent');
+				ctx.beginPath();
+				ctx.arc(X(x), Y(x > 1 ? rate : 0), 4.5, 0, 2 * Math.PI);
+				ctx.fill();
+				ctx.fillStyle = css('--ink-3');
+				ctx.fillText("Part 1's curve; SKY130 (dots)", B.x0 + pad.l, B.y0 + 12);
+			}
+		};
+
+		const tick = (now: number) => {
+			if (!running) return;
+			const dt = Math.min(0.25, (now - last) / 1000);
+			last = now;
+			carry += dt / DT;
+			let n = Math.floor(carry);
+			carry -= n;
+			const x = Number(input.value);
+			while (n-- > 0) {
+				spiked = neuron.step(x) || spiked;
+				if (++since >= SAMPLE) {
+					hist.push({ u: neuron.hold > 0 ? 1e-12 : neuron.u, s: spiked });
+					if (hist.length > nHist) hist.shift();
+					since = 0;
+					spiked = false;
+				}
+			}
+			draw();
+			if (visible && !paused) requestAnimationFrame(tick);
+			else running = false;
+		};
+		const start = () => {
+			if (running || paused || !visible) return;
+			running = true;
+			last = performance.now();
+			requestAnimationFrame(tick);
+		};
+
+		input.addEventListener('input', () => {
+			update();
+			draw();
+		});
+		pauseBtn.addEventListener('click', () => {
+			paused = !paused;
+			pauseBtn.setAttribute('aria-pressed', String(paused));
+			pauseBtn.textContent = paused ? 'Run' : 'Pause';
+			start();
+		});
+		new IntersectionObserver((es) => {
+			visible = es[0].isIntersecting;
+			start();
+		}).observe(fig);
+		new ResizeObserver(draw).observe(canvas);
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			paused = true;
+			pauseBtn.setAttribute('aria-pressed', 'true');
+			pauseBtn.textContent = 'Run';
+		}
+		update();
+		draw();
+		start();
+	}
+</script>
+
+<style>
+	.chip-dpi {
+		margin: 2.25rem 0 2.75rem;
+	}
+	.cl-bar,
+	.cl-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1.1rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		text-transform: uppercase;
+	}
+	.cl-bar {
+		justify-content: space-between;
+		margin-bottom: 0.55rem;
+		line-height: 1.3;
+	}
+	.cl-status {
+		color: var(--accent);
+		letter-spacing: 0.02em;
+		text-align: right;
+		text-transform: none;
+	}
+	.cl-stage {
+		border: 1px solid var(--rule);
+		background: var(--plate);
+	}
+	canvas {
+		display: block;
+		width: 100%;
+		height: 16rem;
+	}
+	@media (max-width: 36rem) {
+		canvas {
+			height: 26rem;
+		}
+	}
+	.cl-controls {
+		margin-top: 0.7rem;
+	}
+	.cl-slider {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		cursor: pointer;
+	}
+	.cl-slider input {
+		width: 10rem;
+		accent-color: var(--accent);
+	}
+	.cl-slider output {
+		text-transform: none;
+		min-width: 3.4em;
+		color: var(--text);
+	}
+	button {
+		appearance: none;
+		margin: 0;
+		padding: 0.45rem 0.7rem;
+		border: 1px solid var(--rule);
+		background: var(--paper);
+		color: var(--ink-3);
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: inherit;
+		cursor: pointer;
+	}
+	button:hover {
+		color: var(--accent);
+	}
+	button:focus-visible,
+	.cl-slider input:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.cl-caveat {
+		margin: 0.7rem 0 0;
+		color: var(--ink-3);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.5;
+	}
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.55;
+	}
+</style>
