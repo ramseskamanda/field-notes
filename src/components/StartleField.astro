@@ -1,0 +1,341 @@
+---
+// Emotional Machines' card figure: one emotional state, drawn as a field of dots over a trace of its strength. A tap
+// (or, at rest, a scripted one now and then) is a trigger: a fast wave crosses the field in black, the wiring; behind it
+// the state rises, the whole field turns blue and restless, and it settles slowly, like slow chemistry. Part 1's numbers:
+// the state decays with the 26.7-second time constant of the persistent hypothalamic activity in Kennedy et al. 2020,
+// shown four times faster; triggers add up and saturate, as pushes along the aggression line attractor added up for
+// about three pulses and then stopped (Vinograd et al. 2024). Each trigger closes half the gap to the limit.
+
+interface Props {
+	compact?: boolean;
+}
+const { compact = false } = Astro.props;
+---
+
+<figure class="startle" data-startle data-compact={compact ? '' : undefined}>
+	<button class="startle-press" type="button" aria-label="Startle it" aria-describedby="startle-drawn startle-status">
+		<canvas class="startle-canvas" aria-hidden="true"></canvas>
+	</button>
+	<span class="sr-only" id="startle-drawn">
+		A field of small grey dots above a trace of one state's strength over time. Each trigger sends a fast black wave
+		across the field; behind it the state rises, and the dots turn blue and restless, more of them the stronger the
+		state. When the triggers stop, the state outlasts them and settles slowly back to rest. Repeated triggers add up, to
+		a limit.
+	</span>
+	<figcaption>
+		<span class="startle-meta">
+			<span class="label">Live · one lingering state, 4× faster</span>
+			<span class="label startle-status" id="startle-status" role="status" aria-live="off" data-status>At rest</span>
+		</span>
+		<span class="startle-caption">
+			{
+				compact
+					? 'Tap it: a fast wave crosses the field, and the whole field stays restless long after, settling slowly. Taps add up, to a limit.'
+					: 'A state that outlasts its trigger. Each tap sends a fast wave (black) across the field; behind it the state rises, the whole field turns blue and restless, and it settles slowly, with the 26.7-second time constant measured in a mouse’s hypothalamus, shown four times faster. Taps add up, to a limit. A model from part 1.'
+			}
+		</span>
+	</figcaption>
+</figure>
+
+<script>
+	// --- the model (real seconds) ---------------------------------------------------------------------------------------
+	const TAU = 26.7 / 4; // decay, Kennedy et al. 2020, shown four times faster
+	const RISE = 0.12; // the state catches up with a trigger this fast
+	const STEP = 0.5; // each trigger closes half the gap to the limit: 50%, 75%, 88%, 94%
+	const WAVE = { speed: 1.5, life: 0.9 }; // field widths a second; seconds a wave lasts
+	const WINDOW = 18; // seconds of history across the trace
+	const IDLE_S = 10; // after the reader stops, seconds before the script resumes
+	// At rest: one trigger, then three in a row, so a single trigger and a stronger one can be compared, each followed by
+	// time to settle.
+	const SCRIPT = { period: 32, taps: [0.8, 14, 14.55, 15.1] };
+	const REST = 0.08; // below this the state reads as at rest
+	const STARTLED_S = 1.2; // seconds a trigger reads as startling
+
+	const css = getComputedStyle(document.documentElement);
+	const colour = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+	const C = {
+		ink: colour('--ink', '#0b0b0b'),
+		accent: colour('--accent', '#1f4ebf'),
+		hole: colour('--hole', '#d6d5d0'),
+		rule: colour('--rule', '#e4e3df'),
+	};
+	const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+	const COLS = 17;
+	const ROWS = 12;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-startle]')) {
+		const press = root.querySelector<HTMLButtonElement>('.startle-press')!;
+		const canvas = root.querySelector('canvas')!;
+		const ctx = canvas.getContext('2d')!;
+		const status = root.querySelector<HTMLElement>('[data-status]')!;
+		const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		// Each dot joins the state above its own threshold, so a stronger state recruits more of the field.
+		const dots = Array.from({ length: COLS * ROWS }, (_, i) => ({
+			col: i % COLS,
+			row: Math.floor(i / COLS),
+			theta: 0.04 + 0.9 * Math.random(),
+			fx: 1.4 + 1.6 * Math.random(),
+			fy: 1.4 + 1.6 * Math.random(),
+			px: 2 * Math.PI * Math.random(),
+			py: 2 * Math.PI * Math.random(),
+		}));
+
+		let size = 0;
+		const resize = () => {
+			const ratio = window.devicePixelRatio || 1;
+			size = canvas.clientWidth;
+			canvas.width = Math.round(size * ratio);
+			canvas.height = Math.round(size * ratio);
+			ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+		};
+
+		// --- state ---------------------------------------------------------------------------------------------------
+		let now = 0; // seconds
+		let goal = 0; // where the state is heading
+		let s = 0; // the state, 0 to 1
+		const history: { t: number; s: number }[] = [];
+		const triggers: { t: number; x: number; y: number }[] = []; // x, y in field units (0 to 1)
+		let scripted = !reduced;
+		let scriptClock = 0;
+		let idle = 0;
+
+		let last = -99; // when the last trigger came
+		let peak = 0; // the state it was heading for
+		const say = () => {
+			const text =
+				now - last < STARTLED_S ? (peak > 0.85 ? 'Startled · near its limit' : 'Startled') : s < REST ? 'At rest' : 'Settling';
+			if (status.textContent !== text) status.textContent = text;
+		};
+		const trigger = (x: number, y: number) => {
+			goal += STEP * (1 - goal);
+			last = now;
+			peak = goal;
+			triggers.push({ t: now, x, y });
+		};
+		const advance = (dt: number) => {
+			now += dt;
+			goal *= Math.exp(-dt / TAU);
+			s += (goal - s) * (1 - Math.exp(-dt / RISE));
+			history.push({ t: now, s });
+			while (history.length && history[0].t < now - WINDOW - 1) history.shift();
+			while (triggers.length && triggers[0].t < now - WINDOW - 1) triggers.shift();
+			say();
+		};
+
+		// --- drawing -------------------------------------------------------------------------------------------------
+		const draw = () => {
+			ctx.clearRect(0, 0, size, size);
+			const pitch = size / (COLS + 1);
+			const left = pitch;
+			const top = 0.6 * pitch;
+			const r0 = Math.max(1.1, 0.1 * pitch);
+			const fieldW = (COLS - 1) * pitch;
+			const fieldH = (ROWS - 1) * pitch;
+			const reach = Math.hypot(fieldW, fieldH);
+			const waves = reduced ? [] : triggers.filter((w) => now - w.t < WAVE.life);
+			const blue: [number, number, number][] = [];
+			const grey: [number, number, number][] = [];
+			const black: [number, number, number][] = [];
+			for (const d of dots) {
+				let x = left + d.col * pitch;
+				let y = top + d.row * pitch;
+				// The state: above its threshold a dot turns blue, grows and jitters with it.
+				const on = clamp01((s - d.theta) / 0.18);
+				if (on > 0 && !reduced) {
+					const a = 0.17 * pitch * s;
+					x += a * Math.sin(2 * Math.PI * d.fx * now + d.px);
+					y += a * Math.sin(2 * Math.PI * d.fy * now + d.py);
+				}
+				// The wiring: a fast wave from each trigger.
+				let q = 0;
+				for (const w of waves) {
+					const age = now - w.t;
+					const dist = Math.hypot(x - (left + w.x * fieldW), y - (top + w.y * fieldH));
+					const front = age * WAVE.speed * reach;
+					q = Math.max(q, clamp01(1 - Math.abs(dist - front) / (1.1 * pitch)) * (1 - age / WAVE.life));
+				}
+				if (q > 0.05) black.push([x, y, r0 + 0.2 * pitch * q]);
+				else if (on > 0) blue.push([x, y, r0 + 0.16 * pitch * on]);
+				else grey.push([x, y, r0]);
+			}
+			const fill = (style: string, list: [number, number, number][]) => {
+				ctx.fillStyle = style;
+				ctx.beginPath();
+				for (const [x, y, r] of list) {
+					ctx.moveTo(x + r, y);
+					ctx.arc(x, y, r, 0, 2 * Math.PI);
+				}
+				ctx.fill();
+			};
+			fill(C.hole, grey);
+			fill(C.accent, blue);
+			fill(C.ink, black);
+
+			// The trace: the state's strength over the last WINDOW seconds, with each trigger above it.
+			const base = 0.95 * size;
+			const height = 0.15 * size;
+			const ticks = base - height - 0.035 * size;
+			const xAt = (t: number) => size - ((now - t) / WINDOW) * size;
+			ctx.strokeStyle = C.rule;
+			ctx.lineWidth = 1;
+			ctx.beginPath();
+			ctx.moveTo(0, Math.round(base) + 0.5);
+			ctx.lineTo(size, Math.round(base) + 0.5);
+			ctx.stroke();
+			ctx.strokeStyle = C.accent;
+			ctx.lineWidth = 1.5;
+			ctx.lineJoin = 'round';
+			ctx.beginPath();
+			let started = false;
+			for (const h of history) {
+				const px = xAt(h.t);
+				if (px < -2) continue;
+				const py = base - h.s * height;
+				if (!started) {
+					ctx.moveTo(Math.max(0, px), py);
+					started = true;
+				} else ctx.lineTo(px, py);
+			}
+			ctx.stroke();
+			fill(
+				C.ink,
+				triggers.filter((w) => xAt(w.t) > -4).map((w) => [xAt(w.t), ticks, Math.max(1.6, 0.0065 * size)] as [number, number, number]),
+			);
+		};
+
+		// --- the reader's hand ---------------------------------------------------------------------------------------
+		const touch = () => {
+			scripted = false;
+			idle = 0;
+			status.setAttribute('aria-live', 'polite');
+		};
+		press.addEventListener('pointerdown', (e) => {
+			if (e.button !== 0) return;
+			touch();
+			const r = canvas.getBoundingClientRect();
+			const pitch = r.width / (COLS + 1);
+			trigger(
+				clamp01((e.clientX - r.left - pitch) / ((COLS - 1) * pitch)),
+				clamp01((e.clientY - r.top - 0.6 * pitch) / ((ROWS - 1) * pitch)),
+			);
+		});
+		press.addEventListener('click', (e) => {
+			if (e.detail !== 0) return; // pointer presses are handled above; this is a key
+			touch();
+			trigger(0.5, 0.5);
+		});
+		press.addEventListener('contextmenu', (e) => e.preventDefault());
+
+		resize();
+		new ResizeObserver(() => {
+			resize();
+			draw();
+		}).observe(canvas);
+		// Start with a little history, so the trace isn't empty.
+		for (let t = 0; t < WINDOW; t += 1 / 30) advance(1 / 30);
+		draw();
+
+		// --- time ----------------------------------------------------------------------------------------------------
+		let visible = true;
+		let running = false;
+		let then = 0;
+		const frame = (stamp: number) => {
+			if (!visible) {
+				running = false;
+				return;
+			}
+			const dt = Math.min(0.1, (stamp - then) / 1000); // a long gap (a background tab) is not caught up
+			then = stamp;
+			if (!scripted && !reduced) {
+				idle += dt;
+				if (idle > IDLE_S && s < REST) {
+					scripted = true;
+					scriptClock = 0;
+				}
+			}
+			if (scripted) {
+				const before = scriptClock;
+				scriptClock = (scriptClock + dt) % SCRIPT.period;
+				for (const t of SCRIPT.taps) {
+					const crossed = before <= scriptClock ? before < t && t <= scriptClock : before < t || t <= scriptClock;
+					if (crossed) trigger(0.15 + 0.7 * Math.random(), 0.15 + 0.7 * Math.random());
+				}
+			}
+			advance(dt);
+			draw();
+			requestAnimationFrame(frame);
+		};
+		new IntersectionObserver(([entry]) => {
+			visible = entry.isIntersecting;
+			if (visible && !running) {
+				running = true;
+				then = performance.now();
+				requestAnimationFrame(frame);
+			}
+		}).observe(canvas);
+	}
+</script>
+
+<style>
+	.startle {
+		width: min(100%, 26rem);
+		margin: 0;
+	}
+	@media (min-width: 60rem) {
+		.startle {
+			width: clamp(17rem, 29vw, 26rem);
+		}
+	}
+	.startle[data-compact] {
+		width: min(100%, 23.5rem);
+	}
+	.startle-press {
+		display: block;
+		width: 100%;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+		touch-action: pan-y;
+		user-select: none;
+		-webkit-user-select: none;
+		-webkit-touch-callout: none;
+		-webkit-tap-highlight-color: transparent;
+	}
+	.startle-press:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 6px;
+	}
+	.startle-canvas {
+		display: block;
+		width: 100%;
+		aspect-ratio: 1;
+	}
+	figcaption {
+		display: grid;
+		gap: 0.4rem;
+		margin-top: 1.25rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule);
+		color: var(--ink-3);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.45;
+		text-wrap: pretty;
+	}
+	.startle-meta {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.25rem 1rem;
+	}
+	.startle .label {
+		margin: 0;
+	}
+	.startle-status {
+		color: var(--accent);
+		font-variant-numeric: tabular-nums;
+	}
+</style>

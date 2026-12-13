@@ -1,9 +1,10 @@
 ---
 // The header marks: the site's spike, System Zero's two pieces, Continuous Learning's loop, Every Bit Counts' dots
-// getting smaller, Mechanical Muscles' flexed arm and Memory's string with a knot tied in it, each on its own pages.
-// The arm is drawn in a taller box than the rest (48 by 40, stroke 3: 1.6 px at the mark's 26 px width).
+// getting smaller, Mechanical Muscles' flexed arm, Memory's string with a knot tied in it and Emotional Machines'
+// surge (a small rise, then a large one that settles slowly), each on its own pages. The arm is drawn in a taller box
+// than the rest (48 by 40, stroke 3: 1.6 px at the mark's 26 px width).
 interface Props {
-	kind: 'spike' | 'pieces' | 'loop' | 'bits' | 'arm' | 'knot';
+	kind: 'spike' | 'pieces' | 'loop' | 'bits' | 'arm' | 'knot' | 'surge';
 }
 const { kind } = Astro.props;
 const [w, h] = kind === 'arm' ? [48, 40] : [26, 12];
@@ -27,6 +28,15 @@ const [w, h] = kind === 'arm' ? [48, 40] : [26, 12];
 				stroke="currentColor"
 				stroke-width="1.6"
 				stroke-linejoin="round"
+			/>
+		) : kind === 'surge' ? (
+			<path
+				d="M0.8,10.6 L3.2,10.6 C4.1,10.6 4.5,6.2 5.4,6.2 C6.3,6.2 6.7,10.6 7.6,10.6 C9.6,10.6 10.4,1.4 12.6,1.4 C15.6,1.4 17.4,10.1 25.2,10.3"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linejoin="round"
+				stroke-linecap="round"
 			/>
 		) : kind === 'knot' ? (
 			<path

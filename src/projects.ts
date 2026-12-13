@@ -9,8 +9,8 @@ export interface Project {
 	about: string;
 	/** The project's repository, relative to this one; read only by `bun run sync`. */
 	source: string;
-	mark: 'spike' | 'pieces' | 'loop' | 'bits' | 'arm' | 'knot';
-	figure: 'board' | 'field' | 'wiring' | 'squeeze' | 'twitch' | 'recall';
+	mark: 'spike' | 'pieces' | 'loop' | 'bits' | 'arm' | 'knot' | 'surge';
+	figure: 'board' | 'field' | 'wiring' | 'squeeze' | 'twitch' | 'recall' | 'startle';
 }
 
 export const PROJECTS: Project[] = [
@@ -84,6 +84,18 @@ export const PROJECTS: Project[] = [
 		source: '../ram-or-ssds',
 		mark: 'knot',
 		figure: 'recall',
+	},
+	{
+		id: 'emotional-machines',
+		title: 'Emotional Machines',
+		tagline: 'What if Thinking Machines™ could feel?',
+		description:
+			'How does a brain make an emotion, what has been tried in machines, and could a machine have one that does it any good? The theories, circuits and chemistry first, then sixty years of machine emotion.',
+		about:
+			'An emotion is a state that says something matters: it outlasts its trigger, grows with what is at stake and changes how a whole animal acts. Language models now write about feelings fluently, and carry representations of emotions inside them, but nobody agrees on how to give a machine an emotion that does a job for the machine itself. This series takes it in three parts: how a brain makes an emotion, hormones and all; what has been tried in machines, from appraisal models to the emotion vectors inside language models; and new research, designed once the first two are done.',
+		source: '../emotional-machines',
+		mark: 'surge',
+		figure: 'startle',
 	},
 ];
 

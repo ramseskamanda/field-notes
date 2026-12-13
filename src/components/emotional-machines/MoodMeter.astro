@@ -1,0 +1,557 @@
+---
+// The mood meter: Rutledge et al.'s (2014) model of momentary happiness, playable. Each round the reader takes a sure
+// amount or a 50/50 gamble; the model's happiness is a decaying sum of recent sure rewards, the expected values of
+// chosen gambles and the gambles' prediction errors (outcome minus expectation). Two scripted runs win the same points
+// in opposite orders. A slider sets the forgetting factor. Parameters from mood-data.ts (sources in
+// parts/01-how-a-brain-makes-a-feeling/mood_model.csv). Styles are global, scoped under .moodm, prefixed md-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="moodm" data-moodm>
+	<div class="md-head">
+		<p class="md-label">The mood meter</p>
+		<div class="md-seg" role="group" aria-label="Scripted runs">
+			<button class="md-chip" type="button" data-script="early">Lucky start</button>
+			<button class="md-chip" type="button" data-script="late">Lucky finish</button>
+			<button class="md-chip md-chip-quiet" type="button" data-reset>Start again</button>
+		</div>
+	</div>
+
+	<div class="md-offer" data-offer>
+		<p class="md-round" data-round>&nbsp;</p>
+		<div class="md-choices">
+			<button class="md-choice" type="button" data-pick="sure">
+				<span class="md-choice-kind">Sure</span>
+				<span class="md-choice-amt" data-sure>&nbsp;</span>
+			</button>
+			<span class="md-or" aria-hidden="true">or</span>
+			<button class="md-choice" type="button" data-pick="gamble">
+				<span class="md-choice-kind">50/50 gamble</span>
+				<span class="md-choice-amt" data-gamble>&nbsp;</span>
+			</button>
+		</div>
+		<p class="md-result" data-result aria-live="polite">&nbsp;</p>
+	</div>
+
+	<svg class="md-plot" viewBox="0 0 560 250" role="img" data-plot aria-labelledby="md-title md-desc">
+		<title id="md-title">Points and the model's happiness, round by round</title>
+		<desc id="md-desc">
+			Two strips over the rounds played. The top strip shows points banked so far. The bottom strip shows the
+			model's momentary happiness, relative to the player's usual level: it jumps up after a pleasant surprise,
+			down after a disappointment, and drifts back towards usual as the rounds pass, so it follows recent surprises
+			rather than the total.
+		</desc>
+	</svg>
+
+	<div class="md-slide">
+		<label class="md-cname" for="md-gamma">How fast it forgets</label>
+		<input id="md-gamma" class="md-range" type="range" min="0.2" max="0.95" step="0.01" value="0.61" data-gamma />
+		<output class="md-value" for="md-gamma" data-gamma-value>&nbsp;</output>
+	</div>
+
+	<div class="md-stats" role="status" aria-live="polite">
+		<div class="md-stat">
+			<p class="md-stat-label">Points banked</p>
+			<p class="md-stat-value" data-points>0</p>
+		</div>
+		<div class="md-stat">
+			<p class="md-stat-label">Happiness now</p>
+			<p class="md-stat-value" data-happy>usual</p>
+			<p class="md-stat-note">model, relative to your usual</p>
+		</div>
+		<div class="md-stat">
+			<p class="md-stat-label">What moved it</p>
+			<p class="md-stat-text" data-why>Take the sure thing or the gamble.</p>
+		</div>
+	</div>
+
+	<p class="md-caption">
+		{
+			caption ??
+				'Rutledge and colleagues’ model of momentary happiness (2014): a decaying sum of recent sure rewards, the expected values of gambles you chose, and how each gamble’s outcome differed from its expectation. Forgetting factor 0.61 per round, the mean they measured; weights 0.52, 0.35 and 0.80 per pound for the three terms, as reported by Daswani and Leike (2015), in units of your usual spread. 100 points stand for £1. The two scripted runs bank the same points in opposite orders. A model fitted to people’s ratings, not a measurement of yours.'
+		}
+	</p>
+</section>
+
+<script>
+	import { MOOD } from './mood-data';
+
+	const SVGNS = 'http://www.w3.org/2000/svg';
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) => {
+		const e = document.createElementNS(SVGNS, tag);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		parent?.append(e);
+		return e;
+	};
+
+	type Offer = { sure: number; a: number; b: number };
+	type Round = { offer: Offer; pick: 'sure' | 'gamble'; outcome: number };
+	const MAX = 24;
+	const PPP = MOOD.points_per_pound;
+
+	// Offers like the original task's three kinds: gain (a sure gain or a gamble between nothing and more), loss (the
+	// mirror image) and mixed (nothing for sure, or a gamble between a gain and a loss). The amounts are ours.
+	const pickOf = <T,>(xs: readonly T[]) => xs[Math.floor(Math.random() * xs.length)];
+	const newOffer = (): Offer => {
+		const kind = pickOf(['gain', 'gain', 'loss', 'mixed', 'mixed'] as const);
+		if (kind === 'mixed') return { sure: 0, a: pickOf([40, 60, 80, 100]), b: -pickOf([20, 40, 60, 80]) };
+		const s = pickOf([20, 30, 40, 50]);
+		const g = Math.round((2 * s * pickOf([0.8, 1, 1.25, 1.5])) / 10) * 10;
+		return kind === 'gain' ? { sure: s, a: g, b: 0 } : { sure: -s, a: 0, b: -g };
+	};
+	const fmt = (p: number) => (p > 0 ? `+${p}` : p < 0 ? `−${-p}` : '0');
+
+	// The model: H(t) = w0 + Σ_j γ^(t−j) (w_cr·CR_j + w_ev·EV_j + w_rpe·RPE_j), amounts in pounds.
+	const terms = (r: Round) => {
+		if (r.pick === 'sure') return { cr: r.offer.sure / PPP, ev: 0, rpe: 0 };
+		const ev = (r.offer.a + r.offer.b) / 2 / PPP;
+		return { cr: 0, ev, rpe: r.outcome / PPP - ev };
+	};
+	const series = (rounds: Round[], g: number) => {
+		const out: number[] = [];
+		let acc = 0;
+		for (const r of rounds) {
+			const t = terms(r);
+			acc = g * acc + MOOD.w_cr * t.cr + MOOD.w_ev * t.ev + MOOD.w_rpe * t.rpe;
+			out.push(MOOD.w0 + acc);
+		}
+		return out;
+	};
+	const scripted = (luckyFirst: boolean): Round[] =>
+		Array.from({ length: 20 }, (_, i) => {
+			const win = luckyFirst ? i < 10 : i >= 10;
+			return { offer: { sure: 40, a: 100, b: 0 }, pick: 'gamble' as const, outcome: win ? 100 : 0 };
+		});
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-moodm]')) {
+		const q = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s)!;
+		const plot = q<SVGSVGElement>('[data-plot]');
+		const gammaIn = q<HTMLInputElement>('[data-gamma]');
+		const choiceBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-pick]')];
+		const scriptBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-script]')];
+
+		let rounds: Round[] = [];
+		let offer = newOffer();
+		let gamma = Number(gammaIn.value);
+		let timer = 0;
+
+		const W = 560;
+		const m = { l: 80, r: 14 };
+		const xs = (i: number) => m.l + ((i + 0.5) / MAX) * (W - m.l - m.r);
+		const top = { y0: 18, y1: 74 };
+		const bot = { y0: 104, y1: 226 };
+		const HMAX = 1.6;
+		const yh = (h: number) => bot.y0 + ((HMAX - Math.max(-HMAX, Math.min(HMAX, h))) / (2 * HMAX)) * (bot.y1 - bot.y0);
+
+		// Static frame.
+		const frame = el('g', {}, plot);
+		const lab = (x: number, y: number, t: string, cls = 'md-tick') => {
+			const e = el('text', { x, y, class: cls }, frame);
+			e.textContent = t;
+			return e;
+		};
+		lab(m.l, top.y0 - 6, 'points banked', 'md-tick md-strip');
+		lab(m.l, bot.y0 - 8, 'happiness (model)', 'md-tick md-strip md-accent');
+		el('line', { x1: m.l, x2: W - m.r, y1: top.y1, y2: top.y1, class: 'md-axis' }, frame);
+		for (const [h, t] of [
+			[1, 'happier'],
+			[0, 'usual'],
+			[-1, 'less happy'],
+		] as const) {
+			el('line', { x1: m.l, x2: W - m.r, y1: yh(h), y2: yh(h), class: h === 0 ? 'md-zero' : 'md-grid' }, frame);
+			const e = lab(m.l - 6, yh(h) + 4, t, 'md-tick md-end');
+			if (h !== 0) e.setAttribute('class', 'md-tick md-end md-faint');
+		}
+		for (const i of [0, 5, 10, 15, 20]) lab(xs(i), bot.y1 + 18, String(i + 1), 'md-tick md-mid');
+		lab(W - m.r, bot.y1 + 18, 'round', 'md-tick md-end md-faint');
+		const dyn = el('g', {}, plot);
+
+		const draw = () => {
+			dyn.replaceChildren();
+			const hs = series(rounds, gamma);
+			let bank = 0;
+			const banks = rounds.map((r) => (bank += r.pick === 'sure' ? r.offer.sure : r.outcome));
+			const bmax = Math.max(400, ...banks.map(Math.abs));
+			const yb = (v: number) => top.y1 - (Math.max(0, v) / bmax) * (top.y1 - top.y0);
+			const yz = (v: number) => (v >= 0 ? yb(v) : top.y1);
+			// Points: bars, grey; losses drawn below as short ticks.
+			banks.forEach((v, i) => {
+				const y = yz(v);
+				el('rect', { x: xs(i) - 4, y, width: 8, height: Math.max(0.5, top.y1 - y), class: 'md-bank' }, dyn);
+				if (v < 0) el('rect', { x: xs(i) - 4, y: top.y1, width: 8, height: 3, class: 'md-bank-neg' }, dyn);
+			});
+			if (banks.length) {
+				const t = el('text', { x: xs(banks.length - 1), y: yz(banks[banks.length - 1]) - 5, class: 'md-tick md-mid' }, dyn);
+				t.textContent = fmt(banks[banks.length - 1]);
+			}
+			// Prediction errors as faint stems on the happiness strip, then the happiness line.
+			rounds.forEach((r, i) => {
+				const { rpe } = terms(r);
+				if (rpe === 0) return;
+				el('line', { x1: xs(i), x2: xs(i), y1: yh(0), y2: yh(MOOD.w_rpe * rpe), class: rpe > 0 ? 'md-stem' : 'md-stem md-stem-neg' }, dyn);
+			});
+			if (hs.length) {
+				const pts = [`${xs(-0.5)},${yh(0)}`, ...hs.map((h, i) => `${xs(i)},${yh(h)}`)].join(' ');
+				el('polyline', { points: pts, class: 'md-line' }, dyn);
+				hs.forEach((h, i) => el('circle', { cx: xs(i), cy: yh(h), r: i === hs.length - 1 ? 4.5 : 2.5, class: 'md-dot' }, dyn));
+			}
+			// Readouts.
+			q('[data-points]').textContent = fmt(bank);
+			const h = hs.length ? hs[hs.length - 1] : 0;
+			q('[data-happy]').textContent = Math.abs(h) < 0.05 ? 'usual' : `${h > 0 ? '+' : '−'}${Math.abs(h).toFixed(2)}`;
+			q('[data-gamma-value]').textContent = `${Math.round(Math.pow(gamma, 5) * 100)}% left after 5 rounds`;
+			const n = rounds.length;
+			q('[data-round]').textContent = n >= MAX ? `${MAX} rounds played` : `Round ${n + 1} of ${MAX}`;
+			q('[data-sure]').textContent = fmt(offer.sure);
+			q('[data-gamble]').textContent = `${fmt(offer.a)} or ${fmt(offer.b)}`;
+			choiceBtns.forEach((b) => (b.disabled = n >= MAX || timer !== 0));
+		};
+
+		const explain = (r: Round) => {
+			const t = terms(r);
+			if (r.pick === 'sure')
+				return r.offer.sure === 0
+					? 'Nothing happened, and the old surprises faded a little.'
+					: `A sure ${fmt(r.offer.sure)} nudges it ${r.offer.sure > 0 ? 'up' : 'down'}, a little.`;
+			const exp = (r.offer.a + r.offer.b) / 2;
+			if (Math.abs(t.rpe) < 1e-9) return 'No surprise: it went as expected.';
+			return t.rpe > 0
+				? `A pleasant surprise: ${fmt(r.outcome)} when you expected ${fmt(exp)}. Surprises count most.`
+				: `A disappointment: ${fmt(r.outcome)} when you expected ${fmt(exp)}. Surprises count most.`;
+		};
+
+		const play = (pick: 'sure' | 'gamble') => {
+			if (rounds.length >= MAX) return;
+			const outcome = pick === 'sure' ? offer.sure : Math.random() < 0.5 ? offer.a : offer.b;
+			const r = { offer, pick, outcome };
+			rounds.push(r);
+			q('[data-result]').textContent = pick === 'sure' ? `You took ${fmt(offer.sure)}.` : `The gamble paid ${fmt(outcome)}.`;
+			q('[data-why]').textContent = explain(r);
+			offer = newOffer();
+			draw();
+		};
+
+		const stop = () => {
+			if (timer) clearInterval(timer);
+			timer = 0;
+			scriptBtns.forEach((b) => b.setAttribute('aria-pressed', 'false'));
+		};
+		const reset = () => {
+			stop();
+			rounds = [];
+			offer = newOffer();
+			q('[data-result]').innerHTML = '&nbsp;';
+			q('[data-why]').textContent = 'Take the sure thing or the gamble.';
+			draw();
+		};
+		const runScript = (b: HTMLButtonElement) => {
+			reset();
+			b.setAttribute('aria-pressed', 'true');
+			const luckyFirst = b.dataset.script === 'early';
+			const script = scripted(luckyFirst);
+			offer = script[0].offer;
+			const finish = () => {
+				const h = series(rounds, gamma).at(-1) ?? 0;
+				q('[data-result]').textContent = `Ten wins and ten misses: +1000 either way.`;
+				offer = newOffer();
+				q('[data-why]').textContent = luckyFirst
+					? `It ends ${h < 0 ? 'below' : 'near'} usual: the wins came early and have faded; the misses are recent.`
+					: `It ends well above usual: the same points, but the wins are the most recent surprises.`;
+				timer = 0;
+				draw();
+			};
+			if (reduced) {
+				rounds = script;
+				finish();
+				return;
+			}
+			let i = 0;
+			timer = window.setInterval(() => {
+				rounds.push(script[i]);
+				q('[data-result]').textContent = `Gamble ${i + 1}: +100 or nothing. It paid ${fmt(script[i].outcome)}.`;
+				q('[data-why]').textContent = explain(script[i]);
+				i += 1;
+				if (i >= script.length) {
+					clearInterval(timer);
+					finish();
+				} else draw();
+			}, 260);
+			draw();
+		};
+
+		choiceBtns.forEach((b) => b.addEventListener('click', () => play(b.dataset.pick as 'sure' | 'gamble')));
+		scriptBtns.forEach((b) => b.addEventListener('click', () => runScript(b)));
+		q('[data-reset]').addEventListener('click', reset);
+		gammaIn.addEventListener('input', () => {
+			gamma = Number(gammaIn.value);
+			draw();
+		});
+		draw();
+	}
+</script>
+
+<style is:global>
+	.moodm {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.moodm .md-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.5rem 0.75rem;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.moodm .md-label,
+	.moodm .md-stat-label {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.moodm .md-seg {
+		display: flex;
+		gap: 0.375rem;
+		flex-wrap: wrap;
+	}
+	.moodm .md-chip {
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 999px;
+		background: transparent;
+		padding: 0.25rem 0.75rem;
+		color: var(--ink-2, #52514e);
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		cursor: pointer;
+	}
+	.moodm .md-chip:hover {
+		border-color: var(--accent, #1f4ebf);
+		color: var(--accent, #1f4ebf);
+	}
+	.moodm .md-chip[aria-pressed='true'] {
+		border-color: var(--accent, #1f4ebf);
+		background: var(--accent, #1f4ebf);
+		color: var(--paper, #fff);
+	}
+	.moodm .md-chip-quiet {
+		border-color: transparent;
+		color: var(--ink-3, #6b6a66);
+	}
+	.moodm .md-offer {
+		margin-top: 0.875rem;
+	}
+	.moodm .md-round {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.moodm .md-choices {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		margin-top: 0.5rem;
+	}
+	.moodm .md-choice {
+		flex: 1 1 0;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.125rem;
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 8px;
+		background: var(--paper, #fff);
+		padding: 0.625rem 0.875rem;
+		font: inherit;
+		color: var(--text, #1b1b19);
+		cursor: pointer;
+		text-align: left;
+	}
+	.moodm .md-choice:hover:not(:disabled) {
+		border-color: var(--accent, #1f4ebf);
+	}
+	.moodm .md-choice:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	.moodm .md-choice-kind {
+		font-size: var(--fs-label, 0.6875rem);
+		font-family: var(--mono, ui-monospace, monospace);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.moodm .md-choice-amt {
+		font-size: 1.25rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.moodm .md-or {
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.moodm .md-result {
+		min-height: 1.4em;
+		margin: 0.5rem 0 0;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-2, #52514e);
+	}
+	.moodm .md-plot {
+		display: block;
+		width: 100%;
+		height: auto;
+		margin-top: 0.75rem;
+	}
+	.moodm .md-tick {
+		fill: var(--ink-3, #6b6a66);
+		font-size: 11px;
+		font-variant-numeric: tabular-nums;
+	}
+	.moodm .md-strip {
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: 10px;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+	}
+	.moodm .md-accent {
+		fill: var(--accent, #1f4ebf);
+	}
+	.moodm .md-faint {
+		fill: var(--ink-4, #8a8984);
+	}
+	.moodm .md-end {
+		text-anchor: end;
+	}
+	.moodm .md-mid {
+		text-anchor: middle;
+	}
+	.moodm .md-axis,
+	.moodm .md-zero {
+		stroke: var(--ink-3, #6b6a66);
+		stroke-width: 1;
+	}
+	.moodm .md-grid {
+		stroke: var(--rule, #e4e3df);
+		stroke-width: 1;
+	}
+	.moodm .md-bank {
+		fill: var(--hole, #d6d5d0);
+	}
+	.moodm .md-bank-neg {
+		fill: var(--ink-4, #8a8984);
+	}
+	.moodm .md-stem {
+		stroke: var(--accent, #1f4ebf);
+		stroke-opacity: 0.28;
+		stroke-width: 6;
+	}
+	.moodm .md-stem-neg {
+		stroke: var(--ink-3, #6b6a66);
+	}
+	.moodm .md-line {
+		fill: none;
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 2.2;
+		stroke-linejoin: round;
+	}
+	.moodm .md-dot {
+		fill: var(--accent, #1f4ebf);
+		stroke: var(--paper, #fff);
+		stroke-width: 1.5;
+	}
+	.moodm .md-slide {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		align-items: center;
+		gap: 0.5rem 0.875rem;
+		margin-top: 0.5rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+	}
+	.moodm .md-cname {
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.moodm .md-range {
+		width: 100%;
+		accent-color: var(--accent, #1f4ebf);
+	}
+	.moodm .md-value {
+		min-width: 11rem;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-small, 0.8125rem);
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+		color: var(--accent, #1f4ebf);
+	}
+	.moodm .md-chip:focus-visible,
+	.moodm .md-choice:focus-visible,
+	.moodm .md-range:focus-visible {
+		outline: 2px solid var(--accent, #1f4ebf);
+		outline-offset: 2px;
+	}
+	.moodm .md-stats {
+		display: grid;
+		grid-template-columns: 1fr 1fr 1.8fr;
+		gap: 1rem;
+		margin-top: 1rem;
+	}
+	.moodm .md-stat p {
+		margin: 0;
+	}
+	.moodm .md-stat-value {
+		margin-top: 0.25rem !important;
+		font-size: 1.5rem;
+		line-height: 1.2;
+		font-variant-numeric: tabular-nums;
+	}
+	.moodm .md-stat-note {
+		margin-top: 0.125rem !important;
+		font-size: var(--fs-label, 0.6875rem);
+		line-height: 1.4;
+		color: var(--ink-3, #6b6a66);
+	}
+	.moodm .md-stat-text {
+		margin-top: 0.35rem !important;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.45;
+		color: var(--ink-2, #52514e);
+	}
+	.moodm .md-caption {
+		margin: 1rem 0 0;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+	@media (max-width: 36rem) {
+		.moodm .md-tick {
+			font-size: 15px;
+		}
+		.moodm .md-strip {
+			font-size: 13px;
+		}
+		.moodm .md-stats {
+			grid-template-columns: 1fr 1fr;
+		}
+		.moodm .md-stat:last-child {
+			grid-column: 1 / -1;
+		}
+		.moodm .md-value {
+			min-width: 0;
+		}
+		.moodm .md-slide {
+			grid-template-columns: 1fr auto;
+		}
+		.moodm .md-range {
+			grid-column: 1 / -1;
+			grid-row: 2;
+		}
+	}
+</style>

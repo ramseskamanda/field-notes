@@ -1,0 +1,453 @@
+---
+// The stress clock: one short stressor ("card declined") on a two-hour clock. Nerves and adrenaline rise within
+// seconds and fall within minutes; ACTH peaks 11–20 minutes after the start and cortisol 21–40 minutes after, sized by
+// what kind of stressor it was (out of your control, judged by others, or both), after Dickerson & Kemeny's
+// meta-analysis of 208 studies. Reported distress is about the same whichever kind it was. Curve shapes are schematic;
+// timings and sizes from stress-data.ts (sources in parts/01-how-a-brain-makes-a-feeling/stress_model.csv). Styles are
+// global, scoped under .stressc, prefixed sc-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="stressc" data-stressc>
+	<div class="sc-head">
+		<p class="sc-label">The stress clock</p>
+		<div class="sc-seg" role="group" aria-label="What kind of moment">
+			<button class="sc-chip" type="button" data-kind="uncontrollable" aria-pressed="false">Out of your control</button>
+			<button class="sc-chip" type="button" data-kind="judged" aria-pressed="false">Judged by others</button>
+			<button class="sc-chip" type="button" data-kind="both" aria-pressed="true">Both</button>
+		</div>
+	</div>
+
+	<div class="sc-go">
+		<button class="sc-start" type="button" data-start>Card declined</button>
+		<p class="sc-hint" data-hint>Press to start the clock. Two hours run in about twelve seconds.</p>
+	</div>
+
+	<svg class="sc-plot" viewBox="0 0 560 270" role="img" data-plot aria-labelledby="sc-title sc-desc">
+		<title id="sc-title">Two hours after one stressful moment</title>
+		<desc id="sc-desc">
+			A two-hour clock after a five-minute stressor. Top strip: nerves, heart and adrenaline, which rise within
+			seconds and are gone within minutes of the end. Bottom strip: cortisol, which starts to rise only after
+			about ten minutes, peaks 21 to 40 minutes after the start (after ACTH, which peaks at 11 to 20 minutes) and
+			takes about an hour to come back. Its rise is almost three times larger when the moment is both out of
+			your control and judged by others than when it is only one of the two, and it lasts longer.
+		</desc>
+	</svg>
+
+	<div class="sc-stats" role="status" aria-live="polite">
+		<div class="sc-stat">
+			<p class="sc-stat-label">Minutes since</p>
+			<p class="sc-stat-value" data-min>0</p>
+		</div>
+		<div class="sc-stat">
+			<p class="sc-stat-label">Cortisol rise</p>
+			<p class="sc-stat-value" data-cort>none yet</p>
+			<p class="sc-stat-note" data-cort-note>effect size, in standard deviations</p>
+		</div>
+		<div class="sc-stat">
+			<p class="sc-stat-label">How bad it felt</p>
+			<p class="sc-stat-text" data-felt>&nbsp;</p>
+		</div>
+	</div>
+
+	<p class="sc-caption">
+		{
+			caption ??
+				'One five-minute moment on a two-hour clock. Timings and sizes from a meta-analysis of 208 studies (Dickerson and Kemeny 2004): ACTH peaks 11–20 minutes after the start, cortisol 21–40 minutes after; cortisol rises by 0.32 of a standard deviation when the moment is out of your control, 0.35 when you are judged by others, and 0.92 when both, and stays up longer. Reported distress rose by about one standard deviation whatever the kind, and did not track cortisol. The curves’ shapes are schematic, drawn to those timings; the nerve trace is not to scale.'
+		}
+	</p>
+</section>
+
+<script>
+	import { STRESS } from './stress-data';
+
+	const SVGNS = 'http://www.w3.org/2000/svg';
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) => {
+		const e = document.createElementNS(SVGNS, tag);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		parent?.append(e);
+		return e;
+	};
+
+	type Kind = 'uncontrollable' | 'judged' | 'both';
+	const D: Record<Kind, number> = { uncontrollable: STRESS.d_uncontrollable, judged: STRESS.d_judged, both: STRESS.d_both };
+	const T_END = 120;
+	const S = STRESS.stressor_min;
+
+	// Schematic shapes. Cortisol: a gamma-shaped curve with its peak inside the meta-analysis's window, scaled to the
+	// effect size. Nerves: a fast first-order rise during the stressor and a fast fall after it.
+	const gamma = (t: number, mode: number, th: number) => {
+		if (t <= 0) return 0;
+		const k = mode / th + 1;
+		return Math.pow(t / mode, k - 1) * Math.exp(-(t - mode) / th);
+	};
+	const cortisol = (t: number, kind: Kind) =>
+		kind === 'both'
+			? D.both * gamma(t, STRESS.cort_mode_both, STRESS.cort_theta_both)
+			: D[kind] * gamma(t, STRESS.cort_mode, STRESS.cort_theta);
+	const nerves = (t: number) => {
+		if (t <= 0) return 0;
+		const up = 1 - Math.exp(-Math.min(t, S) / STRESS.nerve_rise_min);
+		return t <= S ? up : up * Math.exp(-(t - S) / STRESS.nerve_fall_min);
+	};
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-stressc]')) {
+		const q = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s)!;
+		const plot = q<SVGSVGElement>('[data-plot]');
+		const start = q<HTMLButtonElement>('[data-start]');
+		const chips = [...root.querySelectorAll<HTMLButtonElement>('[data-kind]')];
+		let kind: Kind = 'both';
+		let t = -1; // minutes since the moment; −1 before it starts
+		let raf = 0;
+		let t0 = 0;
+
+		const W = 560;
+		const m = { l: 40, r: 16 };
+		const xs = (min: number) => m.l + (min / T_END) * (W - m.l - m.r);
+		const nv = { y0: 26, y1: 74 };
+		const ct = { y0: 112, y1: 236 };
+		const CMAX = 1.0;
+		const yn = (v: number) => nv.y1 - v * (nv.y1 - nv.y0);
+		const yc = (v: number) => ct.y1 - (v / CMAX) * (ct.y1 - ct.y0);
+
+		// Frame.
+		const frame = el('g', {}, plot);
+		const text = (x: number, y: number, s: string, cls: string, parent: Element = frame) => {
+			const e = el('text', { x, y, class: cls }, parent);
+			e.textContent = s;
+			return e;
+		};
+		el('rect', { x: xs(0), y: nv.y0 - 6, width: xs(S) - xs(0), height: ct.y1 - nv.y0 + 6, class: 'sc-moment' }, frame);
+		text(xs(S) + 14, nv.y0 + 12, `← the moment, ${S} min`, 'sc-tick sc-faint');
+		el('rect', { x: xs(STRESS.acth_peak_lo), y: ct.y0, width: xs(STRESS.acth_peak_hi) - xs(STRESS.acth_peak_lo), height: ct.y1 - ct.y0, class: 'sc-window' }, frame);
+		text((xs(STRESS.acth_peak_lo) + xs(STRESS.acth_peak_hi)) / 2, ct.y0 + 12, 'ACTH', 'sc-tick sc-mid');
+		text((xs(STRESS.acth_peak_lo) + xs(STRESS.acth_peak_hi)) / 2, ct.y0 + 25, 'peaks', 'sc-tick sc-mid');
+		el('line', { x1: xs(STRESS.cort_peak_lo), x2: xs(STRESS.cort_peak_hi), y1: ct.y1 + 5, y2: ct.y1 + 5, class: 'sc-peakwin' }, frame);
+		text(xs(STRESS.cort_peak_lo) - 6, ct.y1 + 9, 'cortisol peaks', 'sc-tick sc-accent sc-end sc-peaklabel');
+		text(m.l, nv.y0 - 12, 'nerves, heart, adrenaline · seconds', 'sc-tick sc-strip');
+		text(m.l, ct.y0 - 12, 'cortisol · minutes to hours', 'sc-tick sc-strip sc-accent');
+		el('line', { x1: m.l, x2: W - m.r, y1: nv.y1, y2: nv.y1, class: 'sc-axis' }, frame);
+		for (const v of [0.25, 0.5, 0.75, 1]) {
+			el('line', { x1: m.l, x2: W - m.r, y1: yc(v), y2: yc(v), class: 'sc-grid' }, frame);
+			text(m.l - 6, yc(v) + 4, v.toFixed(2).replace(/0$/, ''), 'sc-tick sc-end');
+		}
+		el('line', { x1: m.l, x2: W - m.r, y1: ct.y1, y2: ct.y1, class: 'sc-axis' }, frame);
+		text(m.l - 6, ct.y1 + 4, '0', 'sc-tick sc-end');
+		for (const v of [0, 30, 60, 90, 120]) {
+			el('line', { x1: xs(v), x2: xs(v), y1: ct.y1, y2: ct.y1 + 4, class: 'sc-axis' }, frame);
+			text(xs(v), ct.y1 + 24, v === 0 ? '0 min' : v === 120 ? '2 h' : String(v), 'sc-tick sc-mid');
+		}
+
+		// Ghosts: all three kinds, faint, so the comparison is always visible.
+		const ghosts = el('g', {}, plot);
+		const live = el('g', {}, plot);
+		const path = (f: (x: number) => number, y: (v: number) => number, upto: number) => {
+			let d = '';
+			for (let x = 0; x <= upto + 1e-9; x += 0.5) d += `${d ? 'L' : 'M'}${xs(x).toFixed(1)},${y(f(x)).toFixed(1)}`;
+			return d;
+		};
+		const drawGhosts = () => {
+			ghosts.replaceChildren();
+			for (const k of ['uncontrollable', 'judged', 'both'] as Kind[]) {
+				el('path', { d: path((x) => cortisol(x, k), yc, T_END), class: k === kind ? 'sc-ghost sc-ghost-on' : 'sc-ghost' }, ghosts);
+			}
+			el('path', { d: path(nerves, yn, T_END), class: 'sc-ghost' }, ghosts);
+		};
+		const cursor = el('line', { y1: nv.y0 - 6, y2: ct.y1, class: 'sc-cursor' }, plot);
+		const dotN = el('circle', { r: 4, class: 'sc-dot-n' }, plot);
+		const dotC = el('circle', { r: 5, class: 'sc-dot' }, plot);
+
+		const render = () => {
+			live.replaceChildren();
+			const show = t >= 0;
+			[cursor, dotN, dotC].forEach((e) => e.setAttribute('visibility', show ? 'visible' : 'hidden'));
+			if (show) {
+				const area = path((x) => cortisol(x, kind), yc, t) + `L${xs(t).toFixed(1)},${ct.y1}L${xs(0)},${ct.y1}Z`;
+				el('path', { d: area, class: 'sc-area' }, live);
+				el('path', { d: path((x) => cortisol(x, kind), yc, t), class: 'sc-line' }, live);
+				el('path', { d: path(nerves, yn, t), class: 'sc-line-n' }, live);
+				cursor.setAttribute('x1', String(xs(t)));
+				cursor.setAttribute('x2', String(xs(t)));
+				dotN.setAttribute('cx', String(xs(t)));
+				dotN.setAttribute('cy', String(yn(nerves(t))));
+				dotC.setAttribute('cx', String(xs(t)));
+				dotC.setAttribute('cy', String(yc(cortisol(t, kind))));
+			}
+			const c = show ? cortisol(t, kind) : 0;
+			q('[data-min]').textContent = show ? (t >= T_END ? '120' : String(Math.floor(t))) : '0';
+			q('[data-cort]').textContent = !show || c < 0.01 ? (show && t > 40 ? 'back near zero' : 'none yet') : `+${c.toFixed(2)}`;
+			q('[data-felt]').textContent = show
+				? 'About as bad whichever kind it was: distress rose by about one standard deviation (d = 1.04), and did not track cortisol.'
+				: 'Choose what kind of moment it was, then press the button.';
+			q('[data-hint]').textContent =
+				!show ? 'Press to start the clock. Two hours run in about twelve seconds.'
+				: t < S ? 'The moment itself: heart and breathing pick up within seconds.'
+				: t < 11 ? 'It is over, and the nerves have already settled. Cortisol has barely started.'
+				: t < 21 ? 'ACTH from the pituitary is peaking. Cortisol is on its way.'
+				: t < 41 ? 'Cortisol peaks now, long after the moment has passed.'
+				: t < T_END ? (kind === 'both' ? 'Judged and out of control: it is slow to come back down.' : 'Coming back to where it started.')
+				: 'Two hours on. Press again, or try another kind of moment.';
+		};
+
+		const tick = (now: number) => {
+			t = Math.min(T_END, ((now - t0) / 12000) * T_END);
+			render();
+			if (t < T_END) raf = requestAnimationFrame(tick);
+			else raf = 0;
+		};
+		start.addEventListener('click', () => {
+			cancelAnimationFrame(raf);
+			if (reduced) {
+				t = T_END;
+				render();
+				return;
+			}
+			t0 = performance.now();
+			t = 0;
+			raf = requestAnimationFrame(tick);
+		});
+		chips.forEach((b) =>
+			b.addEventListener('click', () => {
+				kind = b.dataset.kind as Kind;
+				chips.forEach((c) => c.setAttribute('aria-pressed', String(c === b)));
+				drawGhosts();
+				render();
+			}),
+		);
+		drawGhosts();
+		render();
+	}
+</script>
+
+<style is:global>
+	.stressc {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.stressc .sc-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.5rem 0.75rem;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.stressc .sc-label,
+	.stressc .sc-stat-label {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.stressc .sc-seg {
+		display: flex;
+		gap: 0.375rem;
+		flex-wrap: wrap;
+	}
+	.stressc .sc-chip {
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 999px;
+		background: transparent;
+		padding: 0.25rem 0.75rem;
+		color: var(--ink-2, #52514e);
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		cursor: pointer;
+	}
+	.stressc .sc-chip:hover {
+		border-color: var(--accent, #1f4ebf);
+		color: var(--accent, #1f4ebf);
+	}
+	.stressc .sc-chip[aria-pressed='true'] {
+		border-color: var(--accent, #1f4ebf);
+		background: var(--accent, #1f4ebf);
+		color: var(--paper, #fff);
+	}
+	.stressc .sc-go {
+		display: flex;
+		align-items: center;
+		gap: 0.875rem;
+		margin-top: 0.875rem;
+	}
+	.stressc .sc-start {
+		flex: none;
+		border: 1px solid var(--ink, #0b0b0b);
+		border-radius: 8px;
+		background: var(--ink, #0b0b0b);
+		color: var(--paper, #fff);
+		padding: 0.5rem 1rem;
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.stressc .sc-start:hover {
+		background: var(--accent, #1f4ebf);
+		border-color: var(--accent, #1f4ebf);
+	}
+	.stressc .sc-hint {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.45;
+		color: var(--ink-2, #52514e);
+	}
+	.stressc .sc-plot {
+		display: block;
+		width: 100%;
+		height: auto;
+		margin-top: 0.75rem;
+	}
+	.stressc .sc-tick {
+		fill: var(--ink-3, #6b6a66);
+		font-size: 11px;
+		font-variant-numeric: tabular-nums;
+	}
+	.stressc .sc-strip {
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: 10px;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+	}
+	.stressc .sc-accent {
+		fill: var(--accent, #1f4ebf);
+	}
+	.stressc .sc-faint {
+		fill: var(--ink-4, #8a8984);
+	}
+	.stressc .sc-end {
+		text-anchor: end;
+	}
+	.stressc .sc-mid {
+		text-anchor: middle;
+	}
+	.stressc .sc-axis {
+		stroke: var(--ink-3, #6b6a66);
+		stroke-width: 1;
+	}
+	.stressc .sc-grid {
+		stroke: var(--rule, #e4e3df);
+		stroke-width: 1;
+	}
+	.stressc .sc-moment {
+		fill: var(--wash, #f3f3f1);
+	}
+	.stressc .sc-window {
+		fill: var(--wash, #f3f3f1);
+	}
+	.stressc .sc-peakwin {
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 3;
+		stroke-linecap: round;
+		stroke-opacity: 0.5;
+	}
+	.stressc .sc-ghost {
+		fill: none;
+		stroke: var(--hole, #d6d5d0);
+		stroke-width: 1.2;
+		stroke-dasharray: 3 3;
+	}
+	.stressc .sc-ghost-on {
+		stroke: var(--accent, #1f4ebf);
+		stroke-opacity: 0.35;
+	}
+	.stressc .sc-area {
+		fill: var(--accent-wash, #e3e9f8);
+		fill-opacity: 0.8;
+	}
+	.stressc .sc-line {
+		fill: none;
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 2.2;
+		stroke-linejoin: round;
+	}
+	.stressc .sc-line-n {
+		fill: none;
+		stroke: var(--ink, #0b0b0b);
+		stroke-width: 1.8;
+		stroke-linejoin: round;
+	}
+	.stressc .sc-cursor {
+		stroke: var(--ink-3, #6b6a66);
+		stroke-width: 1;
+		stroke-dasharray: 2 3;
+	}
+	.stressc .sc-dot {
+		fill: var(--accent, #1f4ebf);
+		stroke: var(--paper, #fff);
+		stroke-width: 2;
+	}
+	.stressc .sc-dot-n {
+		fill: var(--ink, #0b0b0b);
+		stroke: var(--paper, #fff);
+		stroke-width: 1.5;
+	}
+	.stressc .sc-chip:focus-visible,
+	.stressc .sc-start:focus-visible {
+		outline: 2px solid var(--accent, #1f4ebf);
+		outline-offset: 2px;
+	}
+	.stressc .sc-stats {
+		display: grid;
+		grid-template-columns: 1fr 1fr 1.8fr;
+		gap: 1rem;
+		margin-top: 1rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+	}
+	.stressc .sc-stat p {
+		margin: 0;
+	}
+	.stressc .sc-stat-value {
+		margin-top: 0.25rem !important;
+		font-size: 1.5rem;
+		line-height: 1.2;
+		font-variant-numeric: tabular-nums;
+	}
+	.stressc .sc-stat-note {
+		margin-top: 0.125rem !important;
+		font-size: var(--fs-label, 0.6875rem);
+		line-height: 1.4;
+		color: var(--ink-3, #6b6a66);
+	}
+	.stressc .sc-stat-text {
+		margin-top: 0.35rem !important;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.45;
+		color: var(--ink-2, #52514e);
+	}
+	.stressc .sc-caption {
+		margin: 1rem 0 0;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+	@media (max-width: 36rem) {
+		.stressc .sc-tick {
+			font-size: 16px;
+		}
+		.stressc .sc-strip {
+			font-size: 13px;
+		}
+		.stressc .sc-peaklabel {
+			display: none;
+		}
+		.stressc .sc-go {
+			flex-direction: column;
+			align-items: flex-start;
+		}
+		.stressc .sc-stats {
+			grid-template-columns: 1fr 1fr;
+		}
+		.stressc .sc-stat:last-child {
+			grid-column: 1 / -1;
+		}
+	}
+</style>
