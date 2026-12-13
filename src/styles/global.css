@@ -216,6 +216,23 @@ button {
 	font-size: 0.875rem;
 }
 
+/* On narrow phones a long project name ("Mechanical Muscles", "Continuous Learning") would run into the nav, which
+   shares its row: it stops short of the nav and wraps onto two lines instead. */
+@media (max-width: 26rem) {
+	.site-nav {
+		gap: 1.125rem;
+	}
+
+	.brand {
+		max-width: calc(100% - 10rem);
+	}
+
+	.brand-name {
+		line-height: 1.2;
+		text-wrap: balance;
+	}
+}
+
 .site-nav a,
 .footer-nav a {
 	color: var(--ink-2);
