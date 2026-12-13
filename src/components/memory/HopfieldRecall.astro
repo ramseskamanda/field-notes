@@ -4,7 +4,7 @@
 // updates one neuron at a time, s_i ← sign(Σ_j W_ij s_j), until nothing changes. The reader damages the picture on the
 // grid (scrambles dots, erases half, or draws) and presses Recall; erased dots start at 0 (unknown) and take a side on
 // their first update. Adding random memories pushes the load P/N towards the limit for random patterns, about 0.14
-// (Amit, Gutfreund & Sompolinsky 1985); the pictures, which look alike, fail sooner. Computed in the page. Styles are
+// (Amit, Gutfreund & Sompolinsky 1985); the pictures, more alike than random patterns, fail sooner. Computed in the page. Styles are
 // global, scoped under .hopf, prefixed hf-.
 interface Props {
 	caption?: string;
@@ -60,7 +60,7 @@ const { caption } = Astro.props;
 	<p class="hf-caption">
 		{
 			caption ??
-				'A Hopfield network (1982): 144 neurons, each connected to every other. Every picture is stored in all the connections at once, by Hebb’s rule, and none of them has an address. Damage the picture on the grid and press Recall: one neuron at a time takes the side its connections vote for, and the grid falls back into the stored picture closest to it. Add random memories and recall starts to fail. For random patterns the limit is about 0.14 memories per neuron; these four pictures share a mostly empty background, so they blur sooner. A model computed in your browser, not a picture of the hippocampus.'
+				'A Hopfield network (1982): 144 neurons, each connected to every other. Every picture is stored in all the connections at once, by Hebb’s rule, and none of them has an address. Damage the picture on the grid and press Recall: one neuron at a time takes the side its connections vote for, and the grid falls back into the stored picture closest to it. Add random memories and recall starts to fail. For random patterns the limit is about 0.14 memories per neuron; these four pictures are more alike than random patterns are, so they blur sooner. A model computed in your browser, not a picture of the hippocampus.'
 		}
 	</p>
 </section>
