@@ -1,0 +1,365 @@
+---
+// Part 7's axon-hillock in 3D, from its own layout: the reader turns it, switches layers off and takes the stack apart.
+// The model, src/lib/axon-hillock.glb, is written by sim/export_layouts.py from the GDS that passed every check, at the
+// heights in SkyWater's process stack diagram; each layer's footprint equals the GDS's (journal 2026-12-17-renders).
+// The still, src/lib/axon-hillock.webp, is Blender's render of the same model.
+//
+// three.js and the model load only when the reader presses the button; until then this is a picture. Dragging up and down
+// on a phone still scrolls the page, and the mouse wheel never zooms: the + and − buttons do.
+import model from '../../lib/axon-hillock.glb?url';
+import still from '../../lib/axon-hillock.webp?url';
+
+interface Props {
+	caption?: string;
+	id?: string;
+}
+const { caption, id } = Astro.props;
+// lowest first; each group lifts as one. The colours are the model's.
+const groups = [
+	{ id: 'silicon', label: 'Silicon', colour: '#7dbf7d', layers: 'dnwell nwell diff tap' },
+	{ id: 'poly', label: 'Gates', colour: '#d9342b', layers: 'poly' },
+	{ id: 'contacts', label: 'Contacts', colour: '#b09fd0', layers: 'licon li1' },
+	{ id: 'met1', label: 'Metal 1', colour: '#5a9be6', layers: 'mcon met1' },
+	{ id: 'met2', label: 'Metal 2', colour: '#e8973a', layers: 'via1 met2' },
+	{ id: 'met3', label: 'Metal 3', colour: '#62bb92', layers: 'via2 met3' },
+	{ id: 'plates', label: 'Plates', colour: '#8a8f98', layers: 'capm' },
+	{ id: 'met4', label: 'Metal 4', colour: '#c060a0', layers: 'via3 met4' },
+];
+---
+
+<figure class="layout-viewer" id={id} data-model={model}>
+	<div class="lv-bar">
+		<span class="lv-tag">Live model · the neuron in 3D</span>
+		<span class="lv-status" aria-live="polite">A picture, until you open it</span>
+	</div>
+	<div class="lv-stage">
+		<img class="lv-still" src={still} width="2000" height="1250" loading="lazy" decoding="async" alt="Mead's axon-hillock as it would be made, seen from above at an angle: five large square capacitors, and six small transistors with their wires in the clearing where a sixth would be." />
+		<canvas hidden tabindex="0" role="img" aria-label="The same neuron as a model you can turn. Arrow keys turn it, plus and minus zoom."></canvas>
+		<button type="button" class="lv-open">Open it in 3D <span class="lv-size">about 0.6 MB</span></button>
+	</div>
+	<div class="lv-controls" hidden>
+		<span class="lv-group" role="group" aria-label="Views">
+			<button type="button" data-view="whole" aria-pressed="true">Whole</button>
+			<button type="button" data-view="transistors" aria-pressed="false">Transistors</button>
+			<button type="button" data-view="apart" aria-pressed="false">Taken apart</button>
+		</span>
+		<span class="lv-group" role="group" aria-label="Zoom">
+			<button type="button" data-zoom="0.8" aria-label="Zoom out">−</button>
+			<button type="button" data-zoom="1.25" aria-label="Zoom in">+</button>
+		</span>
+		<label class="lv-slider">Apart <input type="range" min="0" max="100" value="0" /></label>
+	</div>
+	<div class="lv-layers" hidden role="group" aria-label="Layers, lowest first">
+		{groups.map((g) => (
+			<button type="button" data-group={g.id} data-layers={g.layers} aria-pressed="true"><span class="lv-chip" style={`background:${g.colour}`}></span>{g.label}</button>
+		))}
+	</div>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<script>
+	import type { Pose, Viewer } from '../../lib/layout-viewer';
+
+	const WHOLE: Pose = { turn: -32, up: 38, at: [0, -1.5, 1.5], width: 82 };
+	const VIEWS: Record<string, { pose: Pose; apart: number; hide: string[] }> = {
+		whole: { pose: WHOLE, apart: 0, hide: [] },
+		transistors: { pose: { turn: -28, up: 42, at: [0.2, 0.6, 9.4], width: 22 }, apart: 0, hide: ['met3', 'plates', 'met4'] },
+		apart: { pose: { turn: -32, up: 24, at: [0, 24, 0], width: 146 }, apart: 1, hide: [] },
+	};
+	const TO_SCALE = 'Height and width are to one scale';
+	const LIFTED = 'Layers lifted: the gaps are added';
+
+	for (const fig of document.querySelectorAll<HTMLElement>('figure.layout-viewer')) {
+		const canvas = fig.querySelector('canvas')!;
+		const still = fig.querySelector<HTMLImageElement>('.lv-still')!;
+		const openBtn = fig.querySelector<HTMLButtonElement>('.lv-open')!;
+		const status = fig.querySelector<HTMLElement>('.lv-status')!;
+		const slider = fig.querySelector<HTMLInputElement>('.lv-slider input')!;
+		const layerBtns = [...fig.querySelectorAll<HTMLButtonElement>('[data-group]')];
+		let viewer: Viewer | null = null;
+
+		const scale = () => (Number(slider.value) > 0 ? LIFTED : TO_SCALE);
+		const say = (t: string) => {
+			if (status.textContent !== t) status.textContent = t;
+		};
+		const press = (b: Element, on: boolean) => b.setAttribute('aria-pressed', String(on));
+		const markView = (name: string | null) => {
+			for (const b of fig.querySelectorAll<HTMLElement>('[data-view]')) press(b, b.dataset.view === name);
+		};
+		const setApart = (t: number) => {
+			slider.value = String(Math.round(t * 100));
+			viewer!.apart(t);
+			say(scale());
+		};
+		const setLayer = (b: HTMLButtonElement, on: boolean) => {
+			press(b, on);
+			viewer!.show(b.dataset.group!, on);
+		};
+		const setView = (name: string, soft = true) => {
+			const v = VIEWS[name];
+			for (const b of layerBtns) setLayer(b, !v.hide.includes(b.dataset.group!));
+			setApart(v.apart);
+			viewer!.pose(v.pose, soft);
+			markView(name);
+		};
+
+		openBtn.addEventListener('click', async () => {
+			openBtn.disabled = true;
+			say('Loading the model');
+			try {
+				canvas.hidden = false;
+				const { open } = await import('../../lib/layout-viewer');
+				viewer = await open(canvas, fig.dataset.model!, layerBtns.map((b) => ({ id: b.dataset.group!, layers: b.dataset.layers!.split(' ') })), WHOLE);
+				still.hidden = true;
+				openBtn.hidden = true;
+				for (const e of fig.querySelectorAll<HTMLElement>('.lv-controls, .lv-layers')) e.hidden = false;
+				say(scale());
+				canvas.focus({ preventScroll: true });
+			} catch (e) {
+				canvas.hidden = true;
+				openBtn.hidden = true;
+				say('3D doesn’t work in this browser; the picture stays');
+				console.error(e);
+			}
+		});
+
+		fig.addEventListener('click', (ev) => {
+			const b = (ev.target as HTMLElement).closest('button');
+			if (!b || !viewer) return;
+			if (b.dataset.view) setView(b.dataset.view);
+			else if (b.dataset.zoom) viewer.zoom(Number(b.dataset.zoom));
+			else if (b.dataset.group) {
+				setLayer(b, b.getAttribute('aria-pressed') !== 'true');
+				markView(null);
+			}
+		});
+		slider.addEventListener('input', () => {
+			setApart(Number(slider.value) / 100);
+			markView(null);
+		});
+
+		// turning: one pointer drags; a second one pinches. On a touch screen an up-and-down swipe scrolls the page
+		// (touch-action: pan-y), so it is sideways that turns
+		const under = (e: MouseEvent) => {
+			const r = canvas.getBoundingClientRect();
+			const name = viewer!.name((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+			return name && name[0].toUpperCase() + name.slice(1);
+		};
+		const held = new Map<number, { x: number; y: number }>();
+		const spread = () => {
+			const [a, b] = [...held.values()];
+			return Math.hypot(a.x - b.x, a.y - b.y);
+		};
+		canvas.addEventListener('pointerdown', (e) => {
+			held.set(e.pointerId, { x: e.clientX, y: e.clientY });
+			canvas.setPointerCapture(e.pointerId);
+		});
+		canvas.addEventListener('pointermove', (e) => {
+			if (!viewer) return;
+			const p = held.get(e.pointerId);
+			if (!p) {
+				say(under(e) ?? scale()); // hovering names what is under the pointer
+				return;
+			}
+			const before = held.size === 2 ? spread() : 0;
+			const [dx, dy] = [e.clientX - p.x, e.clientY - p.y];
+			held.set(e.pointerId, { x: e.clientX, y: e.clientY });
+			if (held.size === 2) viewer.zoom(spread() / before);
+			else viewer.turn(-dx * 0.35, e.pointerType === 'touch' ? 0 : dy * 0.3);
+		});
+		for (const t of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(t, (e) => held.delete(e.pointerId));
+		canvas.addEventListener('pointerleave', () => viewer && say(scale()));
+		canvas.addEventListener('click', (e) => {
+			if (viewer) say(under(e) ?? scale()); // and on a touch screen, a tap does
+		});
+		canvas.addEventListener('keydown', (e) => {
+			const act: Record<string, () => void> = {
+				ArrowLeft: () => viewer!.turn(-10, 0),
+				ArrowRight: () => viewer!.turn(10, 0),
+				ArrowUp: () => viewer!.turn(0, 6),
+				ArrowDown: () => viewer!.turn(0, -6),
+				'+': () => viewer!.zoom(1.25),
+				'=': () => viewer!.zoom(1.25),
+				'-': () => viewer!.zoom(0.8),
+			};
+			if (!viewer || !act[e.key] || e.metaKey || e.ctrlKey) return;
+			e.preventDefault();
+			act[e.key]();
+		});
+	}
+</script>
+
+<style>
+	.layout-viewer {
+		margin: 2.25rem 0 2.75rem;
+	}
+
+	@media (min-width: 78rem) {
+		:global(.prose) > .layout-viewer {
+			grid-column: text-start / margin-end;
+		}
+	}
+
+	[hidden] {
+		display: none !important;
+	}
+
+	.lv-bar,
+	.lv-controls,
+	.lv-layers {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		text-transform: uppercase;
+	}
+
+	.lv-bar {
+		justify-content: space-between;
+		margin-bottom: 0.55rem;
+		line-height: 1.3;
+	}
+
+	.lv-status {
+		color: var(--accent);
+		letter-spacing: 0.02em;
+		text-align: right;
+		text-transform: none;
+	}
+
+	/* the picture and the model share one frame, so the figure stays put when it opens; the controls add below it */
+	.lv-stage {
+		position: relative;
+		border: 1px solid var(--rule);
+		background: var(--plate);
+		aspect-ratio: 2000 / 1250;
+	}
+
+	.lv-still,
+	canvas {
+		position: absolute;
+		inset: 0;
+		display: block;
+		width: 100%;
+		height: 100%;
+		margin: 0;
+		object-fit: contain;
+	}
+
+	canvas {
+		cursor: grab;
+		touch-action: pan-y;
+	}
+
+	canvas:active {
+		cursor: grabbing;
+	}
+
+	.lv-open {
+		position: absolute;
+		right: 0.9rem;
+		bottom: 0.9rem;
+		border-color: var(--accent);
+		background: var(--accent);
+		color: var(--paper);
+		padding: 0.6rem 0.9rem;
+	}
+
+	.lv-open:hover {
+		background: var(--ink);
+		border-color: var(--ink);
+	}
+
+	.lv-size {
+		opacity: 0.85;
+		margin-left: 0.5em;
+		text-transform: none;
+	}
+
+	.lv-controls {
+		margin-top: 0.7rem;
+	}
+
+	.lv-layers {
+		margin-top: 0.6rem;
+		gap: 0.4rem;
+	}
+
+	.lv-group {
+		display: inline-flex;
+		gap: 0.35rem;
+	}
+
+	.layout-viewer button {
+		border: 1px solid var(--rule);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		cursor: pointer;
+	}
+
+	.lv-controls button,
+	.lv-layers button {
+		min-height: 2rem;
+		padding: 0.35rem 0.65rem;
+		background: var(--paper);
+		color: var(--ink-2);
+	}
+
+	.lv-controls button[aria-pressed='true'] {
+		border-color: var(--accent);
+		color: var(--accent);
+	}
+
+	.lv-layers button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+	}
+
+	.lv-layers button[aria-pressed='false'] {
+		color: var(--ink-3);
+		text-decoration: line-through;
+	}
+
+	.lv-layers button[aria-pressed='false'] .lv-chip {
+		opacity: 0.2;
+	}
+
+	.lv-chip {
+		width: 0.7rem;
+		height: 0.7rem;
+	}
+
+	.lv-controls button:hover,
+	.lv-layers button:hover {
+		border-color: var(--ink-3);
+	}
+
+	.lv-slider {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		cursor: pointer;
+	}
+
+	.lv-slider input {
+		width: 9rem;
+		accent-color: var(--accent);
+	}
+
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.55;
+	}
+</style>
