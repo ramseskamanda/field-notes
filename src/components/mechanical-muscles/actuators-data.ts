@@ -40,11 +40,11 @@ export const ACT = {
      "note": "food to work, so it counts the muscle's own 'power plant'"
     },
     "cycles": {
-     "lo": 1000000000.0,
-     "hi": 1000000000.0,
-     "typ": 1000000000.0,
-     "src": "Madden 2004",
-     "note": ""
+     "lo": 190000000.0,
+     "hi": 690000000.0,
+     "typ": null,
+     "src": "Morgan 2023; Natarajan 2021",
+     "note": "use in 85 years, calculated: a leg's strides to the diaphragm's breaths. A heart beats about 3 billion times"
     }
    }
   },

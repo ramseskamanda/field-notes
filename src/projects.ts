@@ -69,7 +69,7 @@ export const PROJECTS: Project[] = [
 		description:
 			'How do muscles work, why can’t we build one, and what could we build instead? From the nerve impulse to force and growth, then a century of artificial muscles.',
 		about:
-			'A muscle pulls with a few tenths of a megapascal, runs for a billion cycles, repairs itself and grows stronger with use, and the same machinery threads a needle and lifts a suitcase. This series takes it apart in three parts: how muscles work, from the molecule up; how we have tried to copy them, and why machines still move with motors and gearboxes; and something new, designed once the first two are done.',
+			'A muscle pulls with a few tenths of a megapascal, lasts a lifetime of use, repairs itself and grows stronger with use, and the same machinery threads a needle and lifts a suitcase. This series takes it apart in three parts: how muscles work, from the molecule up; how we have tried to copy them, and why machines still move with motors and gearboxes; and something new, designed once the first two are done.',
 		source: '../mechanical-muscles',
 		mark: 'arm',
 		figure: 'twitch',

@@ -27,8 +27,9 @@ const { caption } = Astro.props;
 			0.1 to 0.35 megapascals and 20 to 40% strain; shape-memory alloy pulls a thousand times harder but over a few
 			per cent; dielectric elastomers and air muscles stretch further than muscle; solenoids and voice coils pull far
 			more weakly. Power against efficiency: electric motors combine kilowatts per kilogram with 65 to 97%
-			efficiency; most artificial muscles that are as powerful are far less efficient. Lifetime: only muscle is
-			counted in billions of cycles; the best artificial muscles reach about ten to a hundred million, most far fewer.
+			efficiency; most artificial muscles that are as powerful are far less efficient. Lifetime: muscle leads,
+			with about 190 million strides for a leg and 690 million breaths for the diaphragm in 85 years; the best
+			artificial muscles reach about ten to a hundred million cycles, most far fewer.
 		</desc>
 	</svg>
 
@@ -218,7 +219,7 @@ const { caption } = Astro.props;
 				el('text', { x: xs(t), y: H - m.b + 17, class: 'am-tick am-mid' }, layer).textContent =
 					t >= 1e9 ? `${t / 1e9}B` : t >= 1e6 ? `${t / 1e6}M` : t >= 1e3 ? `${t / 1e3}k` : String(t);
 			}
-			el('text', { x: (L + W - m.r) / 2, y: H - 8, class: 'am-axlabel am-mid' }, layer).textContent = 'cycles before it fails (k thousand, M million, B billion)';
+			el('text', { x: (L + W - m.r) / 2, y: H - 8, class: 'am-axlabel am-mid' }, layer).textContent = 'cycles (k thousand, M million, B billion)';
 			fams.forEach((k, i) => {
 				const C = FAMS[k].props.cycles;
 				const y = m.t + i * rowH + rowH / 2;
@@ -230,7 +231,7 @@ const { caption } = Astro.props;
 				if (x1 - x0 < 9) [x0, x1] = [(x0 + x1) / 2 - 4.5, (x0 + x1) / 2 + 4.5];
 				const cls = ['am-box', k === 'muscle' ? 'am-muscle' : '', active ? 'am-active' : ''].filter(Boolean).join(' ');
 				const r = el('rect', { x: x0, y: y - 7, width: x1 - x0, height: 14, rx: 3, class: cls }, layer);
-				if (k === 'muscle') el('text', { x: x1 + 6, y: y + 4, class: 'am-tick' }, layer).textContent = 'and more';
+				if (k === 'muscle') el('text', { x: x1 + 6, y: y + 4, class: 'am-tick' }, layer).textContent = 'in 85 years';
 				for (const target of [r, name]) {
 					target.addEventListener('pointerenter', () => setHover(k));
 					target.addEventListener('pointerleave', () => setHover(null));
