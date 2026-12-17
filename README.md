@@ -34,6 +34,8 @@ The projects, their titles, taglines, about text and marks are in `src/projects.
 
 **Order on the Research page:** whenever `bun run sync` adds, changes or removes a file of a project, it writes the time to `projects/<project>/changed.json` (committed with the rest of that sync). The page lists the project with the latest time first (`src/lib/changed.ts`); projects with the same time, or none, keep their order in `src/projects.ts`, which is also the order of `/llms.txt`.
 
+**A finished series:** a project's page lists its newest part first while the series is being written. Set `complete: true` on the project in `src/projects.ts` once its last part is out: the page then lists the parts in reading order, says the series is complete and links to its first part, and its card on the Research page says "complete".
+
 ## Downloads: GitHub releases
 
 A post's downloads (the files under `downloads:` in its front matter, its raw records) are not part of the site. Each finished post with downloads gets one GitHub release on `ramseskamanda/field-notes` (`RELEASES_REPO` in `src/lib/downloads.ts`), tagged `<project>-part-<n>`, with the files as its assets; the post lists them at its end and links to them there.

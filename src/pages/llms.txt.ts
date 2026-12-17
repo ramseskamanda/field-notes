@@ -22,6 +22,7 @@ export const GET: APIRoute = async () => {
 		const mine = posts.filter((p) => projectOf(p) === project.id).sort((a, b) => a.data.part - b.data.part);
 		if (!mine.length) continue;
 		lines.push(`## ${project.title}`, '', `Project page: ${abs(`${project.id}/`)}`, '');
+		if (project.complete) lines.push('The series is complete; its parts are listed in reading order.', '');
 		for (const p of mine) lines.push(`- [${p.data.title}](${abs(`${project.id}/${slugOf(p)}.md`)}): ${p.data.description}`);
 		lines.push('');
 	}

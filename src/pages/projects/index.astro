@@ -26,7 +26,9 @@ const count = (id: string) => posts.filter((p) => projectOf(p) === id).length;
 							<a class="card-head" href={url(`${p.id}/`)}>
 								<span class="card-meta">
 									<span class="label">{two(i + 1)}</span>
-									<span class="label">{n === 0 ? 'First post on its way' : `${n} ${n === 1 ? 'post' : 'posts'}`}</span>
+									<span class="label">
+										{n === 0 ? 'First post on its way' : `${n} ${n === 1 ? 'post' : 'posts'}${p.complete ? ' · complete' : ''}`}
+									</span>
 								</span>
 								<span class="card-title">{p.title}</span>
 								<span class="card-tagline">{p.tagline}</span>

@@ -10,7 +10,10 @@ export function getStaticPaths() {
 }
 
 const { project } = Astro.props as { project: Project };
-const posts = await getPosts(project.id);
+const newestFirst = await getPosts(project.id);
+// A series still being written shows its newest part first; a finished one reads from its first part.
+const posts = project.complete ? [...newestFirst].reverse() : newestFirst;
+const first = project.complete ? posts[0] : undefined;
 const fmt = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const two = (n: number) => String(n).padStart(2, '0');
 ---
@@ -31,6 +34,16 @@ const two = (n: number) => String(n).padStart(2, '0');
 		<section class="post-list" aria-labelledby="posts-heading">
 			<div class="list-head">
 				<h2 id="posts-heading" class="label">Posts</h2>
+				{
+					first && (
+						<p class="list-note">
+							<span class="label">Series complete · in reading order</span>
+							<a class="label" href={url(`${project.id}/${slugOf(first)}/`)}>
+								Start with part {two(first.data.part)} <span aria-hidden="true">→</span>
+							</a>
+						</p>
+					)
+				}
 				<span class="label count" aria-hidden="true">{two(posts.length)}</span>
 			</div>
 			{posts.length === 0 && <p class="empty">The first post is on its way.</p>}

@@ -10,6 +10,8 @@ export interface Project {
 	about: string;
 	/** The project's repository, relative to this one; read only by `bun run sync`. */
 	source: string;
+	/** The series has its last part: its page lists the parts in reading order and says where to start. */
+	complete?: boolean;
 	mark: 'spike' | 'pieces' | 'loop' | 'bits' | 'arm' | 'knot' | 'surge';
 	figure: 'board' | 'field' | 'wiring' | 'squeeze' | 'twitch' | 'recall' | 'startle';
 }
@@ -35,6 +37,7 @@ export const PROJECTS: Project[] = [
 		about:
 			'Each part takes a neuron or synapse model from the research literature, explains it in plain words and pictures, and builds it as a circuit you can play with in your browser. It starts on a breadboard, then shrinks: from discrete parts to integrated circuits, to custom silicon, to the synaptic devices in today’s labs. The series is written as teaching material, for anyone getting into the field.',
 		source: '../breadboard-brain',
+		complete: true,
 		mark: 'spike',
 		figure: 'field',
 	},

@@ -427,6 +427,33 @@ button {
 	justify-self: end;
 }
 
+/* A finished series: the list runs in reading order, says so, and points at its first part */
+.list-note {
+	grid-column: text;
+	grid-row: 2;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0.4rem 1.5rem;
+	margin: 0.75rem 0 0;
+}
+
+.list-note a {
+	color: var(--accent);
+	text-decoration: none;
+}
+
+.list-note a:hover {
+	color: var(--ink);
+}
+
+@media (min-width: 78rem) {
+	.list-note {
+		grid-row: 1;
+		margin-top: 0;
+	}
+}
+
 .post-list ol {
 	margin: 0;
 	padding: 0;
@@ -1671,6 +1698,23 @@ pre[data-language='plaintext'] {
 @media (min-width: 78rem) {
 	.prose > .circuit {
 		grid-column: text-start / margin-end;
+	}
+}
+
+/* Between the phone layout and the wide one, a circuit takes the page's whole width: on the text column alone a wide
+   circuit is drawn too small to read its part values. Its label and caption stay on the text column. */
+@media (min-width: 48rem) and (max-width: 77.99rem) {
+	.prose > .circuit {
+		grid-column: full;
+	}
+
+	.prose > .circuit::before {
+		left: max(0px, (100% - var(--measure)) / 2);
+	}
+
+	.prose > .circuit figcaption {
+		width: min(100%, var(--measure));
+		margin-inline: auto;
 	}
 }
 
