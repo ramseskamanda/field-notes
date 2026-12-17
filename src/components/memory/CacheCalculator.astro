@@ -1,0 +1,280 @@
+---
+// The cache calculator: pick a model, a length of text and a number of conversations, and see how much memory the
+// model's notes on that text (its KV cache) take beside its weights. One dot stands for a fixed amount of memory that
+// changes with the total, and says so. Shapes and sizes are in cache-data.ts, with sources. Arithmetic from published
+// configurations, not measurements. Computed in the page. Styles are global, scoped under .cachecalc, prefixed cc-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="cachecalc" data-cachecalc>
+	<div class="cc-head">
+		<p class="cc-label">The cache calculator</p>
+		<p class="cc-hint">Drag the length</p>
+	</div>
+
+	<div class="cc-chips" role="group" aria-label="Model" data-models></div>
+
+	<div class="cc-slide">
+		<label class="cc-cname" for="cc-len">Text it is holding</label>
+		<output class="cc-len" data-len></output>
+		<input id="cc-len" class="cc-range" type="range" min="0" max="100" step="1" value="55" data-range />
+		<div class="cc-ends"><span>1,000 tokens</span><span data-window></span></div>
+	</div>
+
+	<div class="cc-chips cc-people" role="group" aria-label="Conversations at once">
+		<span class="cc-rowlabel">Conversations at once</span>
+		<button type="button" class="cc-chip" data-people="1">1</button>
+		<button type="button" class="cc-chip" data-people="10">10</button>
+		<button type="button" class="cc-chip" data-people="100">100</button>
+	</div>
+
+	<svg class="cc-grid" viewBox="0 0 640 224" role="img" aria-label="Memory taken by the weights and the cache" data-grid></svg>
+	<p class="cc-key">
+		<span><i class="cc-k cc-kw"></i>weights: <b data-w></b></span>
+		<span><i class="cc-k cc-kc"></i>cache: <b data-c></b></span>
+		<span class="cc-unit" data-unit></span>
+	</p>
+	<p class="cc-status" role="status" aria-live="polite" data-status></p>
+
+	<p class="cc-caption">{caption ?? 'Worked out from the models’ published designs, not measured.'}</p>
+</section>
+
+<script>
+	import { cacheBytes, GB, MODELS } from './cache-data';
+
+	const SVGNS = 'http://www.w3.org/2000/svg';
+	const COLS = 40;
+	const ROWS = 14;
+	const N = COLS * ROWS;
+	const UNITS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 50]; // GB per dot
+	const size = (bytes: number) => {
+		const g = bytes / GB;
+		return g >= 100 ? `${Math.round(g).toLocaleString('en-GB')} GB` : g >= 1 ? `${g.toFixed(1)} GB` : `${Math.round(g * 1000)} MB`;
+	};
+	const tokens = (n: number) => `${n.toLocaleString('en-GB')} tokens`;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-cachecalc]')) {
+		const q = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s)!;
+		const range = q<HTMLInputElement>('[data-range]');
+		let model = 0;
+		let people = 1;
+
+		const grid = q<SVGSVGElement>('[data-grid]');
+		const dots = Array.from({ length: N }, (_, i) => {
+			const c = document.createElementNS(SVGNS, 'circle');
+			c.setAttribute('cx', String(8 + (i % COLS) * 16));
+			c.setAttribute('cy', String(8 + Math.floor(i / COLS) * 16));
+			c.setAttribute('r', '5');
+			grid.append(c);
+			return c;
+		});
+
+		const chips = MODELS.map((m, i) => {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.className = 'cc-chip';
+			b.textContent = m.name;
+			b.addEventListener('click', () => {
+				model = i;
+				render();
+			});
+			q('[data-models]').append(b);
+			return b;
+		});
+
+		// The slider runs from 1,000 tokens to the model's own limit, in equal ratios, rounded to a readable number.
+		const length = () => {
+			const m = MODELS[model];
+			const f = Number(range.value) / 100;
+			if (f === 1) return m.window;
+			const n = 1000 * (m.window / 1000) ** f;
+			const step = 10 ** Math.floor(Math.log10(n) - 1);
+			return Math.round(n / step) * step;
+		};
+		const render = () => {
+			const m = MODELS[model];
+			const n = length();
+			const cache = cacheBytes(m, n) * people;
+			const total = m.weights + cache;
+			const unit = UNITS.find((u) => total / GB / u <= N) ?? UNITS[UNITS.length - 1];
+			const w = Math.round(m.weights / GB / unit);
+			const c = Math.max(cache > 0 ? 1 : 0, Math.round(cache / GB / unit));
+			dots.forEach((d, i) => d.setAttribute('class', i < w ? 'cc-dot cc-w' : i < w + c ? 'cc-dot cc-c' : 'cc-dot'));
+			chips.forEach((b, i) => b.setAttribute('aria-pressed', String(i === model)));
+			root.querySelectorAll<HTMLButtonElement>('[data-people]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.people) === people)));
+			q('[data-len]').textContent = tokens(n);
+			q('[data-window]').textContent = tokens(m.window);
+			range.setAttribute('aria-valuetext', tokens(n));
+			q('[data-w]').textContent = size(m.weights);
+			q('[data-c]').textContent = size(cache);
+			q('[data-unit]').textContent = `1 dot = ${unit >= 1 ? `${unit} GB` : `${unit * 1000} MB`}`;
+			const ratio = cache / m.weights;
+			const versus =
+				ratio >= 1.95 ? `${Math.round(ratio)} times its weights` : ratio >= 1.05 ? 'more than its weights' : ratio > 0.95 ? 'as much as its weights' : `${ratio < 0.01 ? 'under 1' : Math.round(ratio * 100)}% of its weights`;
+			const each = (m.capped && n > m.capped.tokens ? m.perToken : m.perToken + (m.capped?.perToken ?? 0)) / 1000;
+			status.textContent = `${people === 1 ? 'One conversation' : `${people} conversations`} of ${tokens(n)}: ${size(cache)} of cache, ${versus}. Each new token adds ${each >= 10 ? Math.round(each) : each.toFixed(1)} KB.`;
+		};
+		const status = q('[data-status]');
+		range.addEventListener('input', render);
+		root.querySelectorAll<HTMLButtonElement>('[data-people]').forEach((b) =>
+			b.addEventListener('click', () => {
+				people = Number(b.dataset.people);
+				render();
+			}),
+		);
+		render();
+	}
+</script>
+
+<style is:global>
+	.cachecalc {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.cachecalc .cc-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.cachecalc .cc-label,
+	.cachecalc .cc-cname {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.cachecalc .cc-hint,
+	.cachecalc .cc-rowlabel,
+	.cachecalc .cc-ends {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.cachecalc .cc-chips {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.375rem;
+		padding-top: 1.125rem;
+	}
+	.cachecalc .cc-rowlabel {
+		margin-right: 0.25rem;
+	}
+	.cachecalc .cc-chip {
+		min-height: 2rem;
+		padding: 0.25rem 0.8rem;
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--text, #1b1b19);
+		background: var(--paper, #fff);
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 999px;
+		cursor: pointer;
+		touch-action: manipulation;
+	}
+	.cachecalc .cc-chip:hover,
+	.cachecalc .cc-chip:focus-visible,
+	.cachecalc .cc-chip[aria-pressed='true'] {
+		border-color: var(--accent, #1f4ebf);
+	}
+	.cachecalc .cc-chip[aria-pressed='true'] {
+		color: var(--accent, #1f4ebf);
+	}
+	.cachecalc .cc-slide {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		align-items: baseline;
+		gap: 0 1rem;
+		padding-top: 1.125rem;
+	}
+	.cachecalc .cc-len {
+		font-size: var(--fs-ui, 0.9375rem);
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+		color: var(--accent, #1f4ebf);
+	}
+	.cachecalc .cc-range {
+		grid-column: 1 / -1;
+		width: 100%;
+		height: 2rem;
+		margin: 0;
+		accent-color: var(--accent, #1f4ebf);
+		cursor: grab;
+	}
+	.cachecalc .cc-ends {
+		grid-column: 1 / -1;
+		display: flex;
+		justify-content: space-between;
+	}
+	.cachecalc .cc-grid {
+		display: block;
+		width: 100%;
+		height: auto;
+		margin-top: 1.25rem;
+	}
+	.cachecalc .cc-dot {
+		fill: var(--wash, #f3f3f1);
+	}
+	.cachecalc .cc-dot.cc-w {
+		fill: var(--ink, #0b0b0b);
+	}
+	.cachecalc .cc-dot.cc-c {
+		fill: var(--accent, #1f4ebf);
+	}
+	.cachecalc .cc-key {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1.25rem;
+		margin: 0.75rem 0 0;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.cachecalc .cc-key b {
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+		color: var(--text, #1b1b19);
+	}
+	.cachecalc .cc-k {
+		display: inline-block;
+		width: 8px;
+		height: 8px;
+		margin-right: 0.4rem;
+		border-radius: 50%;
+		background: var(--ink, #0b0b0b);
+	}
+	.cachecalc .cc-k.cc-kc {
+		background: var(--accent, #1f4ebf);
+	}
+	.cachecalc .cc-unit {
+		margin-left: auto;
+	}
+	.cachecalc .cc-status {
+		min-height: 2.8em;
+		margin: 0.875rem 0 0;
+		font-size: var(--fs-ui, 0.9375rem);
+		line-height: 1.45;
+		text-align: center;
+	}
+	@media (max-width: 560px) {
+		.cachecalc .cc-status {
+			min-height: 4.4em;
+		}
+	}
+	.cachecalc .cc-caption {
+		margin: 1rem 0 0;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+</style>

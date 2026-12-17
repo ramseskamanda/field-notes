@@ -1,0 +1,174 @@
+---
+title: "What a model has in front of it"
+description: "A language model can keep a million tokens of text in view while it works. What does that cost, why are some parts of the page harder to use than others, and is it anything like a mind that can hold about four things?"
+date: 2026-12-17
+part: 5
+draft: false
+---
+
+import CacheCalculator from '../site/src/components/CacheCalculator.astro';
+
+# What a model has in front of it
+
+*Memory, part 5. December 2026.*
+
+**Short version:** a model's second memory is its context window, the text it is working on right now. In the leading models it has grown to about a million tokens, and the text in it doesn't fade. Keeping it open costs memory that grows with every word, and for a small model one long conversation can outweigh the model itself. Holding a text is not the same as using it: the best models find one clear fact almost anywhere, and do much worse when they have to tell look-alikes apart or combine many pieces. So the window is less like a mind that holds four things than like a page that stays open. What the two share is a weakness: similar things get in each other's way. And this is the part where the series' title stops being a metaphor, because some providers now keep parts of a conversation in RAM or on an SSD between turns.
+
+## Where we are
+
+[Part 3](https://ramseskamanda.github.io/field-notes/memory/holding-rewriting-letting-go/) described how a brain holds a thought: about four things at once, for seconds, easily upset by anything similar. [Part 4](https://ramseskamanda.github.io/field-notes/memory/what-a-model-knows-by-heart/) turned to machines and to what a language model knows by heart, the facts pressed into its weights during training. Those don't change while you talk to it.
+
+Yet a model can tell you what you said ten minutes ago. That lives somewhere else. Everything in the conversation so far, your words, its own, and any document you handed over, is given to the model again as input each time it answers. This is its **context window**, and it is the closest thing a model has to a working memory. Anthropic's documentation [uses those words](https://platform.claude.com/docs/en/build-with-claude/context-windows), in quotation marks.
+
+## The open page
+
+The window is counted in tokens, which are words or pieces of words. GPT-3, in 2020, had room for 2,048 of them ([Brown et al. 2020](https://arxiv.org/abs/2005.14165)), three or four pages of text. As of December 2026, [Anthropic's](https://platform.claude.com/docs/en/about-claude/models/overview), [OpenAI's](https://developers.openai.com/api/docs/models) and [Google's](https://ai.google.dev/gemini-api/docs/models) flagship models all take about a million. By Anthropic's count for its recent models, that is roughly 555,000 words. The open models of the same year aren't far behind: [DeepSeek-V4](https://arxiv.org/abs/2606.19348) takes a million too.
+
+Set beside part 3's four chunks, the number looks absurd. It also works in a different way. A thought in working memory has to be kept alive, and slips. The text in the window stays as it was, though some designs keep only a compressed trace of its older parts. Six open models of 2024 were asked to repeat a list of 50 digits, and got it right 99% to 100% of the time ([de Langis et al. 2025](https://arxiv.org/abs/2504.02789)); people manage six or seven. In another test, 100 people and ten models of 2025, told to answer like a person with ordinary limits, saw lists of 3 to 12 letters and were asked questions such as "what was the third letter?". The typical person was right 60% of the time. The typical model made no mistakes ([Schug & Lake 2026](https://arxiv.org/abs/2604.00016)).
+
+So as a store, the window is nearly perfect. The rest of this post is about the two ways that isn't the whole story. The page is expensive to keep open, and having it open isn't the same as reading it well.
+
+## What it costs to keep the page open
+
+A model doesn't reread the whole conversation from scratch for every word it writes. The first time it reads a token, each of its layers works out a *key*, which says what the token can be matched on, and a *value*, which is what it passes on when matched. These are saved, and every later word looks back at them. The store is called the **KV cache**. Part 2 of my series Continuous Learning [explains how it works](https://ramseskamanda.github.io/field-notes/continuous-learning/state/), and what a model can learn from it. Here I only want to know how big it is.
+
+It is big. Llama 3.1 8B, a small open model, keeps 131,000 bytes for every token it has read. The token itself is a few letters. At the end of a full window, its cache takes 17.2 gigabytes, and the whole model, every weight, takes 16.1. What it has in front of it outweighs everything it knows. Try it with others:
+
+<CacheCalculator caption="The cache beside the model’s weights. Worked out from the models’ published designs at 16 bits a number (DeepSeek-V4-Pro as its paper stores it), not measured. Real software adds overhead, but may also store the cache in fewer bits. Weights are the size of the released files. The figure for DeepSeek-V4-Pro is my own derivation, and matches its paper’s “approximately 2%” of a common design." />
+
+<details>
+<summary>The arithmetic</summary>
+
+In a standard design, each of $L$ layers keeps one key and one value for each of $H$ key-value heads, each a list of $d$ numbers, at 2 bytes a number:
+
+$$
+\text{bytes per token} = 2 \times L \times H \times d \times 2
+$$
+
+For Llama 3.1 8B that is $2 \times 32 \times 8 \times 128 \times 2 = 131{,}072$ bytes. Its window is also 131,072 tokens, so a full one takes 131,072 times 131,072, or 17.2 billion bytes. The 70-billion version has 80 layers: 327,680 bytes a token.
+
+The others change the formula. **Gemma 3 27B** keeps everything in 10 of its 62 layers, and only the last 1,024 tokens in the other 52. **DeepSeek-V3** squeezes each layer's keys and values into 576 numbers, whatever the number of heads: 70,272 bytes a token. **Qwen4 35B** keeps a cache in 10 of its 40 layers, plus a fixed 60 MiB or so for the rest ([Yadav et al. 2026](https://arxiv.org/abs/2612.17856), a preprint; in one common server, with the cache stored at 4.5 bits a number, it measured about 1.6 times the formula's size, and almost three times with the model's draft module on). **DeepSeek-V4-Pro** merges every 4 tokens into one entry in 30 layers and every 128 into one in the other 31, at mixed precision: 4,940 bytes a token, by my arithmetic.
+
+</details>
+
+The cost is per conversation. A hundred people talking to the same model share one copy of the weights and need a hundred caches. That is why so much engineering goes into this one store. In 2023 a team measured the waste in their own rebuild of a leading serving system: only 20% to 38% of the memory set aside for caches held anything. Their fix came straight from operating systems, and they spell the comparison out: "one can think of blocks as pages, tokens as bytes, and requests as processes" ([Kwon et al. 2023](https://arxiv.org/abs/2309.06180)). Cut the cache into small pages and hand them out when needed, and in their tests over 96% of it held something. Computers have run their RAM this way for decades.
+
+### Keeping less about each word
+
+The other way to save is to write less down. Three ideas do most of it:
+
+- **Share.** Let several readers use one set of keys and values. With an eighth as many, a model's average over seven tasks, mostly summarising, barely moved: 47.2 to 47.1 ([Ainslie et al. 2023](https://arxiv.org/abs/2305.13245)). It isn't always free: in another team's 7-billion models, sharing cost four points on a test of general knowledge ([DeepSeek-AI 2024](https://arxiv.org/abs/2405.04434)).
+- **Compress.** Keep one short list of numbers per layer and unpack it when needed. In the same DeepSeek paper, the larger of two test models cached 4% of what an unshared design of its size did, and scored no worse.
+- **Look less far back.** Let most layers see only recent text, and a few see all of it, as Gemma 3 does.
+
+Newer designs go further. In DeepSeek-V4-Pro one list serves as both key and value, neighbouring tokens are merged, and most numbers are stored in 8 bits instead of 16. A full window of a million tokens takes about 5 gigabytes. In the design of Llama 3.1 70B, a far smaller model, the same text would take 344.
+
+## Where the answer sits
+
+Now to using the page. In 2023 Nelson Liu and colleagues gave models a question with twenty passages, one of which held the answer, and moved that passage around. GPT-3.5 was right 76% of the time when it came first, 54% when it came tenth, and 63% when it came last. With no passages at all, from memory, it managed 56% ([Liu et al. 2024](https://doi.org/10.1162/tacl_a_00638)). Handing the model the answer, in the wrong place, had made it slightly worse than handing it nothing.
+
+They called it *lost in the middle*, and pointed out the resemblance to the curve from part 3: people recall the beginning and the end of a list, and lose the middle. It is a lovely parallel. It needs three corrections.
+
+**It varied a lot between models.** On the same test, the best and worst places were only four or five points apart for Claude 1.3 and MPT-30B, but 16 for LongChat-13B and, on a smaller sample, about 14 for GPT-4. And GPT-3.5's fall below no passages at all went away when the wrong passages, which had been sorted with the most tempting first, were shuffled.
+
+**It has shrunk, for large models on this kind of test.** In October 2026 another team repeated the layout with newer models and wrong passages picked at random, which is the easier version. GPT-5.2 varied by about two points across the five places ([Li et al. 2026](https://arxiv.org/abs/2610.22807)). On random passages, GPT-3.5 had varied by 22:
+
+![Where the answer sits, in 2023 and in 2026](../journal/2026-12-17-part5-figures/position.svg "Share of questions answered when the right passage is 1st, 5th, 10th, 15th or 20th of twenty, with the other nineteen picked at random. GPT-3.5 Turbo in 2023: 83%, 67%, 61%, 70%, 76%. GPT-5.2 in 2026: 75%, 75%, 77%, 75%, 77%. Two papers with different questions, read off their plots: compare the shapes, not the heights.")
+
+They didn't repeat the tempting version, so part of that may be the test; on random passages, Claude 1.3 was already nearly flat in 2023. Elsewhere, position still matters. Three models of about 8 billion weights, on the original questions, did five to seven points better with the answer first than with it last, and 16 to 26 points better on another set of questions, about pictures, where taking the pictures away didn't shrink the gap ([Liu, Gu et al. 2026](https://arxiv.org/abs/2606.16494)). A study of six open models found the U in all of them until the window was half full; past that, the start lost its advantage and the end kept it ([Veseli et al. 2025](https://arxiv.org/abs/2508.07479)). The shape depends on the model, the task and the length.
+
+**It isn't the same curve.** People show it on a list of a dozen words. Models given lists that short show no curve at all, because they hardly miss ([Schug & Lake 2026](https://arxiv.org/abs/2604.00016)). Theirs appears in thousands of words of text. And its likely causes are in the machinery and the training. A model reads each word with only the earlier ones in view, which, in theory and in small trained networks, favours the start; the way it marks position favours the end. In those small networks the full U appeared almost only when the training data favoured both ends ([Wu et al. 2025](https://arxiv.org/abs/2502.01951)). Training can flatten it, too: one team taught a 7-billion model to find answers anywhere in a long text, and the gap between its best and worst places fell from 56 points to 14 ([An et al. 2024](https://arxiv.org/abs/2404.16811)). A habit, then, more than a law.
+
+## Finding isn't using
+
+If position were the only trouble, the story would be over. But look at what those tests ask: find one fact, usually stated in the words of the question. Take the shared words away, and it changes.
+
+Suppose the text says that Yuki lives next to the Semper Opera House, and the question is which character has been to Dresden. The model has to know where the opera house is, and make the connection. One test is built entirely of such pairs ([Modarressi et al. 2025](https://arxiv.org/abs/2502.05167)). Llama 3.3 70B, whose window is 128,000 tokens, found a fact in 32,000 tokens of text 99% of the time when the question used the same word. With one step between them it managed 56%, and with two steps 26%:
+
+![Finding a fact with and without its words](../journal/2026-12-17-part5-figures/words.svg "Llama 3.3 70B looking for one planted sentence in a text of 8,000, 16,000 or 32,000 tokens. The question uses the same word: 98%, 99%, 99%. One mental step and no shared word: 84%, 73%, 56%. Two steps: 57%, 43%, 26%.")
+
+It isn't only a lack of knowledge, because the same model did far better on the same questions in shorter texts. The longer the text, the harder the connection is to make. Thinking out loud helps a little. On the ten hardest pairs, the best reasoning models listed by the [authors](https://github.com/adobe-research/NoLiMa) in mid-2025 were still under 60% at this length.
+
+The same happens with conversations. A team at Chroma took 306 questions about long chat histories, and asked each of them twice: once with only the relevant part, about 300 tokens, and once with the whole history, about 113,000. All 25 combinations of model and setting did worse with the whole history:
+
+![Only the relevant part, or the whole history](../journal/2026-12-17-part5-figures/history.svg "Share of 306 questions answered with about 300 relevant tokens, then with the full chat history of about 113,000. Gemini 2.5 Pro with thinking: 96% and 90%. o3: 94% and 81%. Claude Opus 4 with thinking: 95% and 72%. Qwen3 235B with thinking: 94% and 68%. GPT-4.1: 87% and 62%. Claude Opus 4 without thinking: 92% and 38%. Qwen3 8B without thinking: 59% and 26%. Mean of all 25 settings: 86% and 57%.")
+
+The report's title, *context rot*, is now a common name for the effect ([Hong, Troynikov & Huber 2025](https://www.trychroma.com/research/context-rot)). The Claude models' large falls came mostly from declining to answer, the report says. Two cautions. Chroma sells software that picks out the relevant part for you, and the report wasn't peer reviewed. And the name describes a pattern without explaining it. Some researchers find that length does harm by itself ([Du et al. 2025](https://arxiv.org/abs/2510.05381)). One recent preprint, on small models, finds that when the job is to look something up, plain filler does little, and what hurts is filler that *looks like* the answer. It leaves open that length harms reasoning ([Liu 2026](https://arxiv.org/abs/2611.04169)).
+
+The look-alikes are the clearest case. In a test published by OpenAI, a long chat contains the same request eight times, such as "write a poem about tapirs", and the model must [reproduce, say, the third poem](https://openai.com/index/gpt-4-1/). By OpenAI's own figures, GPT-5.4 scored 97% when the chat was under 8,000 tokens long and 37% when it ran past half a million. GPT-5.5, released seven weeks later, reached 74% there ([OpenAI 2026](https://openai.com/index/introducing-gpt-5-5/)).
+
+That jump is the other half of the story. Long windows do real work, and they are improving fast. In a small test in May 2026, three of five flagship models each found a planted fact 18 times out of 18, in windows filled almost to a million tokens; the other two managed 13 and 7 ([Chow 2026](https://arxiv.org/abs/2605.02173)). On a test of 1,500 questions about natural documents, Gemini 2.5 Pro scored 74.5 on texts of 8,000 tokens and 71.8 on texts of 256,000, though most other models fell further ([Chen et al. 2026](https://arxiv.org/abs/2601.02872)). Hundreds of worked examples in the window can [stand in for some training](https://arxiv.org/abs/2404.11018).
+
+But noticing is harder than finding. Asked to watch the records of a coding agent for dangerous actions, three flagships from earlier that year missed subtle ones 2 to 30 times more often after 800,000 tokens of harmless activity than when the same actions came on their own. For Claude Opus 4.6, given time to think, that meant missing 12% instead of about 1% ([Martin & Roger 2026](https://arxiv.org/abs/2605.12366)). The size printed on the box says how much a model can hold. How much it can use depends on what you ask.
+
+## Four things, or a million?
+
+So is the window a working memory? It helps to split the question, as a 2026 paper by researchers at Anthropic does. On their account a model has two things. Attention gives it a perfect record of what it worked out about earlier words. And at any one word it has a small workspace: the ideas that are active and ready to be reasoned with. They estimate that the workspace holds tens of concepts. When a model read a list of unrelated words, only about six of those it had read were active at any point, counting across its layers; in a single layer, one or two ([Gurnee et al. 2026](https://arxiv.org/abs/2607.15495)). People, they note, have no such record to fall back on.
+
+The method is new, and the authors were studying their own company's models. Two of the neuroscientists whose theory they built on, invited to [comment](https://www.anthropic.com/research/global-workspace), wrote that it is "still unclear" whether the limits are like human ones. So the numbers are best held loosely. But the split makes sense of a lot. Copying 50 digits needs only the record. Trouble comes when a model has to *combine* many things in one go. Three leading models of 2024 were given two chains of assignments with their lines interleaved (*b* is *a*, *c* is *b*, and so on), asked which of the two starting values a variable ended up with, and made to answer at once, without writing anything down. At 10 assignments they were right 90% to 100% of the time. At 20, two of the three were at 60% to 65%, where guessing gives 50% ([Schnabel et al. 2025](https://arxiv.org/abs/2505.08140)). The prompts were short, so length wasn't the trouble. Allowed to reason at length in writing first, a later model, o3, stayed near perfect on two of three related tasks at ten times that size, and scored about 84% on the third. In another test, 18 models followed three people's scores through three to seven changes in all, and were asked for one of them. Told to write down the steps, they went from 32% right to 88%, though some of the early failures were only answers cut short ([Hou et al. 2026](https://arxiv.org/abs/2603.27343)).
+
+That is how people get past four things too: they reach for paper. The difference is that a model's paper is the same window it was reading from.
+
+### The weakness they share
+
+You may have read that models have a human-like limit on working memory, of about three items. That came from a test called n-back: letters go by one at a time, and you say whether each one matches the letter two or three steps earlier. ChatGPT found about 87% of the matches one step back and about 24% at three ([Gong, Wan & Wang 2024](https://doi.org/10.1609/aaai.v38i9.28868)). Later work complicates the number. Some models had lost track of the instructions, and were doing the easier version ([Hu & Lewis 2025](https://arxiv.org/abs/2412.18120)). Others were led astray by their own earlier mistakes, which stay on the page like everything else. With those corrected, scores rose; one of the two biggest gainers went from 8% to 93% on letters four back. They still tended to fall as the gap grew, and the authors call the limit human-like ([Xiong et al. 2026](https://arxiv.org/abs/2604.09670)).
+
+What is left is more interesting than a number. In October 2026 the first author of the original study published a follow-up on 15 open models. When they missed a match, they had usually been looking at the right letter, and failed to use it. They were also fooled by look-alikes: asked about two letters back, they called a match on a median 79% of the letters that repeated one step too near or too far, against 4% of the rest. Blurring the *other* letters inside the model cut the false alarms, and improved the score in 42 of 43 cases ([Gong 2026](https://arxiv.org/abs/2610.21176)).
+
+That is **interference**, and part 3 met it too. Many researchers now think people lose things from short-term memory mainly because similar things get in the way, not because the trace fades. Two very different systems, one of them with a perfect record, are bad at the same thing. Both papers see a likeness in how it happens as well. I would claim only the shared weakness.
+
+### Read by content, not by address
+
+There is a second resemblance, and it goes back to part 1. RAM is read by address: give it a position and it returns what is there. A brain is read by content: a fragment brings back the rest. The window is read mostly by content too. Part 1's Hopfield network recalled a whole pattern from a piece of it, and a modern version of that network turns out to do the same arithmetic as attention, the part of a model that looks back over the page ([Ramsauer et al. 2020](https://arxiv.org/abs/2008.02217)). The best-understood piece of machinery for it, worked out in small models and seen at work in larger ones, is the *induction head*: it looks back for an earlier appearance of the current word, and copies what came next ([Olsson et al. 2022](https://arxiv.org/abs/2209.11895)).
+
+So models can be odd at the thing RAM is best at. Give Claude Opus 4.7 a list of 20 letters, ask for the one in a given place counting from the end, and make it answer at once: it is right a bit under half the time, against nearly nine in ten counting from the start ([Zhang, Xiong et al. 2026](https://arxiv.org/abs/2605.07127)). Counting isn't the trouble, since the larger open models in the study count such lists almost perfectly. What is hard is going to a place counted from the end. Time to think helps the larger models, the authors found, but not enough to cure it. And not every model has the problem: GPT-5.4 was nearly perfect both ways.
+
+## Letting go, again
+
+Part 3 made a case for forgetting. A window invites the same question: if most of the page is clutter, why keep it all?
+
+**Drop the old text.** The simplest method keeps the last few thousand tokens, plus the first four. The first ones matter for a strange reason. A model's attention has to add up to one, and whatever isn't needed gets parked on the earliest tokens; take those away and the output falls apart. Four line breaks in their place work nearly as well. A model run this way goes on predicting text smoothly for millions of tokens, and remembers nothing that has left the cache. Asked about it, it scored zero ([Xiao et al. 2024](https://arxiv.org/abs/2309.17453)).
+
+**Rewrite it.** More often now, when a conversation gets long, the model writes a summary and carries on from that. The field calls it *compaction*. In a November 2026 report by NVIDIA, two leading closed models, Claude Opus 4.5 and GPT-5.6 Sol, did about as well on long tasks this way as with the full record, mostly within a few points either way. The abstract doesn't mention that five compressed open models all lost ground on a coding test at the tightest limit, one of them by 49 points ([Belcak et al. 2026](https://arxiv.org/abs/2611.05306)). A summary keeps the gist and loses the exact words, a trade that part 3 would recognise, though here the original could have been kept.
+
+**Never store it.** A last family of designs has no growing cache at all. Mamba reads a text into a state of fixed size and updates it word by word ([Gu & Dao 2023](https://arxiv.org/abs/2312.00752)). By my arithmetic, the whole state of a 2.8-billion-weight Mamba is as big as about 40 tokens in the cache of Pythia 2.8B, a standard Transformer of the same size. As I read it, this is closer to what a brain has to do, and it has a price. Given a phone book and asked for one number, a Transformer of 410 million weights beat the largest Mamba, nearly seven times its size, once the book had 70 entries or more ([Jelassi et al. 2024](https://arxiv.org/abs/2402.01032)).
+
+Some recent open models do both. In [Kimi Linear](https://arxiv.org/abs/2510.26692), from October 2025, and in [Qwen's designs](https://arxiv.org/abs/2608.30320) of this year, about one layer in four keeps a growing cache, and the rest keep a running state of fixed size. Both teams' reason for keeping any is exact lookup. A gist for most purposes, then, and a record for when the gist won't do. The record can also sit outside the model. One small model with only a fixed-size memory scored 1.7% at finding planted facts in a million tokens, and 70.3% once it could look things up in a store of passages from the text ([Li, Schmidhuber et al. 2026](https://arxiv.org/abs/2610.15715)).
+
+## RAM, then SSD
+
+The question in this series' name is about brains, and for them it can only be a figure of speech. Here it has a literal answer.
+
+When you pause and come back, or when thousands of people send the same long instructions, working out the cache again is a waste. So providers keep it, and on their current models charge a tenth of the normal price or less for the part they can reuse, though some add a charge for storing it. Where they keep it is in their documentation (as of 17 December 2026):
+
+| | Where the cache waits | For how long |
+| --- | --- | --- |
+| [**Anthropic**](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) | in memory only, never stored "at rest" | 5 minutes, or 1 hour for a higher fee |
+| [**OpenAI**](https://developers.openai.com/api/docs/guides/prompt-caching) | it may be in "GPU-local storage"; RAM or SSD isn't said | at least 30 minutes on its latest models, or 12 hours for a higher fee |
+| [**Google**](https://ai.google.dev/gemini-api/docs/caching), Gemini 4 | "in memory (RAM)", then "encrypted durable storage (SSD)" | up to 24 hours in RAM, up to 12 hours on SSD |
+| [**DeepSeek**](https://api-docs.deepseek.com/guides/kv_cache) | a "hard disk cache" | usually a few hours to a few days after last use |
+
+Google's SSD tier is [new this month](https://ai.google.dev/gemini-api/docs/changelog). DeepSeek has kept caches on disk [since August 2024](https://api-docs.deepseek.com/news/news0802), and says the compression above is what made cheap disks practical. The report on its September 2026 model describes a full ladder. The cache in use sits in the processor's own fast memory. One part of it waits in the host computer's RAM, for minutes. Another is kept on SSD, for at least 72 hours ([DeepSeek-AI 2026](https://arxiv.org/abs/2609.19969)).
+
+It pays. In a research system that kept conversations in RAM and on SSD between turns, the first word of each reply came 61% to 87% sooner on average, depending on the model, than when everything was worked out again ([Gao et al. 2024](https://arxiv.org/abs/2403.19708)). Most of the cache lived on the SSD. Almost all of it was read from RAM, because the software could see who was next in the queue, and fetched it up in time.
+
+In part 2, a brain's new memories came to depend on a second store over days and years, and were changed on the way. Here the move takes a moment, and what arrives is a copy, not a new version. It is the picture of memory that part 2 argued *against* for brains: a file, carried from a fast store to a slow one, and back.
+
+## Memory's spec sheet: the window
+
+| | A brain's working memory | A model's context window |
+| --- | --- | --- |
+| **Holds** | about four chunks ([Cowan 2001](https://doi.org/10.1017/S0140525X01003922)) | about a million tokens in the makers' flagships, December 2026; how much it can *use* at once is far less, and depends on the task |
+| **Lasts** | seconds, unless rehearsed ([Peterson & Peterson 1959](https://doi.org/10.1037/h0049234)) | as long as the conversation is kept; a provider's cache of it, from minutes to days |
+| **Stored in** | neurons that keep firing, perhaps with briefly primed synapses (part 3) | keys and values for the tokens read, in the processor's own fast memory, with copies in RAM or on SSD |
+| **Written by** | paying attention | reading; the weights don't change |
+| **Read by** | attention | mostly content, through what engineers also call attention; places counted from the end are harder ([Zhang, Xiong et al. 2026](https://arxiv.org/abs/2605.07127)) |
+| **What comes back** | a few items, less precise the more there are ([Bays & Husain 2008](https://doi.org/10.1126/science.1158023)) | the exact text, if asked to copy; less reliable when many pieces must be combined ([Schnabel et al. 2025](https://arxiv.org/abs/2505.08140)) |
+| **What reading does** | rehearsal is meant to renew it, though experiments have struggled to show that it does (part 3) | nothing to the text; but the answer joins the page, mistakes included ([Xiong et al. 2026](https://arxiv.org/abs/2604.09670)) |
+| **Lost by** | interference, and perhaps decay ([Ricker, Vergauwe & Cowan 2016](https://doi.org/10.1080/17470218.2014.914546)) | being cut or summarised when space runs out; while it is there, interference from look-alikes |
+
+RAM or SSD? The window's cache is the first memory in this series that simply *is* RAM: it sits in memory chips, is usually managed in pages, and goes when the power does, unless a copy has been sent to an SSD. As a kind of memory, though, the window isn't much like a working memory. The text doesn't fade, and nothing has to be rehearsed. It is closer to having the book open in front of you. Anyone who has sat an open-book exam knows what that is worth: a great deal if you know where to look, and not much if the question needs the whole book at once.
+
+## Next
+
+When the window closes, it is gone, and the next conversation starts from nothing but the weights. People have been attaching things to models to fix that: search engines, databases, files of notes that a model writes to itself. Part 6 is about memory that lives outside the model, and whether looking something up is the same as remembering it.
