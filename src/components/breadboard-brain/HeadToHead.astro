@@ -1,0 +1,370 @@
+---
+// Part 9: the brain against a challenger the reader picks, round by round. The numbers and their sources are in sim/head_to_head.py
+// (journal 2026-12-17-head-to-head), which writes src/lib/head-to-head.json. Rounds that aren't counted alike are hollow and say why.
+import data from '../../lib/head-to-head.json';
+
+interface Props {
+	caption?: string;
+	id?: string;
+}
+const { caption, id } = Astro.props;
+const groups = [...new Set(data.rounds.map((r) => r.group))];
+const kinds = [...new Set(data.functions.map((f) => f.group))];
+const who = Object.entries(data.who);
+---
+
+<figure class="head-to-head" id={id}>
+	<div class="hh-bar">
+		<span>Live · the brain against…</span>
+		<span class="hh-status" aria-live="polite"></span>
+	</div>
+	<div class="hh-who" role="group" aria-label="Pick the challenger">
+		{who.map(([key, name], i) => <button type="button" data-who={key} aria-pressed={String(i === who.length - 1)}>{name}</button>)}
+	</div>
+	<div class="hh-stage">
+		<div class="hh-head" aria-hidden="true"><span></span><span>a brain</span><span class="hh-sides"><i>the brain is ahead</i><i>the machine is ahead</i></span><span>the machine</span></div>
+		{groups.map((g) => (
+			<>
+				<p class="hh-group">{g}</p>
+				{data.rounds.map((r, k) => r.group === g && (
+					<div class:list={['hh-round', { 'is-pale': !r.alike }]} data-round={k}>
+						<span class="hh-what">{r.what}{r.unit && <small>{r.unit}</small>}</span>
+						<span class="hh-brain">{r.brain}</span>
+						<span class="hh-track"><b></b><em aria-hidden="true"></em></span>
+						<span class="hh-machine"><span data-v></span><small data-at></small></span>
+						{r.why && <p class="hh-why">{!r.alike && 'Not counted the same way. '}{r.why}</p>}
+					</div>
+				))}
+			</>
+		))}
+	</div>
+	<div class="hh-does">
+		<p class="hh-group">What a brain does, and whether the machine does it <output></output></p>
+		{kinds.map((g) => (
+			<p class="hh-list">{data.functions.map((f, k) => f.group === g && <span data-does={k}>{f.what}</span>)}</p>
+		))}
+		<p class="hh-key"><span data-state="yes">does it</span><span data-state="partly">half of it, or only on paper</span><span data-state="no">not shown</span></p>
+	</div>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<script>
+	import data from '../../lib/head-to-head.json';
+
+	type Who = keyof typeof data.does;
+	type Entry = { v: string; at: string; x: number | null };
+	const SPAN = 7; // powers of ten from the middle to either edge
+
+	const level = (x: number) => x > 0.91 && x < 1.1;
+	const factor = (x: number) => {
+		const f = x > 1 ? x : 1 / x;
+		return f < 10 ? f.toFixed(1) : Number(f.toPrecision(2)).toLocaleString('en');
+	};
+	const times = (x: number) => (level(x) ? 'level' : `${factor(x)}×`);
+	const words = (x: number | null, name: string) => {
+		if (x === null) return `${name} is ahead by any factor`;
+		return level(x) ? 'level' : `${x > 1 ? name : 'the brain'} is ${factor(x)} times ahead`;
+	};
+
+	for (const fig of document.querySelectorAll<HTMLElement>('figure.head-to-head')) {
+		const buttons = [...fig.querySelectorAll<HTMLButtonElement>('[data-who]')];
+		const rounds = [...fig.querySelectorAll<HTMLElement>('[data-round]')];
+		const show = (who: Who) => {
+			for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.who === who));
+			for (const row of rounds) {
+				const e = (data.rounds[Number(row.dataset.round)].by as Record<string, Entry>)[who];
+				const dot = row.querySelector<HTMLElement>('.hh-track b')!;
+				row.classList.toggle('is-none', !e);
+				row.querySelector('[data-v]')!.textContent = e ? e.v : 'no number';
+				row.querySelector('[data-at]')!.textContent = e ? e.at : '';
+				const track = row.querySelector<HTMLElement>('.hh-track')!;
+				if (!e) {
+					for (const a of ['title', 'role', 'aria-label']) track.removeAttribute(a);
+					continue;
+				}
+				const p = e.x === null ? 1 : Math.max(-1, Math.min(1, Math.log10(e.x) / SPAN));
+				const tag = row.querySelector<HTMLElement>('.hh-track em')!;
+				tag.textContent = e.x === null ? 'by any factor' : times(e.x);
+				// beside the dot: towards the middle when it is far out, away from it when it is near
+				const right = p < 0 ? p < -0.6 : p < 0.5;
+				tag.style.left = right ? `calc(${50 + 48 * p}% + 0.65rem)` : 'auto';
+				tag.style.right = right ? 'auto' : `calc(${50 - 48 * p}% + 0.65rem)`;
+				dot.style.left = `${50 + 48 * p}%`;
+				dot.classList.toggle('is-endless', e.x === null);
+				track.title = words(e.x, 'the machine');
+				track.setAttribute('role', 'img');
+				track.setAttribute('aria-label', words(e.x, 'the machine'));
+			}
+			const does = data.does[who];
+			for (const s of fig.querySelectorAll<HTMLElement>('[data-does]')) s.dataset.state = does[Number(s.dataset.does)];
+			const n = (k: string) => does.filter((d) => d === k).length;
+			fig.querySelector('.hh-does output')!.textContent = `${n('yes')} of ${does.length}${n('partly') ? `, and ${n('partly')} by half` : ''}${who === 'today' ? ', on different chips' : ''}`;
+			fig.querySelector('.hh-status')!.textContent = who === 'today' ? 'Each round against a different chip, its best' : `Against ${(data.who as Record<string, string>)[who]}`;
+		};
+		for (const b of buttons) b.addEventListener('click', () => show(b.dataset.who as Who));
+		show('today');
+	}
+</script>
+
+<style>
+	.head-to-head {
+		margin: 2.25rem 0 2.75rem;
+	}
+	.hh-bar {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.5rem 1.1rem;
+		margin-bottom: 0.55rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		line-height: 1.3;
+		text-transform: uppercase;
+	}
+	.hh-status {
+		color: var(--accent);
+		letter-spacing: 0.02em;
+		text-align: right;
+		text-transform: none;
+	}
+	.hh-who {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+		margin-bottom: 0.7rem;
+	}
+	.hh-who button {
+		appearance: none;
+		margin: 0;
+		padding: 0.45rem 0.7rem;
+		border: 1px solid var(--rule);
+		background: var(--paper);
+		color: var(--ink-3);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		cursor: pointer;
+	}
+	.hh-who button:hover {
+		color: var(--accent);
+	}
+	.hh-who button[aria-pressed='true'] {
+		border-color: var(--accent);
+		background: var(--accent);
+		color: var(--paper);
+	}
+	.hh-who button:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.hh-stage,
+	.hh-does {
+		padding: 0.7rem 1rem 0.9rem;
+		border: 1px solid var(--rule);
+		background: var(--plate);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+	}
+	.hh-does {
+		border-top: 0;
+	}
+	.hh-head,
+	.hh-round {
+		display: grid;
+		grid-template-columns: 10.5rem 5.6rem minmax(0, 1fr) 7.2rem;
+		align-items: center;
+		gap: 0 0.8rem;
+	}
+	.hh-head {
+		color: var(--ink-3);
+		font-size: var(--fs-label);
+	}
+	.hh-sides {
+		display: flex;
+		justify-content: space-between;
+	}
+	.hh-sides i {
+		font-style: normal;
+	}
+	.hh-group {
+		margin: 0.75rem 0 0.2rem;
+		color: var(--ink);
+		font-weight: 600;
+		font-size: var(--fs-small);
+		line-height: 1.4;
+	}
+	.hh-group output {
+		float: right;
+		color: var(--accent);
+	}
+	.hh-round {
+		padding: 0.28rem 0;
+		border-top: 1px solid var(--wash);
+		color: var(--ink);
+		line-height: 1.3;
+	}
+	.hh-round small {
+		display: block;
+		color: var(--ink-3);
+		font-size: var(--fs-label);
+	}
+	.hh-brain,
+	.hh-machine {
+		font-variant-numeric: tabular-nums;
+	}
+	.hh-track {
+		position: relative;
+		height: 1.25rem;
+		background: linear-gradient(90deg, #f6f3ee 50%, transparent 50%);
+	}
+	.hh-track::before,
+	.hh-track::after {
+		position: absolute;
+		content: '';
+		background: var(--rule);
+	}
+	.hh-track::before {
+		inset: 50% 0 auto;
+		height: 1px;
+	}
+	.hh-track::after {
+		inset: 0 auto 0 50%;
+		width: 1px;
+		background: var(--ink);
+	}
+	.hh-track b {
+		position: absolute;
+		z-index: 1;
+		top: 50%;
+		left: 50%;
+		width: 0.8rem;
+		height: 0.8rem;
+		border: 2px solid var(--accent);
+		border-radius: 50%;
+		background: var(--accent);
+		translate: -50% -50%;
+	}
+	.hh-track b.is-endless {
+		width: 0;
+		height: 0;
+		border: 0.42rem solid transparent;
+		border-left: 0.75rem solid var(--accent);
+		border-right: 0;
+		border-radius: 0;
+		background: none;
+	}
+	.hh-track em {
+		position: absolute;
+		z-index: 1;
+		top: 50%;
+		padding: 0 0.2rem;
+		color: var(--ink-2);
+		font-size: var(--fs-label);
+		font-style: normal;
+		white-space: nowrap;
+		translate: 0 -50%;
+	}
+	.is-none .hh-track em {
+		display: none;
+	}
+	.is-pale .hh-what,
+	.is-pale .hh-brain,
+	.is-pale .hh-machine {
+		color: var(--ink-3);
+	}
+	.is-pale .hh-track b:not(.is-endless) {
+		background: var(--paper);
+	}
+	.is-pale .hh-track b {
+		opacity: 0.6;
+	}
+	.is-none .hh-machine {
+		color: var(--ink-4);
+	}
+	.is-none .hh-track b {
+		display: none;
+	}
+	.hh-why {
+		grid-column: 1 / -1;
+		margin: 0.1rem 0 0.15rem;
+		color: var(--ink-3);
+		font-size: var(--fs-label);
+		line-height: 1.45;
+	}
+	.hh-list,
+	.hh-key {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.15rem 0.9rem;
+		margin: 0.3rem 0 0;
+		line-height: 1.5;
+	}
+	.hh-key {
+		margin-top: 0.7rem;
+		color: var(--ink-3);
+		font-size: var(--fs-label);
+	}
+	[data-state]::before {
+		display: inline-block;
+		width: 0.6rem;
+		height: 0.6rem;
+		margin-right: 0.35rem;
+		border: 1.5px solid var(--accent);
+		border-radius: 50%;
+		content: '';
+	}
+	[data-state='yes']::before {
+		background: var(--accent);
+	}
+	[data-state='partly']::before {
+		background: linear-gradient(90deg, var(--accent) 50%, transparent 50%);
+	}
+	[data-state='no']::before {
+		border-color: var(--hole);
+	}
+	[data-does][data-state='no'] {
+		color: var(--ink-3);
+	}
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.55;
+	}
+	@media (max-width: 620px) {
+		.hh-head {
+			grid-template-columns: 1fr;
+		}
+		.hh-head > span:not(.hh-sides) {
+			display: none;
+		}
+		.hh-round {
+			grid-template-columns: 1fr 1fr;
+		}
+		.hh-what,
+		.hh-track {
+			grid-column: 1 / -1;
+		}
+		.hh-what small {
+			display: inline;
+			margin-left: 0.4rem;
+		}
+		.hh-machine {
+			text-align: right;
+		}
+		.hh-brain::before {
+			color: var(--ink-3);
+			content: 'brain ';
+		}
+		.hh-track {
+			order: 3;
+			margin: 0.2rem 0;
+		}
+		.hh-why {
+			order: 4;
+		}
+	}
+</style>

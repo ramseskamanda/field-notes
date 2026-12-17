@@ -1,0 +1,231 @@
+---
+// Part 9: a real human neuron's spikes, with part 1's neuron given the same signal underneath. The reader switches the jumping threshold on
+// and nudges the threshold. The arithmetic is src/lib/real-neuron.ts, checked against Python by scripts/check-real-neuron.ts; the data is
+// sim/export_real_neuron.py's. The Allen Institute asks for its citation wherever its data is shown: the line under the figure is that.
+interface Props {
+	caption?: string;
+	id?: string;
+}
+const { caption, id } = Astro.props;
+---
+
+<figure class="real-neuron" id={id}>
+	<div class="rn-bar">
+		<span>Live · a human neuron and ours</span>
+		<span class="rn-status" aria-live="polite"></span>
+	</div>
+	<div class="rn-stage">
+		<canvas role="img" aria-label="Top: the current that went in. Below it the real neuron's spikes in four repeats, then the spikes of the model given the same current."></canvas>
+	</div>
+	<div class="rn-controls">
+		<span class="rn-group" role="group" aria-label="Which stretch">
+			<button type="button" data-part="quiet" aria-pressed="false">A quiet stretch</button>
+			<button type="button" data-part="busy" aria-pressed="true">A busy one</button>
+		</span>
+		<button type="button" class="rn-jump" data-jump aria-pressed="false">Threshold jumps after a spike</button>
+		<label class="rn-slider">Threshold <input type="range" min="-5" max="5" step="0.5" value="0" /><output>as fitted</output></label>
+	</div>
+	<p class="rn-read"></p>
+	<p class="rn-cite">Recording: Allen Cell Types Database, specimen 525011903. Allen Institute for Brain Science, <a href="https://celltypes.brain-map.org">celltypes.brain-map.org</a>. Shown for non-commercial use.</p>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<script>
+	import { CURRENT, GRADED, NEURON, STRETCH, explained, model } from '../../lib/real-neuron';
+	import type { Part } from '../../lib/real-neuron';
+
+	for (const fig of document.querySelectorAll<HTMLElement>('figure.real-neuron')) {
+		const canvas = fig.querySelector('canvas')!;
+		const slider = fig.querySelector<HTMLInputElement>('input')!;
+		const jump = fig.querySelector<HTMLButtonElement>('[data-jump]')!;
+		const parts = [...fig.querySelectorAll<HTMLButtonElement>('[data-part]')];
+		const css = (v: string) => getComputedStyle(fig).getPropertyValue(v).trim() || '#888';
+		let part: Part = 'busy';
+		let jumps = false;
+		let spikes: number[] = [];
+		let fitted: number[] = [];
+
+		const inside = (t: number[]) => t.filter((s) => s >= STRETCH[part] && s < STRETCH[part] + 3.1).map((s) => s - STRETCH[part]);
+		const draw = () => {
+			const w = canvas.clientWidth;
+			const h = canvas.clientHeight;
+			if (!w) return;
+			const dpr = window.devicePixelRatio || 1;
+			canvas.width = Math.round(w * dpr);
+			canvas.height = Math.round(h * dpr);
+			const c = canvas.getContext('2d')!;
+			c.setTransform(dpr, 0, 0, dpr, 0, 0);
+			c.clearRect(0, 0, w, h);
+			const left = w < 480 ? 62 : 92;
+			const x = (t: number) => left + (t / 3.1) * (w - left - 10);
+			c.font = `11px ${css('--mono')}`;
+			c.textBaseline = 'middle';
+			const i = CURRENT[part];
+			c.strokeStyle = css('--ink-3');
+			c.lineWidth = 0.9;
+			c.beginPath();
+			for (let k = 0; k < i.length; k += 4) c[k ? 'lineTo' : 'moveTo'](x(k / 1000), 62 - (i[k] / 220) * 52);
+			c.stroke();
+			const row = (t: number[], y: number, colour: string, tall = 15, wide = 1.4) => {
+				c.fillStyle = colour;
+				for (const s of t) c.fillRect(x(s) - wide / 2, y - tall / 2, wide, tall);
+			};
+			c.fillStyle = css('--ink-3');
+			c.fillText(w < 480 ? 'input' : 'current in', 6, 44);
+			c.fillText(w < 480 ? 'neuron' : 'the neuron,', 6, w < 480 ? 115 : 107);
+			if (w >= 480) c.fillText('four times', 6, 123);
+			NEURON.forEach((r, k) => row(inside(r), 86 + 19 * k, css('--ink')));
+			const top = 178;
+			c.fillStyle = css('--accent');
+			c.fillText(w < 480 ? 'ours' : 'our model', 6, top);
+			row(inside(spikes), top, css('--accent'), 19, 2);
+			if (Number(slider.value)) {
+				c.fillStyle = css('--ink-4');
+				c.fillText('as fitted', 6, top + 24);
+				row(inside(fitted), top + 24, css('--hole'), 13, 2);
+			}
+		};
+		const update = () => {
+			const n = Number(slider.value);
+			fitted = model(jumps);
+			spikes = n ? model(jumps, n / 100) : fitted;
+			fig.querySelector('output')!.textContent = n ? `${n > 0 ? '+' : '−'}${Math.abs(n)}%` : 'as fitted';
+			jump.setAttribute('aria-pressed', String(jumps));
+			for (const b of parts) b.setAttribute('aria-pressed', String(b.dataset.part === part));
+			const counts = NEURON.map((r) => inside(r).length);
+			const ours = inside(spikes).length;
+			fig.querySelector('.rn-status')!.textContent = `Over the whole signal it explains ${Math.round(100 * (n ? explained(spikes) : GRADED[jumps ? 'jump' : 'plain']))}% of what the neuron does every time`;
+			const still = fitted.filter((t) => spikes.some((s) => Math.abs(s - t) <= 0.002)).length;
+			fig.querySelector('.rn-read')!.textContent =
+				`Here the neuron fires ${Math.min(...counts)} to ${Math.max(...counts)} times, the model ${ours || 'never'}${ours === 1 ? ' time' : ours ? ' times' : ''}.` +
+				(n ? ` With the threshold moved by ${Math.abs(n)}%, ${still} of the model's ${fitted.length} spikes over the whole signal stay within two thousandths of a second of where they were.` : '');
+			draw();
+		};
+		for (const b of parts)
+			b.addEventListener('click', () => {
+				part = b.dataset.part as Part;
+				update();
+			});
+		jump.addEventListener('click', () => {
+			jumps = !jumps;
+			update();
+		});
+		slider.addEventListener('input', update);
+		new ResizeObserver(draw).observe(canvas);
+		update();
+	}
+</script>
+
+<style>
+	.real-neuron {
+		margin: 2.25rem 0 2.75rem;
+	}
+	.rn-bar {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.5rem 1.1rem;
+		margin-bottom: 0.55rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		line-height: 1.3;
+		text-transform: uppercase;
+	}
+	.rn-status {
+		color: var(--accent);
+		letter-spacing: 0.02em;
+		text-align: right;
+		text-transform: none;
+	}
+	.rn-stage {
+		border: 1px solid var(--rule);
+		background: var(--plate);
+	}
+	canvas {
+		display: block;
+		width: 100%;
+		height: 13.5rem;
+	}
+	.rn-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.6rem 1rem;
+		margin-top: 0.7rem;
+	}
+	.rn-group {
+		display: inline-flex;
+		border: 1px solid var(--rule);
+	}
+	.rn-group button + button {
+		border-left: 1px solid var(--rule);
+	}
+	button {
+		appearance: none;
+		margin: 0;
+		padding: 0.45rem 0.7rem;
+		border: 0;
+		background: var(--paper);
+		color: var(--ink-3);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		cursor: pointer;
+	}
+	.rn-jump {
+		border: 1px solid var(--rule);
+	}
+	button[aria-pressed='true'] {
+		background: var(--accent);
+		color: var(--paper);
+	}
+	button:hover:not([aria-pressed='true']) {
+		color: var(--accent);
+	}
+	button:focus-visible,
+	.rn-slider input:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.rn-slider {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		cursor: pointer;
+	}
+	.rn-slider input {
+		width: 8rem;
+		accent-color: var(--accent);
+	}
+	.rn-slider output {
+		min-width: 4rem;
+		color: var(--text);
+		font-family: var(--mono);
+	}
+	.rn-read {
+		margin: 0.7rem 0 0;
+		color: var(--ink);
+		font-family: var(--sans);
+		font-size: var(--fs-ui);
+		line-height: 1.45;
+	}
+	.rn-cite {
+		margin: 0.5rem 0 0;
+		color: var(--ink-3);
+		font-family: var(--sans);
+		font-size: var(--fs-label);
+		line-height: 1.45;
+	}
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.55;
+	}
+</style>

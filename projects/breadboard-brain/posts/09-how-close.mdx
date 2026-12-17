@@ -1,0 +1,318 @@
+---
+title: "How close is this to a brain?"
+description: "Eight parts copied neurons and synapses into circuits and chips. This last one sets them beside the original: a real human neuron given the same signal as ours, a fly's brain in a computer, twenty-two things a brain does, what everybody is assuming, where research would count most, and what we would owe a machine brain if one ever worked."
+date: 2026-12-17
+part: 9
+draft: false
+---
+
+import Aside from '../site/src/components/Aside.astro';
+import Details from '../site/src/components/Details.astro';
+import RealNeuron from '../site/src/components/RealNeuron.astro';
+import HeadToHead from '../site/src/components/HeadToHead.astro';
+
+# How close is this to a brain?
+
+*Breadboard Brain, part 9. December 2026.*
+
+**Short version:** for eight parts I built neurons and synapses as circuits, and checked each one against an equation. This last part checks the equation, and asks how far there is still to go. Given the same signal as a real human neuron, [part 1](./01-one-neuron.mdx)'s neuron explains about two thirds of the firing that the real one repeats. Other people have wired 127,400 neurons that simple like a fly's brain, and most of what that model predicted about real flies turned out right. So a neuron's last step, from current to spikes, isn't where most of the distance is. Much of it is in the connections. A human neuron has thousands, each one a memory that learns while it works, packed into a depth that chips don't have. After that come the things everybody assumes, my own guess at what would change the most, put to the test, and what we would owe a machine brain if one ever worked.
+
+**How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The measured numbers and the sources sit in blocks marked *Technical*, closed by default. This is an essay, so it has opinions in it. They are marked as mine.
+
+You don't need the other parts either. In one sentence each: a *neuron* adds up what reaches it, and when that passes a threshold it fires a short pulse, a *spike*. A *synapse* is the place where one neuron's spike reaches the next. It has a strength, and learning changes it.
+
+## What I measured, and against what
+
+Every part of this series ended with the same question: how close does it get? The answers were good. (All of it ran in simulation. No board was wired and no chip was made.) The breadboard's neuron fires at the rate its formula gives. The one built on a reprogrammable digital chip is within 0.16% of it, and the one drawn for a chip of its own is within about 5%. The synapse that tires, the one that learns from the order of spikes, the neuron that learns like Pavlov's dog: each follows its model closely.
+
+Its *model*. I compared circuits with equations, and the equations came from papers. Not once did I hold one of my neurons against a real one.
+
+## A real neuron, at last
+
+The Allen Institute, in Seattle, keeps a public library of recordings from single neurons. Some are human. They come from brain surgery, where a little healthy tissue often has to be taken out to reach what is ill, and the patient agreed to give it to science.
+
+I took one of them, a neuron from somebody's frontal lobe. The scientists had pushed a flickering current into it, the same one four times over, and noted when it fired. So I gave part 1's neuron the same current. Its settings were fitted on one signal, and it was graded on another that it had never seen.
+
+<RealNeuron id="real" caption="A real human neuron, four times over (black), and part 1's neuron given the same current (blue). Switch on the jump: after each spike the threshold rises a little, then settles back. Then move the threshold by one percent: several spikes slide well away from where they were." />
+
+On the new signal, the plain neuron explains 68%. That isn't a count of spikes. It compares the two moment by moment, and 100% would mean catching everything the real neuron does the same way every time. For comparison, take one of the real neuron's own four tries and score it against the other three: it gets between 55% and 81%.
+
+It has one obvious fault. In the quiet stretch the real neuron fires six times or so, and mine says nothing. There is a known cure: let the threshold jump up a little after each spike, and settle back. Real neurons do that too. So I added it. I had written down beforehand what would count as help: five points more.
+
+**By that rule, it didn't help.** In the quiet stretch the jump is superb: every spike lands within about a hundredth of a second of one that the real neuron fired, on one try or another. In the busy stretch it slips here and there. Overall it scores 64%. My prediction was wrong, and it stays in the record as wrong.
+
+But that verdict hangs by a thread. Move the threshold up or down by a few percent, in the plain neuron and in the one with the jump, and the jump wins at 16 of 21 settings. I had to choose the setting before seeing the answer, and I happened to land among the five where it loses. On this neuron the jump probably does help. On others it is less clear: among the Allen Institute's own models, the one with a jump and a gentler reset beats the plain one on only 19 of 33 human neurons.
+
+Looking for the reason, I found something more useful than a better score. **On a signal like this one, spike timing is a knife edge.** Raise my neuron's threshold by one percent, and most of its spikes move by more than two thousandths of a second. Few disappear. They shift. The real neuron isn't exact here either: given the same current four times, it never fires quite the same way twice. So no copy can be expected to get every spike right. It can only be asked for what the neuron does every time. (Shake real neurons harder, with a signal that jumps about the way their own inputs do, and some repeat themselves to within a thousandth of a second.)
+
+<Details summary="The real neuron, in numbers">
+
+![The real neuron, the two models, and 32 other human neurons](../journal/2026-12-17-real-neuron/real_neuron.png "Top: the current, the neuron's spikes in four repeats, and my two models', the plain one in grey and the one with the jump in blue. Bottom left: the share of the neuron's firing that each explains. Bottom right: the score of three of the Allen Institute's own models on all 33 human neurons of this kind. Ours is red, and the middle of the group is black.")
+
+- **The neuron:** specimen 525011903 of the [Allen Cell Types Database](https://celltypes.brain-map.org), a layer 3 neuron with spiny dendrites, in a slice, with the current put in at the cell body. Of 33 such human neurons with all five published fits, it is the most typical: its five scores lie closest to the group's five medians. I chose it before opening any recording.
+- **The score** is the one of [Teeter et al. 2018](https://doi.org/10.1038/s41467-017-02717-4): the share of the neuron's repeatable firing that a model explains, smoothed over 10 ms. My version of it gives the five scores that the Allen Institute published for this neuron to within 0.001.
+- **Plain:** 0.722 on the signal it was fitted on, 0.683 on the new one. The smallest current that fires it is 116 pA, its time constant 45 ms.
+- **With the jump:** 0.877, then 0.644. Each spike raises the threshold by 9.5%, and that fades in about half a second. I had predicted 0.68 for it, against 0.55 for the plain one.
+- **How fragile this is:** with both thresholds moved together in steps of half a percent, from 5% down to 5% up, the plain model averages 0.61 and the one with the jump 0.70. Six fits of the jump that did equally well on the first signal score from 0.644 to 0.745 on the second. Each of the neuron's own repeats, scored as if it were a model of the others, gets 0.76, 0.81, 0.81 and 0.55.
+- **Over the 33:** the Allen Institute's plain model has a median score of 0.58, the one with a jump and a gentler reset 0.61, and the fullest of its five 0.67. In mice, the one with the jump did slightly worse: 67.7% over 254 neurons, against 70.2% for the plain one over 645. In [a contest in 2009](https://lcnwww.epfl.ch/gerstner/PUBLICATIONS/Naud2011b.pdf), on a neuron of another kind and with another score, a jumping threshold took the result from at most 38% to 76%.
+- **Within a thousandth of a second:** [Mainen & Sejnowski 1995](https://doi.org/10.1126/science.7770778), in slices of rat cortex, read in its summary.
+- **As a circuit,** part 1's neuron with the jump follows its model: 97% of its spikes fall within 2 ms. With real parts, whose values are off by a percent, it wouldn't.
+
+</Details>
+
+## Simple neurons, real wiring
+
+So one simple neuron is a fair sketch of one real neuron. What about a whole brain of them?
+
+Somebody has tried. In 2024, Philip Shiu and colleagues took the wiring of a fruit fly's whole brain, mapped under the electron microscope, and put part 1's kind of neuron at every point of it. That makes 127,400 neurons, all alike, with one number to adjust. Then they switched on, in the model, the neurons that taste sugar, and watched which others answered. They checked 164 of the model's predictions in real flies, most of them about which neurons make a fly put out its mouthparts to feed, and 91% held. (Leave out one large experiment, in which most neurons were rightly expected to do nothing, and it is 84%.)
+
+The neurons in it are as simple as mine. What was right was the map: who is connected to whom, and by how many contacts. When they shuffled those strengths, the answer fell apart: it came out right in 1 run of 100.
+
+<Aside kind="caveat">
+This isn't a fly. The model never learns. It knows nothing of the chemistry that changes a fly's mood. Its neurons sit in silence until somebody pushes them. Its authors say so themselves, and name that chemistry as a place where it will fail.
+</Aside>
+
+The other side of the story is a worm. *C. elegans* has 302 neurons, and most of its wiring has been known since 1986. Models held to that wiring, and given a body, can now crawl and steer. Nobody has got the whole worm. The map says who is connected to whom. It doesn't say how strongly, or how fast, or whether one neuron pushes the next or holds it back.
+
+And there is a warning from this very month. The biologist Ben de Bivort points out that a network with enough knobs to turn can learn almost any task, whatever its wiring. Put a worm's wiring in charge of a fly's body, train only the thousand numbers that join the two, and it walks. Wiring drawn at random does as well. (The fly model above had one knob, so this isn't aimed at it.) A copy that behaves well isn't yet a copy that is right.
+
+<Details summary="Where this comes from">
+
+- **The fly:** [Shiu et al. 2024](https://doi.org/10.1038/s41586-024-07763-9). "Across 164 predictions we were able to test empirically, 91% were consistent with our empirical results". One free parameter, the strength of a single contact, set so that the sugar neurons drive the feeding neuron at about 80% of its most. Their code is [public](https://github.com/philshiu/Drosophila_brain_model).
+- **The worm:** [Haspel et al. 2023](https://arxiv.org/abs/2308.06578), on why "connectivity alone is insufficient"; the [State of Brain Emulation Report 2025](https://arxiv.org/abs/2510.15745), on what has been reproduced since.
+- **The warning:** [de Bivort, *The Transmitter*, 14 December 2026](https://www.thetransmitter.org/connectomics/is-our-optimism-about-the-fly-connectome-warranted/).
+
+</Details>
+
+## Where the distance is
+
+If simple neurons go that far, what is missing? Look at what surrounds them.
+
+A neuron in your cortex has about 9,300 connections on average. Each one is a small memory, with a strength of its own. This series has kept a strength on a chip in three ways. A *capacitor* holds it as electric charge, which slowly leaks away. A *floating gate* seals that charge in glass. A *memristor* is a resistor that changes a little with every push, and stays changed. Here is the room that one neuron's connections would take.
+
+![One human neuron's connections, as three kinds of memory and as cortex](../journal/2026-12-17-post-9/one_neuron.png "The room for 9,300 connections. Left: as the capacitors of part 7. The small white square is enlarged on the right: as floating gates, as memristors, and in your cortex. The first three are the memory cells alone, each memristor with the two transistors it needs, laid out flat. The cortex is one neuron's whole share of the tissue, cell and wiring included, as one face of a cube.")
+
+The memory is the smaller part of the problem. Part 8 ended on a chip with three million memristors, where they, each with its transistor, take an eighth of the room. The rest goes to what drives them and reads them. Count everything, look down from above, and the best chip I know of needs 700 to 3,200 times more floor for a connection than your cortex does.
+
+Much of that is depth. Cortex is about two and a half millimetres thick, and its connections lie above one another. A chip's circuits are one thin layer. Cut the cortex into cubes instead, one for each neuron as in the picture, and lay them side by side like the cells of a chip. Then the gap is 10 to 30 times.
+
+## Head to head
+
+So where does that leave us, one thing at a time? I made a list of twenty-two things a brain does, and looked for each in this series and in today's chips. Loihi, BrainScaleS-2 and SpiNNaker, in the last column, are research chips built to work like neurons.
+
+![Twenty-two things a brain does, and who else does them](../journal/2026-12-17-head-to-head/functions.png "What a brain does, down the side. Our circuits were all simulated, and the part names the one that did it. For today's chips, the name is one whose makers have shown it. Part 5's memory gets half a mark because it forgets when the power goes.")
+
+I expected gaps, and the surprise is how few there are. Chips today adapt, learn from order and from reward, compute in their branches, steady themselves, even drop connections and make new ones. But read down the last column. No name runs all the way through it, and three rows are empty. **The last of those is the one that counts: no chip does all of it.**
+
+Then the numbers. Pick a challenger, and see who is ahead.
+
+<HeadToHead id="versus" caption="The dot shows who is ahead, and the number by how many times. Hollow dots are rounds that can't be counted the same way on both sides, and each says why." />
+
+Only five of the eleven rounds can be counted the same way on both sides. Today's best machines win on speed, for a few neurons at a time. They win on how finely a strength can be set and, narrowly, on the size of a single memory, counted without what drives it. The brain wins on the floor each connection takes with all it needs, and, by less than I thought, on how many of them a neuron can have: SpiNNaker has run the neurons under a square millimetre of cortex, with nearly 4,000 connections on each. (It took about twenty times as long as a brain would.) There is no final score, because the rounds don't add up.
+
+Cost is the hardest to compare. A brain runs on 20 watts, about 410 kilocalories of food a day. The nearest thing to a whole one on computers had 86 billion simple neurons, each with at most about a tenth of the connections, and needed 14,012 graphics processors to run 65 to 119 times slower than life.
+
+Memory, on the other hand, is cheap. Every strength in a human cortex would fit in about 88 terabytes. That is some 14,000 dollars of flash, the price of a used car. (Writing down who is connected to whom as well would take several times more.) Nobody knows what to write in it.
+
+<Details summary="The head-to-head, in numbers">
+
+Every cell has its source in the series' records. A cell counts as "does it" only with a passing check of ours, or a paper that was opened; "half" means only part of it, or only in a program and not a circuit. Our own circuits were all simulated.
+
+![Eleven rounds between a brain and the machines](../journal/2026-12-17-head-to-head/rounds.png "How many times one side is ahead of the other, with a tie in the middle: our chip work, and the best of today's. Arrows mean ahead by any factor: a digital chip doesn't forget, vary or mind the heat. Hollow marks are rounds that can't be counted the same way on both sides.")
+
+| | A brain | This series | Today's best |
+|---|---|---|---|
+| To run for a day | 20 watts: about 410 kilocalories of food | one neuron on a chip: 6 billionths of a watt | 86 billion simple neurons on 14,012 graphics processors, 65 to 119 times slower than life; its power isn't in my source |
+| To store every strength | comes with the synapses | – | about 88 terabytes: some 14,000 dollars of flash memory |
+| One neuron that learns | – | 760 euros for Pavlov's place on a shared chip, the chip itself not included | – |
+| To map one neuron's wiring | – | – | 16,500 dollars in the worm; about 100 now, in a young zebrafish |
+
+- **Chips:** [Loihi](https://doi.org/10.1109/MM.2018.112130359), Loihi 2 ([Intel's brief](https://www.intel.com/content/www/us/en/research/neuromorphic-computing-loihi-2-technology-brief.html)), [BrainScaleS-2](https://doi.org/10.3389/fnins.2022.795876), [SpiNNaker 2](https://arxiv.org/abs/2401.04491). Six-legged robots have walked to a rhythm made on [SpiNNaker](https://arxiv.org/abs/1904.11243) and on [Loihi](https://arxiv.org/abs/2006.04765). Mending: [SPANNER](https://doi.org/10.1109/tnnls.2017.2673021), read in its summary.
+- **Floor for a connection, with all it needs:** 0.0006 to 0.0027 µm² in cortex at its full depth, 1.85 on Loihi 2 at 8 bits, 5.6 worked out for a grid in SkyWater's process. At the most connections Intel names for Loihi 2, 120 million of about a bit each, it is 0.26. Shared out in cubes, cortex gives a connection 0.06 to 0.17 µm².
+- **Connections on one neuron:** [van Albada et al. 2018](https://doi.org/10.3389/fnins.2018.00291), 77,169 neurons and about 300 million synapses.
+- **Running it:** 20 W as the usual round number ([Levy & Calvert 2021](https://doi.org/10.1101/2021.02.15.431272)). The run of 86 billion neurons, with 48 trillion synapses, is Lu et al. 2024, as described in [the 2025 report](https://arxiv.org/abs/2510.15745): 1,000 connections to a neuron in cortex, 100 in the cerebellum.
+- **The 88 TB:** 1.5 × 10¹⁴ synapses (Levy & Calvert) at 4.7 bits each, a figure from rat hippocampus ([Bartol et al. 2015](https://doi.org/10.7554/eLife.10778)). Naming one partner among 16 billion neurons takes 34 bits, seven times as much. Flash at 10.07 dollars for 64 GB, the spot price of 7 December 2026 (TrendForce). The memory chips alone, with nothing around them.
+- **Pavlov's place:** four tiles at 70 euros and six analog pins at 480, on [Tiny Tapeout](https://tinytapeout.com/specs/analog/).
+- **Mapping:** the 2025 report. Proofreading one neuron from a mouse's cortex costs about 400 dollars, and a whole mouse brain "upwards of $1 billion".
+
+</Details>
+
+## What everybody is assuming
+
+Every copy leaves things out, and the dangerous ones are those you don't notice leaving out. I went back through the series looking for mine. Most are the field's as well.
+
+**That a neuron is a point.** Mine adds everything up in one place. A real one has branches, and they do sums of their own before anything reaches the cell body. My test at the top skipped all that, because the current went straight into the cell body. When researchers trained an artificial network to copy one detailed model of a cortical neuron, one layer of artificial neurons wasn't enough. It took five to eight, one after another.
+
+**That a brain works without a body.** None of my neurons had one, except in [part 4](./04-game.mdx), where one played a small flying game. It could only play because the game answered back. In 2022, neurons grown in a dish got better at Pong, within minutes, when the game told them how they were doing. Given the same signals and no answer, they didn't. That is how its authors read it; thirty scientists signed an objection to the claims of intelligence and sentience that came with it.
+
+**That it can sit in silence.** Every neuron I built waits to be pushed, and so do the 127,400 in the fly model. A brain never waits. It uses a fifth of your energy for a fiftieth of your weight, and giving it something to do often adds less than 5% to that. Most of what it does isn't an answer to anything outside. Nobody can fully say what it is for.
+
+**That neurons are all that matters.** There is nothing else in this series. In a brain there are also glia, cells long taken for packing. One kind, the astrocytes, wraps itself around synapses and takes part in how they change.
+
+**That the wiring can be finished, and then holds still.** A brain is never delivered. It wires itself while it is being used, for years, and it doesn't stop. A synapse's size goes with its strength, and sizes wander. In rat neurons grown in a dish, about half of the change happens by itself, with no activity to explain it. In the hippocampus of living mice, where new memories start, some 40% of the small knobs that synapses sit on are replaced within four days. In the cortex they last far longer: in one study, 96% were still there after a month. Memories last for years all the same. On a chip, a strength that moves by itself is a fault. In a brain it's normal.
+
+**That the chemistry can be left out.** Your brain is washed in substances that change how all of it behaves: when you are frightened, hungry, in love. None of them is here.
+
+**That it doesn't matter what it is made of.** This is the big one, and the whole series leans on it: that what counts is the pattern, and that silicon will do as well as flesh. It may be true. No experiment I know of could settle it, and serious people disagree. It comes back in the last section.
+
+**That a copy is the right goal.** It may turn out that the useful thing to take from a brain is one idea, and not its likeness.
+
+<Details summary="Where these come from">
+
+- **Branches:** [Beniaguev et al. 2021](https://doi.org/10.1016/j.neuron.2021.07.002), read in its summary.
+- **Pong:** [Kagan et al. 2022](https://doi.org/10.1016/j.neuron.2022.09.001): "Systems with stimulus but no feedback show no learning". Human and mouse neurons. The objection is [Balci et al. 2023](https://doi.org/10.1016/j.neuron.2023.02.009), which I know by its title and signatures only.
+- **The restless brain:** [Raichle 2015](https://doi.org/10.1098/rstb.2014.0172): about 2% of the body's weight and 20% of its energy; a task adds "often less than 5% of the baseline level of activity".
+- **Astrocytes:** [Yamamoto & Takano 2025](https://doi.org/10.3390/cells14241936), a review.
+- **Synapses that change by themselves:** [Dvorkin & Ziv 2016](https://doi.org/10.1371/journal.pbio.1002572): about 40% of the change in size comes from a synapse's own history of activity, 10% from its cell, and 50% is spontaneous. The 40% in four days is Pfeiffer et al. 2018, as given in [the review by Shimizu et al. 2021](https://doi.org/10.1101/2021.04.22.441034). The 96% is [Grutzendler et al. 2002](https://doi.org/10.1038/nature01276), in the visual cortex of adult mice.
+- **One brain for all:** the "brain" in my tables is made of rats, mice, monkeys and people, because each number comes from wherever it could be measured. There is no such animal.
+- **Bodies for models:** the 2025 report says that putting emulated brains into a body and a world "is not yet standard practice".
+
+</Details>
+
+## Where further research would move the needle
+
+Before I ran the last tests of this series, I wrote down my own guess. What would move the needle most is a better copy of the synapse: a cheap array of connections that remembers, and that can be rewired at will. But it would take a new type of wire, or a new type of transistor or memristor.
+
+Then I tried to break it.
+
+An *array* here is a grid of wires with a small memory at every crossing. Signals come in along the rows, and each column adds up what reaches it. I took two real chips and one design of my own, whose outer circuits I had to guess. In each I pretended that one part took no room at all, to see which helped most.
+
+**The first half broke.** On both real chips it wasn't the array. It was the circuits *around* the array, the ones that write and read it. Make those vanish and the chip shrinks eight to ten times. Make the array vanish, and it hardly changes. Only in my own design did the array matter most.
+
+**The second half came out split.** To save room, no new device is needed. Flash stacks its memories hundreds deep and shares a few circuits among them, though it can't use them all at once, as a brain does. To reach far, to run on little energy and to be rewritten for years, today's devices fall short, and a better wire alone can't make up for it.
+
+Afterwards I found one reason why those outer circuits take so much room, in grids of memristors at least. Every grid needs its own set, and the grids are small. Why are they small? A wire in such a grid runs past hundreds of memristors, and leaks a little through every one. The signal fades along the way. With the parts of [part 8](./08-memristors.mdx), it has lost a tenth after about 55 connections. A human neuron has 9,300.
+
+<Aside kind="plain">
+It's a garden hose with a hole every few centimetres. You can buy a wider hose, or make the holes smaller. Otherwise the last plant in the row stays dry.
+</Aside>
+
+So the first half wasn't all wrong. The array takes little room itself, but it leaks, so its grids stay small, and that is part of why the circuits around them take so much.
+
+How far is there to go? A human neuron's 9,300 connections are 170 times further than 55. A longer line has both more wire and more leaks, so the price goes up with the square: about 28,000 times. Either the wire has to be that much better, or each memristor has to let through that much less. So "a new wire or a new device" is a fair name for it, but the two aren't equal. No ordinary metal is 28,000 times better than aluminium. Devices that hardly conduct do exist. (Nerve fibres have exactly this problem, and the same equation describes it. They found a third way: the fibre makes its signal afresh as it goes.)
+
+I also let a network move its connections while it learned, as brains do. I had predicted that it would then need half as many. It needs a fifth to two fifths fewer.
+
+![What makes it big, how far a line reaches, and connections that move](../journal/2026-12-17-connection-array/connection_array.png "Left: how much smaller each design would be if one of its parts took no room. NeuRRAM and Loihi 2 are other people's chips; the third is part 8's grid. Middle: how much of the signal a grid loses in its own wires, as it grows. Right: how well a network reads digits with few connections, fixed or free to move.")
+
+Here, then, is where I would put the effort, in the order I would bet on. Five directions, and for each, what would settle it and where you could start.
+
+1. **A memory that hardly conducts, can be rewritten one at a time for years, and stacks.** No device has it all. Flash is small, stacks and hardly conducts, but it is wiped a block at a time and wears out. Memristors can be written one by one, and leak. *What would settle it:* all of it measured on one device, over months. *Start here:* take the published numbers of any memory device, and work out how many connections its lines could reach. The formula is in the block below.
+2. **Learning that puts up with strengths that wander.** Brains keep memories in parts that won't hold still. If we knew how, today's imperfect memristors might already do. *What would settle it:* a chip whose strengths drift, and that still knows after months what it learned. *Start here:* spoil part 8's digit reader a little every day, and look for a rule that keeps it reading.
+3. **Strengths, measured and not only mapped.** The fly model had to guess each strength by counting contacts. *What would settle it:* one whole animal, however small, whose behaviour follows from what was measured in it. *Start here:* the fly's wiring and the model are public, and the neuron in it is the one from part 1.
+4. **Everything at once.** The long list above is mostly ticked, one row at a time. *What would settle it:* the eleven rows that Loihi has shown separately, all at once, on one task, for a month. (Read the next section before you go for the last ones.) *Start here:* BrainScaleS-2 can be used over the internet, through [EBRAINS](https://www.ebrains.eu/nmc).
+5. **A fair way to compare.** I left six rounds of eleven hollow because nobody counts alike. *What would settle it:* one task, one accuracy, and everything in the bill. *Start here:* pick any published energy figure, and find out what it leaves out.
+
+<Details summary="My hypothesis, tested">
+
+- **Three designs:** the memristor chip NeuRRAM, Intel's Loihi 2, and part 8's grid in SkyWater's process. Room shrinks by 8.1, 9.6 and 1.2 times with perfect circuits around the array, and by 1.1, 1.1 and 4.3 times with a perfect array. By the rule I had fixed, that refutes the claim that the array matters most. In energy it is less clear: the array and its circuits tie in NeuRRAM, the array matters most in SkyWater's grid, and Loihi's makers don't publish the split.
+- **Six ways to build the array,** against six demands taken from cortex. None meets them all. For room, stacking would do, as flash shows. For reach, energy and rewriting, the device falls short. (The limits on rewriting, and the energy of floating gates, I know from search results only.) The fair objection is that chips are far faster than neurons and can take turns on their wires. Loihi and Loihi 2 do, and still miss cortex, by some 700 times in room and 1,500 in energy.
+- **How far a line reaches.** This was worked out afterwards, and had no rule of its own. NeuRRAM's makers give another reason for small grids: large ones are "too inflexible". A tenth of the current is lost at 0.405/√(r·g) lines, with r the wire's resistance between two crossings and g what one memristor conducts. With 0.9 Ω and 60 µS that is 55 lines. A floating gate that passes a billionth of an ampere gets to about 4,300 on the same wire.
+- **Can connections that move do with fewer?** I had asked for half. A network that may move its connections while it learns needs 22 to 41% fewer. It helps, and it missed my mark.
+- **Others say it of ordinary computers:** for simulating a mammal's brain, "the primary hardware bottlenecks are now memory capacity and interconnect bandwidth, not raw processing power" (the 2025 report). And cortex itself spends about 0.1 watts on computing and 3.5 on sending signals ([Levy & Calvert 2021](https://doi.org/10.1101/2021.02.15.431272)).
+
+</Details>
+
+## Should we?
+
+This section ought to come first. It comes last because it needs the rest: how little can be done yet, and how many people are working to do more.
+
+### Doing the work
+
+No animal and no patient was touched for this series. It only used what others had measured. That isn't the same as clean hands, so here is its ledger.
+
+**A person.** The neuron at the top of this page came from somebody who was having brain surgery. A coordinator at the hospital asked whether tissue that would otherwise be thrown away could go to research, and they signed a form. Those who said no were left out. The record gives no name. They can't have known about this page, so it says where the neuron came from, and it says thank you.
+
+**Animals.** The other numbers come from rats, mice, monkeys, squid, flies and worms, and many of those animals were killed for them. [Part 3](./03-rhythms.mdx)'s rhythm was found in cats whose spinal cords had been cut. And Pavlov's dogs, the friendly example all the way through, were operated on first, so that their saliva ran out through the cheek, where it could be measured.
+
+**Money.** TrueNorth, the chip I compared mine with in two parts, was paid for by DARPA, the research agency of the American military. Its announcement names the uses it had in mind: mobile robots, remote sensors, unmanned aircraft. NeuRRAM, the chip with three million memristors, had some of its money from the American navy's research office. Parts 7 and 8 used these chips as yardsticks and didn't say who had paid.
+
+Some rules follow from that list. Use what has been recorded before asking for more. Where people are involved, ask them, and let no mean no. Scientists have three rules for animals: replace them where you can, use fewer, and hurt them less. Say who paid. Publish what failed. And be most careful with living human neurons that are grown to do a job. Some of those that played Pong were human.
+
+### Using it
+
+The good uses are easy to imagine: hearing aids that follow a conversation and run for weeks, implants that see a seizure coming, computers that need less power. And, not least, understanding what goes on in our own heads, and what goes wrong there. They won't be shared out evenly, though, or kept up for ever. The maker of one bionic eye stopped supporting it with more than 350 blind people still wearing one.
+
+The same chip fits a drone. Something that sees, decides and needs no cable is wanted by everybody, for everything. My own hope is that none of this is ever used by the military–industrial complex, for biological warfare, or to sow dissension.
+
+A hope isn't a plan, so what is there to hold it up? Some law, and less than you'd think.
+
+- **Biological weapons** have been banned by treaty since 1975, and 189 countries have joined. The treaty has no system for checking. This month, governments agreed in Geneva to set up a group to work on one.
+- **Weapons that pick their own targets** are likelier to want a chip like these. The general laws of war apply to them, but no treaty was written for them. In November 2026 governments agreed to go on working on a text, and not on what it would say or whether it would bind anyone.
+- **Sowing dissension** needs no weapon at all. A hearing aid that runs for weeks is also a microphone that runs for weeks. And once a machine knows what moves you, somebody can use it to move you. UNESCO's member states have adopted advice against mass surveillance by AI, and against using technology that reads the nervous system for coercion and social control. It leaves each country to act on it.
+
+The rest is people. Anybody who builds these things can decide beforehand whose money they won't take and what they won't help to make, and can ask three things of whoever comes with an offer: what is it for, who decides how it is used, and may I publish? You can put a licence on your work that forbids some uses. By the usual definition it is then no longer open source, since that allows no use to be ruled out, and a licence only binds those you can take to court. And you can say all of it in public.
+
+### If it works
+
+Suppose we succeed. Not next year. But suppose that one day something we made has aims of its own, or can be hurt. What do we owe it?
+
+I believe that anything intelligent we make, at whatever level, should be treated equally to biological life, and that abusing it should not be tolerated. Maybe that is naive, or even childish. I have held it since I was young, and the more I learn, and the more the world changes around me, the more necessary it seems.
+
+Others have come near this by other roads. The philosophers Eric Schwitzgebel and Mara Garza argued in 2015 that there could be artificial beings that differ from us in nothing that matters morally, and that those would deserve consideration much like a person's. In 2024 Robert Long, Jeff Sebo and their colleagues, David Chalmers and Jonathan Birch among them, saw "a realistic possibility" of AI systems that are conscious, or that pursue aims of their own, in the near future. They don't claim that any is conscious now. They ask companies to admit the question, to look for the signs, and to prepare. Thomas Metzinger went further in 2021, and asked for a worldwide halt, until 2050, to all research that aims at a conscious machine or knowingly risks one, because it might suffer.
+
+There are good objections, and things that would follow. They deserve their full weight.
+
+- **Computing may not be enough.** The neuroscientist Anil Seth argues that being a living thing may be what matters. Giulio Tononi and Christof Koch come from another side: what counts is how a thing is physically built, so a computer running a perfect simulation of a brain would feel next to nothing. If either is right, we could owe a very clever machine nothing at all. But neither lets this series off. Seth finds it more plausible the more a machine is like a brain. And Tononi and Koch see no reason why a machine *built* like one, and not just programmed like one, couldn't come near us.
+- **The call for a halt may rest on a guess.** Roman Krzanowski says that Metzinger takes something we know about living creatures, that the conscious ones suffer, and hands it to machines that don't exist. As philosophy that is fine, he says, but it is no ground for a ban.
+- **We could be wrong in both directions.** Treat a thing as a someone, and you may give it care and rights that people needed. Treat a someone as a thing, and you do what we have done to animals, and to each other.
+- **"Equally to biological life" asks more than it seems to.** We don't treat biological life equally. Most of us protect some animals and eat others. Either the machine joins a very uneven line, or the line has to change. Or it means something simpler: that the same hurt counts the same, whoever has it and whatever they are made of.
+- **Intelligence may be the wrong door.** Part 8's grid reads handwritten digits, and nobody thinks it can be hurt. Plenty of animals aren't clever at all, and can be. Most of those who write about this begin with feeling, or with having something to lose.
+- **It would bind the builders first.** If a made mind is owed what a living one is, then nobody may make one just to see what happens.
+
+So is it intelligence that earns this, or being able to feel? My answer is intelligence.
+
+That leaves a hard question open: where does intelligence begin? Hardly anybody would call anything in this series intelligent, or say that it feels. It is sixty-odd transistors, or 640 memristors, adding up currents. But nobody can say at what size, or with which of those twenty-two rows ticked, one should stop being sure. So it is worth deciding beforehand what to do while unsure. One could stop adding to the thing. One could save what it holds before switching it off, so that the choice can be undone. One could leave out any test that would hurt it if it could be hurt, ask people who gain nothing from the answer, and not take the machine's word for it, either way.
+
+So, should we? My answer is yes, with limits. I have named two of them already: the uses I hope this never has, and how anything intelligent that we make should be treated. The third follows from the second: never make a mind just to see what happens.
+
+Creating a mind is, in a lot of ways, similar to deciding to have a child. One should be ready to raise it, and care for it, as a good, caring parent would. (Schwitzgebel and Garza, the philosophers above, make the same comparison: we would owe the minds we make something like what a parent owes a child.)
+
+Indirectly, this does put in question whether companies should be allowed to create minds for profit. That is a debate I won't get into, nor give an opinion on.
+
+<Details summary="Sources for this section">
+
+- **The person:** the Allen Institute's [account of its donors](https://community.brain-map.org/uploads/short-url/iMFSdyAs9oefXErT6m02PDw4RCu.pdf): patients "met with a hospital-appointed surgical case coordinator" and "voluntarily signed an IRB-approved Informed Consent Form". Also the [University of Washington, 2017](https://newsroom.uw.edu/news-releases/brain-surgery-patients-help-allen-institute-study).
+- **The animals:** [Brown 1911](https://doi.org/10.1098/rspb.1911.0077); [Pavlov's own lectures](https://psychclassics.yorku.ca/Pavlov/lecture2.htm) on the operation; the [three Rs](https://nc3rs.org.uk/who-we-are/3rs).
+- **The money:** [DARPA, 7 August 2014](https://www.darpa.mil/news/2014/synapse-program-brain-inspired-chip): "a candidate for defense applications such as mobile robots and remote sensors". NeuRRAM's [acknowledgements](https://pmc.ncbi.nlm.nih.gov/articles/PMC9385482) name the Office of Naval Research beside science foundations, universities and companies of two countries. I looked up these two and not every chip's.
+- **The bionic eye:** [*IEEE Spectrum*, February 2022](https://spectrum.ieee.org/bionic-eye-obsolete).
+- **Treaties:** the Biological Weapons Convention, through [the UN in Geneva, December 2026](https://www.ungeneva.org/en/news-media/press-release/2026/12/final-session-working-group-strengthening-biological-weapons), which says it lacks a "verification regime", and [Reuters, 14 December 2026](https://www.thestar.com.my/news/world/2026/12/15/us-urges-further-steps-to-control-biological-weapons-after-un-progress), on what was agreed; autonomous weapons, through the [Arms Control Association, December 2026](https://www.armscontrol.org/node/15582).
+- **UNESCO:** on AI, 2021, through [UN News](https://news.un.org/en/story/2021/11/1106612); on neurotechnology, 11 November 2025, through [a brochure of three national commissions](https://unesco.org.uk/news/protecting-the-human-mind-new-brochure-explains-the-unesco-recommendation-on-neurotechnology).
+- **For those who do this work:** the Human Brain Project's [opinion on research with military and other second uses](https://zenodo.org/records/4588601), which covers computing inspired by the brain.
+- **Licences:** the [Open Source Definition](https://opensource.org/osd), criterion 6, "No Discrimination Against Fields of Endeavor".
+- **For taking it seriously:** [Schwitzgebel & Garza 2015](https://faculty.ucr.edu/~eschwitz/SchwitzAbs/AIRights.htm) and [Metzinger 2021](https://zenodo.org/records/7034864), both read in their summaries. Schwitzgebel & Garza speak of "obligations similar to those of parent to child or god to creature". [Long, Sebo et al. 2024](https://arxiv.org/abs/2411.00986).
+- **Against, or with care:** [Seth 2025](https://doi.org/10.1017/S0140525X25000032), read in its summary; [Tononi & Koch 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4387509), who also allow the simplest circuits "a modicum of experience"; [Krzanowski 2024](https://doi.org/10.2478/slgr-2024-0023).
+
+</Details>
+
+## How I checked all this
+
+The tests in this part had their rules written down before they ran, like the others. Two predictions failed: the jump, and the connections that move. My hypothesis lost its first half and kept part of its second. Each is told where it happened.
+
+Two checks passed only at the second try. My copy of the Allen Institute's scoring first read one of their settings wrongly. And the first circuit for the jump put only 71% of its spikes in place, so I designed it again. Twice I left the plan: I widened the jump's range of settings before it was graded, and test B's energy is the first Loihi's, because Intel hasn't published Loihi 2's.
+
+Three things I'd flag:
+
+- **One neuron is one neuron.** I should have tested several. The score moves by a tenth between settings that fitted the first signal equally well.
+- **Some papers I know only by their summary,** or through a review, and the text says which.
+- **The head-to-head is as fair as I could make it,** and no fairer. Its first version measured cortex with two different rulers, and a reviewer caught it. The list holds things that brains do. A list of things that computers do would look very different.
+
+## So, how close?
+
+Close on a neuron's last step. Given a current straight into its body, one of mine explains about two thirds of the firing that a human one repeats. Many that simple, wired by nature, can tell you a good deal about what a fly does when it tastes sugar.
+
+Far on what lies between them. Thousands of connections for each neuron, every one remembering, learning and wandering, on about a thousandth of the floor, and 20 watts for the lot. We can match most of those things somewhere. Nobody can do them in one place.
+
+And on the rest, the body, the chemistry, the growing up, the never being silent, I can't give you a distance. Parts of it have been measured in brains, but I know of no fair way yet to hold a machine against them.
+
+That is a good place to be, if you are just coming into the field. A breadboard will do to begin with, the fly's brain is free to download, and nearly everything is left to do.
+
+This is the last part. Thank you for reading along.
+
+## Sources
+
+- **Neurons:** Allen Institute for Brain Science, [Allen Cell Types Database](https://celltypes.brain-map.org). Teeter et al. 2018, ["Generalized leaky integrate-and-fire models classify multiple neuron types", *Nature Communications* 9:709](https://doi.org/10.1038/s41467-017-02717-4). Naud & Gerstner 2012, ["Can we predict every spike?"](https://lcnwww.epfl.ch/gerstner/PUBLICATIONS/Naud2011b.pdf), in *Spike Timing*, CRC Press.
+- **Whole brains:** Shiu et al. 2024, ["A *Drosophila* computational brain model reveals sensorimotor processing", *Nature* 634:210](https://doi.org/10.1038/s41586-024-07763-9). Haspel et al. 2023, ["The time is ripe to reverse engineer an entire nervous system"](https://arxiv.org/abs/2308.06578). Zanichelli et al. 2025, [*State of Brain Emulation Report 2025*](https://arxiv.org/abs/2510.15745).
+- **Cortex:** the counts and sizes are those of [part 7](./07-silicon.mdx) and [part 8](./08-memristors.mdx), with their sources there.
+- **Connections:** Wan et al. 2022, NeuRRAM, [*Nature* 608:504](https://doi.org/10.1038/s41586-022-04992-8). Davies et al. 2018, Loihi, [*IEEE Micro* 38:82](https://doi.org/10.1109/MM.2018.112130359).
+- Everything else is linked where it is used.
