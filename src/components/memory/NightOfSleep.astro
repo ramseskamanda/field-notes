@@ -1,0 +1,559 @@
+---
+// A night's sleep: a schematic night (hypnogram) the reader scrubs through, and a zoomed, six-second view of what the
+// brain's rhythms look like at that moment: the cortex's slow oscillation and spindles, the hippocampus's ripples,
+// and a row of place cells replaying a sequence inside each ripple. The night is built by
+// make_night_data.py to match cited averages; the traces are drawn from cited frequencies with a seeded generator.
+// Nothing here is a recording. Data: night-data.ts. Styles are global, scoped under .night, prefixed ns-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="night" data-night>
+	<div class="ns-head">
+		<p class="ns-label">A night’s sleep</p>
+		<p class="ns-hint">Drag through the night</p>
+	</div>
+
+	<svg class="ns-hyp" viewBox="0 0 640 176" role="img" aria-labelledby="ns-t1 ns-d1" data-hyp>
+		<title id="ns-t1">A schematic night of sleep</title>
+		<desc id="ns-d1">
+			Sleep stages across four sleep cycles, about six and a half hours, drawn as a staircase: awake at the top, then
+			REM, light sleep (N1), N2, and deep slow-wave sleep (N3) at the bottom. The cycles last 76, 102, 102 and 97
+			minutes, the medians measured across about 6,000 laboratory sleep cycles. Deep sleep comes mostly in the first two
+			cycles; REM periods, drawn in blue, grow from 14 to 33 minutes. A vertical line marks the moment shown below.
+		</desc>
+	</svg>
+
+	<div class="ns-slide">
+		<button type="button" class="ns-btn ns-primary" data-play aria-pressed="false">Play</button>
+		<label class="ns-sr" for="ns-range">Time of night</label>
+		<input id="ns-range" class="ns-range" type="range" min="0" max="460" step="0.5" value="36" data-range />
+		<output class="ns-value" for="ns-range" data-time>&nbsp;</output>
+	</div>
+
+	<div class="ns-zoomhead">
+		<p class="ns-cname" data-zoomlabel>&nbsp;</p>
+		<p class="ns-stage" data-stage>&nbsp;</p>
+	</div>
+	<svg class="ns-zoom" viewBox="0 0 640 258" role="img" aria-labelledby="ns-t2 ns-d2" data-zoom>
+		<title id="ns-t2">Six seconds of the brain's rhythms at the chosen moment</title>
+		<desc id="ns-d2">
+			Three schematic traces over six seconds. Top, the cortex: in deep sleep, large slow waves about once a second,
+			with short bursts of faster spindles riding their peaks. Middle, the hippocampus: brief, very fast ripples, many
+			of them inside the spindles, in deep sleep. Bottom, six place cells: during each ripple
+			they fire one after another, in the order of a path the animal ran earlier, much faster than the run.
+		</desc>
+	</svg>
+
+	<p class="ns-memory" role="status" aria-live="polite" data-memory>&nbsp;</p>
+
+	<p class="ns-caption">
+		{
+			caption ??
+				'A schematic night, not a recording: four cycles at the median lengths and REM periods measured across about 6,000 laboratory sleep cycles (Cajochen et al. 2024), with deep sleep weighted to the start. Drag the line or press Play. Below, six seconds at that moment, drawn from the rhythms’ cited frequencies: in deep sleep, the cortex’s slow oscillation, spindles riding its peaks, and hippocampal ripples inside the spindles, with place cells replaying a path inside each ripple (replay as recorded in rats). Spindles and ripples are drawn far more often than they occur, and ripples, too fast to draw cycle by cycle, are shown as bursts.'
+		}
+	</p>
+</section>
+
+<script>
+	import { NIGHT } from './night-data';
+
+	const SVGNS = 'http://www.w3.org/2000/svg';
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) => {
+		const e = document.createElementNS(SVGNS, tag);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		parent?.append(e);
+		return e;
+	};
+	type Seg = [string, number, number];
+	const SEGS = NIGHT.segments as Seg[];
+	const END = SEGS[SEGS.length - 1][2];
+	const R = NIGHT.rhythms;
+	const LEVEL: Record<string, number> = { Wake: 0, REM: 1, N1: 2, N2: 3, N3: 4 };
+	const NAME: Record<string, string> = {
+		Wake: 'Awake',
+		REM: 'REM sleep',
+		N1: 'Light sleep (N1)',
+		N2: 'N2 sleep',
+		N3: 'Deep, slow-wave sleep (N3)',
+	};
+	const MEMORY: Record<string, string> = {
+		Wake: 'Awake at the end of the night.',
+		N1: 'Drifting off: a few minutes at a time, the lightest stage.',
+		N2: 'About half the night. Spindles are most common here; slow waves are smaller and rarer than in deep sleep.',
+		N3: 'Deep sleep, mostly early in the night. Slow waves, spindles and ripples line up, and replay is common: the window most often linked to consolidating what was learned that day.',
+		REM: 'REM sleep: the cortex looks much as it does awake, with no slow oscillation and no spindles. REM periods get longer towards morning.',
+	};
+	const stageAt = (t: number) => (SEGS.find(([, a, b]) => t >= a && t < b) ?? SEGS[SEGS.length - 1])[0];
+
+	// A small seeded generator, so the same moment always draws the same events.
+	const rng = (seed: number) => () => {
+		seed = (seed * 1664525 + 1013904223) >>> 0;
+		return seed / 4294967296;
+	};
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-night]')) {
+		const hyp = root.querySelector<SVGSVGElement>('[data-hyp]')!;
+		const zoom = root.querySelector<SVGSVGElement>('[data-zoom]')!;
+		const range = root.querySelector<HTMLInputElement>('[data-range]')!;
+		const play = root.querySelector<HTMLButtonElement>('[data-play]')!;
+		const q = (s: string) => root.querySelector<HTMLElement>(s)!;
+		range.max = String(END - 0.5);
+
+		// --- the hypnogram --------------------------------------------------------------------------------------------
+		const m = { l: 92, r: 12, t: 14, b: 30 };
+		const W = 640;
+		const H = 176;
+		const xs = (t: number) => m.l + (t / END) * (W - m.l - m.r);
+		const ys = (lv: number) => m.t + lv * ((H - m.t - m.b) / 4);
+		for (const [s, lv] of Object.entries(LEVEL)) {
+			el('line', { x1: m.l, x2: W - m.r, y1: ys(lv), y2: ys(lv), class: 'ns-grid' }, hyp);
+			const t = el('text', { x: m.l - 10, y: ys(lv) + 4, class: 'ns-tick ns-end' + (s === 'REM' ? ' ns-acc' : '') }, hyp);
+			t.textContent = s === 'Wake' ? 'awake' : s === 'N3' ? 'N3 deep' : s;
+		}
+		for (let h = 0; h * 60 <= END; h++) {
+			el('line', { x1: xs(h * 60), x2: xs(h * 60), y1: H - m.b, y2: H - m.b + 4, class: 'ns-axis' }, hyp);
+			const t = el('text', { x: xs(h * 60), y: H - m.b + 17, class: 'ns-tick ns-mid' }, hyp);
+			t.textContent = h === 0 ? "" : `${h} h`;
+		}
+		let d = '';
+		for (const [i, [s, a, b]] of SEGS.entries()) {
+			const y = ys(LEVEL[s]);
+			d += `${i ? 'L' : 'M'}${xs(a).toFixed(1)},${y.toFixed(1)} L${xs(b).toFixed(1)},${y.toFixed(1)} `;
+		}
+		el('path', { d, class: 'ns-step' }, hyp);
+		for (const [s, a, b] of SEGS) {
+			if (s === 'REM') el('line', { x1: xs(a), x2: xs(b), y1: ys(1), y2: ys(1), class: 'ns-rem' }, hyp);
+			if (s === 'N3') el('line', { x1: xs(a), x2: xs(b), y1: ys(4), y2: ys(4), class: 'ns-n3' }, hyp);
+		}
+		const head = el('line', { y1: m.t - 8, y2: H - m.b, class: 'ns-head-line' }, hyp);
+		const knob = el('circle', { r: 6, class: 'ns-knob' }, hyp);
+
+		// --- the zoom -------------------------------------------------------------------------------------------------
+		const ZW = 640;
+		const zl = 128;
+		const span = 6; // seconds shown
+		const zx = (s: number) => zl + (s / span) * (ZW - zl - 12);
+		const lanes = { ctx: 62, hip: 138, cells: 186 };
+		const laneLab = (y: number, a: string, b: string) => {
+			const t1 = el('text', { x: zl - 10, y: y - 2, class: 'ns-tick ns-end' }, zoom);
+			t1.textContent = a;
+			const t2 = el('text', { x: zl - 10, y: y + 12, class: 'ns-tick ns-end ns-faint ns-sub' }, zoom);
+			t2.textContent = b;
+		};
+		laneLab(lanes.ctx, 'cortex', 'EEG');
+		laneLab(lanes.hip, 'hippocampus', 'ripples');
+		laneLab(lanes.cells + 22, 'place cells', 'six of them');
+		for (const s of [0, 1, 2, 3, 4, 5, 6]) {
+			el('line', { x1: zx(s), x2: zx(s), y1: 240, y2: 244, class: 'ns-axis' }, zoom);
+		}
+		el('line', { x1: zl, x2: ZW - 12, y1: 240, y2: 240, class: 'ns-axis' }, zoom);
+		const sl = el('text', { x: ZW - 12, y: 255, class: 'ns-tick ns-end ns-faint' }, zoom);
+		sl.textContent = '1 second per tick';
+		const ctxPath = el('path', { class: 'ns-ctx' }, zoom);
+		const spGroup = el('g', {}, zoom);
+		const hipPath = el('path', { class: 'ns-hip' }, zoom);
+		const rpGroup = el('g', {}, zoom);
+		const cellGroup = el('g', {}, zoom);
+		for (let c = 0; c < 6; c++) el('line', { x1: zl, x2: ZW - 12, y1: lanes.cells + c * 9, y2: lanes.cells + c * 9, class: 'ns-cellrow' }, zoom);
+
+		// Events in a 6-second window starting at "night time" t (minutes), by stage.
+		const draw = (t: number, phase: number) => {
+			const s = stageAt(t);
+			const r = rng(Math.floor(t * 2) + 7);
+			const so = R.so_hz;
+			const amp = s === 'N3' ? 26 : s === 'N2' ? 11 : s === 'N1' ? 5 : 4;
+			// Slow-oscillation up-states (peaks) in the window, with a little jitter.
+			const peaks: number[] = [];
+			if (s === 'N3' || s === 'N2') {
+				const every = s === 'N3' ? 1 / so : 2 / so;
+				for (let p = (r() * every) - phase % every; p < span; p += every * (0.85 + 0.3 * r())) if (p > 0.05) peaks.push(p);
+			}
+			// Spindles: bursts riding up-states (most in N2 and N3), and ripples nested inside them.
+			const spindles: number[] = [];
+			const ripples: number[] = [];
+			for (const p of peaks) {
+				if (r() < (s === 'N2' ? 0.85 : 0.3)) {
+					spindles.push(p);
+					if (r() < (s === 'N3' ? 0.8 : 0.45)) ripples.push(p + 0.1 + 0.25 * r());
+				}
+			}
+			// Cortex trace.
+			let dc = '';
+			const N = 900;
+			for (let i = 0; i <= N; i++) {
+				const x = (i / N) * span;
+				let v = 0;
+				if (s === 'N3' || s === 'N2') {
+					v += amp * Math.cos(2 * Math.PI * so * (x + phase));
+					for (const p of spindles) {
+						const e = Math.exp(-(((x - p) / (R.spindle_s / 3.2)) ** 2));
+						v += 7 * e * Math.sin(2 * Math.PI * R.spindle_hz * x);
+					}
+				} else {
+					// Wake, REM and N1: low-voltage mixed activity (schematic).
+					v += 3.5 * Math.sin(2 * Math.PI * 5.5 * x + 1) + 2.5 * Math.sin(2 * Math.PI * 17 * x) * Math.sin(2 * Math.PI * 0.7 * x);
+				}
+				v += 1.6 * (Math.sin(37 * x + i) + Math.sin(91 * x * 1.3 + 0.5 * i)) * 0.5;
+				dc += `${i ? 'L' : 'M'}${zx(x).toFixed(1)},${(lanes.ctx - v).toFixed(1)} `;
+			}
+			ctxPath.setAttribute('d', dc);
+			spGroup.replaceChildren();
+			for (const p of spindles) {
+				el('line', { x1: zx(Math.max(p - R.spindle_s / 2, 0)), x2: zx(Math.min(p + R.spindle_s / 2, span)), y1: lanes.ctx - 40, y2: lanes.ctx - 40, class: 'ns-spmark' }, spGroup);
+			}
+			if (spindles.length) {
+				const t1 = el('text', { x: Math.min(zx(spindles[0]), ZW - 40), y: lanes.ctx - 45, class: 'ns-tick ns-mid ns-acc' }, spGroup);
+				t1.textContent = 'spindle';
+			}
+			// Hippocampus: ripples as bursts in non-REM sleep.
+			let dh = '';
+			for (let i = 0; i <= N; i++) {
+				const x = (i / N) * span;
+				let v = 0.7 * Math.sin(2 * Math.PI * 9 * x + 0.3 * i) + 0.5 * Math.sin(2 * Math.PI * 23 * x);
+				dh += `${i ? 'L' : 'M'}${zx(x).toFixed(1)},${(lanes.hip - v).toFixed(1)} `;
+			}
+			hipPath.setAttribute('d', dh);
+			rpGroup.replaceChildren();
+			// Ripples, each its own finely sampled burst, drawn at a fraction of the true frequency (too fast to draw
+			// cycle by cycle at this scale).
+			for (const p of ripples) {
+				const sd = R.ripple_ms / 1000 / 2.4;
+				let dr = '';
+				for (let k = 0, x = p - 3 * sd; x <= p + 3 * sd; x += 0.0006, k++) {
+					const e = Math.exp(-(((x - p) / sd) ** 2));
+					dr += `${k ? 'L' : 'M'}${zx(x).toFixed(2)},${(lanes.hip - 16 * e * Math.sin(2 * Math.PI * 70 * x)).toFixed(2)} `;
+				}
+				el('path', { d: dr, class: 'ns-ripple' }, rpGroup);
+			}
+			if (ripples.length) {
+				const t1 = el('text', { x: Math.min(zx(ripples[0]), ZW - 34), y: lanes.hip - 22, class: 'ns-tick ns-mid' }, rpGroup);
+				t1.textContent = 'ripple';
+			}
+			// Replay: inside each ripple, six cells fire in order, compressed into the ripple.
+			cellGroup.replaceChildren();
+			if (ripples.length) {
+				const late = ripples[0] > span * 0.8; // near the right edge, the label goes to the left of the sequence
+				const t1 = el('text', { x: zx(ripples[0]) + (late ? -16 : 16), y: lanes.cells + 26, class: 'ns-tick ns-acc' + (late ? ' ns-end' : '') }, cellGroup);
+				t1.textContent = 'replay';
+			}
+			for (const p of ripples) {
+				const w = (R.ripple_ms / 1000) * 1.4;
+				for (let c = 0; c < 6; c++) {
+					const x = zx(p - w / 2 + (c / 5) * w);
+					el('line', { x1: x, x2: x, y1: lanes.cells + c * 9 - 4, y2: lanes.cells + c * 9 + 4, class: 'ns-spike' }, cellGroup);
+				}
+			}
+			if (s === 'Wake' || s === 'N1') {
+				for (let c = 0; c < 6; c++) {
+					for (let k = 0; k < 3; k++) {
+						const x = zx(r() * span);
+						el('line', { x1: x, x2: x, y1: lanes.cells + c * 9 - 3, y2: lanes.cells + c * 9 + 3, class: 'ns-spike ns-faintspike' }, cellGroup);
+					}
+				}
+			}
+			return { s, ripples: ripples.length, spindles: spindles.length };
+		};
+
+		const fmt = (t: number) => {
+			const h = Math.floor(t / 60);
+			const mm = Math.floor(t % 60);
+			return `${h} h ${String(mm).padStart(2, '0')} min`;
+		};
+		let t = Number(range.value);
+		let phase = 0;
+		const render = () => {
+			head.setAttribute('x1', String(xs(t)));
+			head.setAttribute('x2', String(xs(t)));
+			const s = stageAt(t);
+			knob.setAttribute('cx', String(xs(t)));
+			knob.setAttribute('cy', String(ys(LEVEL[s])));
+			knob.setAttribute('class', 'ns-knob' + (s === 'REM' ? ' ns-knob-rem' : ''));
+			q('[data-time]').textContent = fmt(t);
+			q('[data-zoomlabel]').textContent = `Six seconds at ${fmt(t)} into the night (schematic)`;
+			q('[data-stage]').textContent = NAME[s];
+			q('[data-memory]').textContent = MEMORY[s];
+			draw(t, phase);
+		};
+
+		// Dragging on the hypnogram.
+		let dragging = false;
+		const toT = (ev: PointerEvent) => {
+			const b = hyp.getBoundingClientRect();
+			const x = ((ev.clientX - b.left) / b.width) * W;
+			return Math.max(0, Math.min(END - 0.5, ((x - m.l) / (W - m.l - m.r)) * END));
+		};
+		hyp.addEventListener('pointerdown', (ev) => {
+			dragging = true;
+			hyp.setPointerCapture(ev.pointerId);
+			t = toT(ev);
+			range.value = String(t);
+			render();
+		});
+		hyp.addEventListener('pointermove', (ev) => {
+			if (!dragging) return;
+			t = toT(ev);
+			range.value = String(t);
+			render();
+		});
+		const stop = () => (dragging = false);
+		hyp.addEventListener('pointerup', stop);
+		hyp.addEventListener('pointercancel', stop);
+		range.addEventListener('input', () => {
+			t = Number(range.value);
+			render();
+		});
+
+		// Play: the night in about 45 seconds; the zoom window also drifts in real time.
+		let playing = false;
+		let last = 0;
+		const frame = (now: number) => {
+			if (!playing) return;
+			const dt = Math.min(now - last, 60) / 1000;
+			last = now;
+			t += dt * (END / 45);
+			phase += dt * 0.6;
+			if (t >= END - 0.5) {
+				t = END - 0.5;
+				setPlay(false);
+			}
+			range.value = String(t);
+			render();
+			requestAnimationFrame(frame);
+		};
+		const setPlay = (on: boolean) => {
+			playing = on;
+			play.textContent = on ? 'Pause' : t >= END - 1 ? 'Replay' : 'Play';
+			play.setAttribute('aria-pressed', String(on));
+			if (on) {
+				if (t >= END - 1) t = 0;
+				last = performance.now();
+				requestAnimationFrame(frame);
+			}
+		};
+		// With reduced motion, the button steps to the next stage instead of playing.
+		if (reduced) play.textContent = 'Next stage';
+		play.addEventListener('click', () => {
+			if (!reduced) return setPlay(!playing);
+			const next = SEGS.find(([, a]) => a > t);
+			t = next ? next[1] + (next[2] - next[1]) / 2 : 0;
+			range.value = String(t);
+			render();
+		});
+		render();
+	}
+</script>
+
+<style is:global>
+	.night {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.night .ns-head,
+	.night .ns-zoomhead {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.75rem;
+	}
+	.night .ns-head {
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.night .ns-zoomhead {
+		padding-top: 1.25rem;
+	}
+	.night .ns-label,
+	.night .ns-cname {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.night .ns-hint,
+	.night .ns-stage {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.night .ns-stage {
+		color: var(--text, #1b1b19);
+		font-weight: 500;
+	}
+	.night svg {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.night .ns-hyp {
+		margin-top: 1rem;
+		touch-action: none;
+		cursor: ew-resize;
+		user-select: none;
+	}
+	.night .ns-grid {
+		stroke: var(--rule, #e4e3df);
+		stroke-width: 1;
+	}
+	.night .ns-axis {
+		stroke: var(--ink-3, #6b6a66);
+		stroke-width: 1;
+	}
+	.night .ns-tick {
+		font-size: 11px;
+		fill: var(--ink-3, #6b6a66);
+	}
+	.night .ns-faint {
+		fill: var(--ink-4, #8a8984);
+	}
+	.night .ns-acc {
+		fill: var(--accent, #1f4ebf);
+	}
+	.night .ns-mid {
+		text-anchor: middle;
+	}
+	.night .ns-end {
+		text-anchor: end;
+	}
+	.night .ns-step {
+		fill: none;
+		stroke: var(--ink, #0b0b0b);
+		stroke-width: 1.5;
+		stroke-linejoin: round;
+	}
+	.night .ns-rem {
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 6;
+		stroke-linecap: round;
+	}
+	.night .ns-n3 {
+		stroke: var(--ink, #0b0b0b);
+		stroke-width: 6;
+		stroke-linecap: round;
+	}
+	.night .ns-head-line {
+		stroke: var(--ink-3, #6b6a66);
+		stroke-width: 1;
+		stroke-dasharray: 3 3;
+	}
+	.night .ns-knob {
+		fill: var(--paper, #fff);
+		stroke: var(--ink, #0b0b0b);
+		stroke-width: 2;
+	}
+	.night .ns-knob.ns-knob-rem {
+		stroke: var(--accent, #1f4ebf);
+	}
+	.night .ns-slide {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		align-items: center;
+		gap: 0.75rem;
+		padding-top: 0.75rem;
+	}
+	.night .ns-sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+	.night .ns-range {
+		width: 100%;
+		accent-color: var(--accent, #1f4ebf);
+	}
+	.night .ns-value {
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-small, 0.8125rem);
+		min-width: 6.5rem;
+		text-align: right;
+	}
+	.night .ns-btn {
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		padding: 0.375rem 0.875rem;
+		color: var(--text, #1b1b19);
+		background: var(--paper, #fff);
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 999px;
+		cursor: pointer;
+	}
+	.night .ns-btn.ns-primary {
+		color: var(--paper, #fff);
+		background: var(--accent, #1f4ebf);
+		border-color: var(--accent, #1f4ebf);
+	}
+	.night .ns-zoom {
+		margin-top: 0.5rem;
+	}
+	.night .ns-ctx {
+		fill: none;
+		stroke: var(--ink, #0b0b0b);
+		stroke-width: 1.1;
+		stroke-linejoin: round;
+	}
+	.night .ns-hip {
+		fill: none;
+		stroke: var(--ink-3, #6b6a66);
+		stroke-width: 1;
+		stroke-linejoin: round;
+	}
+	.night .ns-ripple {
+		fill: none;
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 1;
+	}
+	.night .ns-spmark {
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 2;
+		stroke-linecap: round;
+	}
+	.night .ns-cellrow {
+		stroke: var(--rule, #e4e3df);
+		stroke-width: 1;
+	}
+	.night .ns-spike {
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 1.6;
+		stroke-linecap: round;
+	}
+	.night .ns-spike.ns-faintspike {
+		stroke: var(--ink-4, #8a8984);
+	}
+	.night .ns-memory {
+		min-height: 2.8em;
+		margin: 0.75rem 0 0;
+		font-size: var(--fs-ui, 0.9375rem);
+		line-height: 1.45;
+	}
+	.night .ns-caption {
+		margin: 1rem 0 0;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+	@media (max-width: 560px) {
+		.night .ns-value {
+			min-width: 0;
+		}
+		.night .ns-tick {
+			font-size: 17px;
+		}
+		.night .ns-sub {
+			display: none;
+		}
+		.night .ns-zoomhead {
+			flex-direction: column;
+			gap: 0.25rem;
+		}
+	}
+</style>
