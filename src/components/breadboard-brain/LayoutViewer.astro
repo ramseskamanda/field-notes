@@ -105,6 +105,11 @@ const groups = [
 
 		openBtn.addEventListener('click', async () => {
 			openBtn.disabled = true;
+			if (!document.createElement('canvas').getContext('webgl2')) {
+				openBtn.hidden = true;
+				say('3D doesn’t work in this browser; the picture stays');
+				return;
+			}
 			say('Loading the model');
 			try {
 				canvas.hidden = false;
@@ -116,9 +121,10 @@ const groups = [
 				say(scale());
 				canvas.focus({ preventScroll: true });
 			} catch (e) {
+				// the browser can draw it, so a download failed: the picture stays, and so does the button
 				canvas.hidden = true;
-				openBtn.hidden = true;
-				say('3D doesn’t work in this browser; the picture stays');
+				openBtn.disabled = false;
+				say('The model didn’t load. Try again, or reload the page');
 				console.error(e);
 			}
 		});
