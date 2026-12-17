@@ -1,0 +1,454 @@
+---
+// Your span: a forward digit-span test the reader takes in the page. Digits appear in dots, one a second; the reader
+// types them back; the list grows by one after a correct answer and ends after two misses at the same length. In a second
+// round the digits spell well-known years, at the same time per digit, to show what a chunk is: something long-term
+// memory already holds as one. (Not groups of three: on a screen, grouping alone makes little difference; research/12,
+// addendum.) The result is marked on a scale beside Cowan's and Miller's numbers. Nothing is stored or sent. A
+// demonstration, not a clinical or intelligence test. Styles are global, scoped under .span, prefixed ys-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="span" data-span tabindex="-1">
+	<div class="ys-head">
+		<p class="ys-label">Your span</p>
+		<p class="ys-hint" data-hint>Watch, then type them back</p>
+	</div>
+
+	<div class="ys-stage">
+		<svg class="ys-digits" viewBox="0 0 320 132" aria-hidden="true" data-digits></svg>
+		<p class="ys-sr" aria-live="assertive" data-say></p>
+		<p class="ys-entered" aria-live="polite" data-entered>&nbsp;</p>
+	</div>
+
+	<div class="ys-pad" role="group" aria-label="Number pad" data-pad>
+		{['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((d) => <button type="button" class="ys-key" data-key={d}>{d}</button>)}
+		<button type="button" class="ys-key ys-wide" data-key="back" aria-label="Delete the last digit">Delete</button>
+		<button type="button" class="ys-key ys-wide ys-go" data-key="ok">Check</button>
+	</div>
+
+	<div class="ys-row">
+		<button type="button" class="ys-btn ys-primary" data-start="one">Start: one at a time</button>
+		<button type="button" class="ys-btn" data-start="years">Then try: as years</button>
+	</div>
+	<p class="ys-status" role="status" aria-live="polite" data-status>
+		Digits appear one a second. The list gets longer until you miss twice at the same length.
+	</p>
+
+	<svg class="ys-scale" viewBox="0 0 640 126" role="img" aria-labelledby="ys-t ys-d" data-scale>
+		<title id="ys-t">Your result beside two famous numbers</title>
+		<desc id="ys-d" data-scaledesc>
+			A row of dots from 1 to 20 digits. Two markers stand above it: Cowan's estimate of about four chunks, and Miller's
+			seven, plus or minus two. Your own results appear below the row when you finish a round.
+		</desc>
+	</svg>
+
+	<p class="ys-caption">
+		{
+			caption ??
+				'A forward digit span, taken in your browser; nothing is saved or sent. Digits appear one a second. In the second round they spell well-known years, shown four digits at a time, with the same time per digit: if you hold each year as one thing, three years are twelve digits. A demonstration, not a test of ability.'
+		}
+	</p>
+</section>
+
+<script>
+	const SVGNS = 'http://www.w3.org/2000/svg';
+	const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) => {
+		const e = document.createElementNS(SVGNS, tag);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		parent?.append(e);
+		return e;
+	};
+	// 5 × 7 dot digits, drawn for this figure.
+	const FONT: Record<string, string[]> = {
+		'0': ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+		'1': ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+		'2': ['.###.', '#...#', '....#', '...#.', '..#..', '.#...', '#####'],
+		'3': ['.###.', '#...#', '....#', '..##.', '....#', '#...#', '.###.'],
+		'4': ['...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'],
+		'5': ['#####', '#....', '####.', '....#', '....#', '#...#', '.###.'],
+		'6': ['.###.', '#....', '#....', '####.', '#...#', '#...#', '.###.'],
+		'7': ['#####', '....#', '...#.', '..#..', '..#..', '.#...', '.#...'],
+		'8': ['.###.', '#...#', '#...#', '.###.', '#...#', '#...#', '.###.'],
+		'9': ['.###.', '#...#', '#...#', '.####', '....#', '....#', '.###.'],
+	};
+	const COWAN = 4; // Cowan 2001: about four chunks
+	const MILLER = [5, 9]; // Miller 1956: seven, plus or minus two
+	const START = 4;
+	const TOP = 20;
+	const AVERAGE = '6.35'; // Woods et al. 2011: 763 adults, spoken digits, the same stopping rule
+	const YEARS = ['1066', '1492', '1776', '1789', '1815', '1865', '1914', '1929', '1945', '1969', '1989', '2001', '2008', '2020'];
+	const PER_DIGIT = 1000; // ms, one digit a second
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-span]')) {
+		const q = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s)!;
+		const stage = q<SVGSVGElement>('[data-digits]');
+		const scale = q<SVGSVGElement>('[data-scale]');
+		const status = q('[data-status]');
+		const entered = q('[data-entered]');
+		const say = q('[data-say]');
+
+		// --- the dot display: one large digit, or the four digits of a year ---------------------------------------------
+		const cell = (parent: Element, x0: number, pitch: number, rad: number, y0: number) => {
+			const dots: SVGCircleElement[] = [];
+			for (let r = 0; r < 7; r++) for (let k = 0; k < 5; k++) dots.push(el('circle', { cx: x0 + k * pitch, cy: y0 + r * pitch, r: rad, class: 'ys-dot' }, parent));
+			return dots;
+		};
+		const gOne = el('g', {}, stage);
+		const gFour = el('g', {}, stage);
+		const one = [cell(gOne, 160 - 2 * 15, 15, 5.4, 21)];
+		const four = [0, 1, 2, 3].map((c) => cell(gFour, 160 + (c - 1.5) * 76 - 2 * 12, 12, 4.4, 30));
+		const show = (text: string, wide = text.length > 1) => {
+			gOne.style.display = wide ? 'none' : '';
+			gFour.style.display = wide ? '' : 'none';
+			(wide ? four : one).forEach((dots, c) => {
+				const d = text[c];
+				dots.forEach((dot, i) => dot.setAttribute('class', d !== undefined && FONT[d][Math.floor(i / 5)][i % 5] === '#' ? 'ys-dot ys-on' : 'ys-dot'));
+			});
+		};
+
+		// --- the result scale --------------------------------------------------------------------------------------------
+		const xs = (n: number) => 28 + ((n - 1) / (TOP - 1)) * (640 - 56);
+		for (let n = 1; n <= TOP; n++) {
+			el('circle', { cx: xs(n), cy: 56, r: 3.2, class: 'ys-tickdot' }, scale);
+			const t = el('text', { x: xs(n), y: 79, class: 'ys-tick ys-mid' }, scale);
+			t.textContent = n % 2 === 0 || n === 1 ? String(n) : '';
+		}
+		el('line', { x1: xs(MILLER[0]), x2: xs(MILLER[1]), y1: 34, y2: 34, class: 'ys-range-line' }, scale);
+		const mt = el('text', { x: xs(7), y: 24, class: 'ys-tick ys-mid' }, scale);
+		mt.textContent = 'Miller: 7 ± 2';
+		el('circle', { cx: xs(COWAN), cy: 34, r: 4.5, class: 'ys-cowan' }, scale);
+		const ct = el('text', { x: xs(COWAN) + 8, y: 24, class: 'ys-tick ys-end' }, scale);
+		ct.textContent = 'Cowan: ~4';
+		const marks = el('g', {}, scale);
+		const results: { one?: number; years?: number } = {};
+		const drawResults = () => {
+			marks.replaceChildren();
+			const put = (n: number, label: string, cls: string, y: number) => {
+				const x = xs(Math.max(1, n));
+				el('circle', { cx: x, cy: 56, r: 7, class: cls }, marks);
+				const left = x > 400;
+				const t = el('text', { x: x + (left ? -12 : 12), y, class: 'ys-tick ys-you' + (left ? ' ys-end' : '') }, marks);
+				t.textContent = label;
+			};
+			if (results.years !== undefined) put(results.years, `as years: ${results.years}`, 'ys-mark ys-mark-open', 120);
+			if (results.one !== undefined) put(results.one, `one at a time: ${results.one}`, 'ys-mark', 99);
+			const parts = [];
+			if (results.one !== undefined) parts.push(`${results.one} digits one at a time`);
+			if (results.years !== undefined) parts.push(`${results.years} digits as years`);
+			if (parts.length) q('[data-scaledesc]').textContent = `Your result: ${parts.join(', ')}. Cowan's estimate is about four chunks; Miller's, seven items, plus or minus two.`;
+		};
+
+		// --- the test ------------------------------------------------------------------------------------------------------
+		type Mode = 'one' | 'years';
+		let mode: Mode = 'one';
+		let phase: 'idle' | 'show' | 'type' = 'idle';
+		let len = START;
+		let misses = 0;
+		let best = 0;
+		let list: string[] = [];
+		let typed: string[] = [];
+		let timers: number[] = [];
+		const later = (f: () => void, ms: number) => timers.push(window.setTimeout(f, ms));
+		const stopTimers = () => {
+			timers.forEach(clearTimeout);
+			timers = [];
+		};
+
+		// Random digits: no repeats side by side and no counting runs, so the list itself isn't easy to group.
+		const makeList = (n: number) => {
+			const out: number[] = [];
+			while (out.length < n) {
+				const d = Math.floor(Math.random() * 10);
+				const p = out[out.length - 1];
+				if (p !== undefined && Math.abs(d - p) < 2) continue;
+				out.push(d);
+			}
+			return out.map(String);
+		};
+		// Well-known years, none twice in a list.
+		const makeYears = (n: number) => {
+			const pool = [...YEARS];
+			const out: string[] = [];
+			for (let i = 0; i < n / 4; i++) out.push(...pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+			return out;
+		};
+		const drawEntered = () => {
+			entered.textContent = phase === 'type' ? list.map((_, i) => (typed[i] ?? '·') + (mode === 'one' || i % 4 === 3 ? ' ' : '')).join('').trim() : ' ';
+		};
+		const setPhase = (p: typeof phase) => {
+			phase = p;
+			root.classList.toggle('ys-typing', p === 'type');
+			root.querySelectorAll<HTMLButtonElement>('[data-key]').forEach((b) => (b.disabled = p !== 'type'));
+			drawEntered();
+		};
+
+		const present = () => {
+			stopTimers();
+			list = mode === 'years' ? makeYears(len) : makeList(len);
+			typed = [];
+			setPhase('show');
+			status.textContent = mode === 'years' ? `${len / 4} years. Watch.` : `${len} digits. Watch.`;
+			const size = mode === 'years' ? 4 : 1;
+			let at = 700;
+			for (let i = 0; i < list.length; i += size) {
+				const group = list.slice(i, i + size);
+				const dur = group.length * PER_DIGIT;
+				later(() => {
+					show(group.join(''));
+					say.textContent = group.join(' ');
+				}, at);
+				later(() => show('', size === 4), at + dur * 0.8);
+				at += dur;
+			}
+			later(() => {
+				say.textContent = '';
+				setPhase('type');
+				status.textContent = `Type the ${len} digits in order.`;
+				root.focus({ preventScroll: true });
+			}, at);
+		};
+		const finish = () => {
+			setPhase('idle');
+			show('', mode === 'years');
+			results[mode] = best;
+			drawResults();
+			if (best === 0) status.textContent = 'You missed the shortest list twice. Distraction does that; try again.';
+			else if (mode === 'one') status.textContent = `One at a time: ${best} digits. For spoken digits, 763 adults averaged ${AVERAGE}.${results.years === undefined ? ' Now try years.' : ''}`;
+			else status.textContent = `As years: ${best} digits, held as ${best / 4} years.${results.one === undefined ? '' : ` One at a time you held ${results.one}.`}`;
+		};
+		const check = () => {
+			if (phase !== 'type' || typed.length < list.length) return;
+			const right = typed.every((d, i) => d === list[i]);
+			if (right) {
+				best = len;
+				misses = 0;
+				if (len >= TOP) return finish();
+				len += mode === 'years' ? 4 : 1;
+				status.textContent = mode === 'years' ? 'Right. One more year.' : 'Right. One more digit.';
+			} else {
+				misses++;
+				status.textContent = `It was ${list.join(' ')}.`;
+				if (misses >= 2) {
+					setPhase('show');
+					later(finish, 1600);
+					return;
+				}
+				status.textContent += ' Same length again.';
+			}
+			setPhase('show');
+			later(present, right ? 900 : 1900);
+		};
+		const press = (k: string) => {
+			if (phase !== 'type') return;
+			if (k === 'back') typed.pop();
+			else if (k === 'ok') return check();
+			else if (typed.length < list.length) typed.push(k);
+			drawEntered();
+			if (typed.length === list.length) later(check, 250);
+		};
+
+		root.querySelectorAll<HTMLButtonElement>('[data-key]').forEach((b) => b.addEventListener('click', () => press(b.dataset.key!)));
+		root.addEventListener('keydown', (ev) => {
+			if (phase !== 'type' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+			if (/^[0-9]$/.test(ev.key)) press(ev.key);
+			else if (ev.key === 'Backspace') press('back');
+			else if (ev.key === 'Enter' && !(ev.target as HTMLElement).closest('button')) press('ok');
+			else return;
+			ev.preventDefault();
+		});
+		root.querySelectorAll<HTMLButtonElement>('[data-start]').forEach((b) =>
+			b.addEventListener('click', () => {
+				mode = b.dataset.start as Mode;
+				len = mode === 'years' ? 8 : START;
+				misses = 0;
+				best = 0;
+				present();
+			}),
+		);
+		setPhase('idle');
+		// At rest the display shows a year, so the figure isn't blank.
+		show('1969');
+	}
+</script>
+
+<style is:global>
+	.span {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+		outline: none;
+	}
+	.span .ys-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.span .ys-label {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.span .ys-hint {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.span .ys-sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: 0;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+	.span .ys-stage {
+		padding-top: 1.25rem;
+		text-align: center;
+	}
+	.span .ys-digits {
+		display: block;
+		width: 100%;
+		max-width: 22rem;
+		height: auto;
+		margin: 0 auto;
+	}
+	.span .ys-dot {
+		fill: var(--wash, #f3f3f1);
+		transition: fill 90ms linear;
+	}
+	.span .ys-dot.ys-on {
+		fill: var(--ink, #0b0b0b);
+	}
+	.span .ys-entered {
+		min-height: 1.5em;
+		margin: 0.5rem 0 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: 1.25rem;
+		font-variant-numeric: tabular-nums;
+		color: var(--accent, #1f4ebf);
+	}
+	.span .ys-pad {
+		display: grid;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		gap: 0.375rem;
+		max-width: 22rem;
+		margin: 0.75rem auto 0;
+	}
+	.span .ys-key,
+	.span .ys-btn {
+		font: inherit;
+		font-size: var(--fs-ui, 0.9375rem);
+		color: var(--text, #1b1b19);
+		background: var(--paper, #fff);
+		border: 1px solid var(--rule, #e4e3df);
+		cursor: pointer;
+		touch-action: manipulation;
+	}
+	.span .ys-key {
+		min-height: 2.75rem;
+		border-radius: 6px;
+	}
+	.span .ys-wide {
+		grid-column: span 2;
+		font-size: var(--fs-small, 0.8125rem);
+	}
+	.span .ys-go {
+		grid-column: span 3;
+	}
+	.span .ys-key:disabled {
+		color: var(--ink-4, #8a8984);
+		cursor: default;
+	}
+	.span .ys-key:not(:disabled):hover,
+	.span .ys-key:focus-visible,
+	.span .ys-btn:hover,
+	.span .ys-btn:focus-visible {
+		border-color: var(--accent, #1f4ebf);
+	}
+	.span .ys-row {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.5rem;
+		padding-top: 1.25rem;
+	}
+	.span .ys-btn {
+		padding: 0.4rem 0.9rem;
+		font-size: var(--fs-small, 0.8125rem);
+		border-radius: 999px;
+	}
+	.span .ys-btn.ys-primary {
+		color: var(--paper, #fff);
+		background: var(--accent, #1f4ebf);
+		border-color: var(--accent, #1f4ebf);
+	}
+	.span .ys-status {
+		min-height: 2.8em;
+		margin: 0.875rem 0 0;
+		font-size: var(--fs-ui, 0.9375rem);
+		line-height: 1.45;
+		text-align: center;
+	}
+	.span .ys-scale {
+		display: block;
+		width: 100%;
+		height: auto;
+		margin-top: 0.5rem;
+	}
+	.span .ys-tick {
+		font-size: 12px;
+		fill: var(--ink-3, #6b6a66);
+	}
+	.span .ys-you {
+		fill: var(--accent, #1f4ebf);
+		font-weight: 500;
+	}
+	.span .ys-mid {
+		text-anchor: middle;
+	}
+	.span .ys-end {
+		text-anchor: end;
+	}
+	.span .ys-tickdot {
+		fill: var(--hole, #d6d5d0);
+	}
+	.span .ys-range-line {
+		stroke: var(--ink, #0b0b0b);
+		stroke-width: 2;
+		stroke-linecap: round;
+	}
+	.span .ys-cowan {
+		fill: var(--ink, #0b0b0b);
+	}
+	.span .ys-mark {
+		fill: var(--accent, #1f4ebf);
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 2;
+	}
+	.span .ys-mark.ys-mark-open {
+		fill: var(--paper, #fff);
+	}
+	.span .ys-caption {
+		margin: 1rem 0 0;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+	@media (max-width: 560px) {
+		.span .ys-tick {
+			font-size: 18px;
+		}
+	}
+</style>
