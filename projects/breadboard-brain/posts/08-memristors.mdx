@@ -31,7 +31,7 @@ A synapse is the place where one neuron passes its signal on to the next. It has
 
 Part 1 built a neuron with one such synapse that learns. Food always makes the neuron fire. A bell at first does nothing. Ring the bell with food a few times, and the bell alone becomes enough. All it has learned is one number, the strength of the bell's connection: its *weight*.
 
-Part 1 kept that weight as charge on a capacitor, and so did part 7's chip. It's the obvious way, and it has two faults. A capacitor big enough to hold a weight is enormous on a chip. And charge leaks: left alone for ten minutes, Pavlov's weight rose by more than half, as if the neuron were slowly coming to expect food that nobody had promised.
+Part 1 kept that weight as charge on a capacitor, and so did part 7's chip. It's the obvious way, and it has two faults. A capacitor big enough to hold a weight is enormous on a chip. And charge leaks: left alone for ten minutes, the weight on part 7's chip rose by more than half, as if the neuron were slowly coming to expect food that nobody had promised.
 
 ![Three ways to keep a weight: a capacitor, a floating gate and a memristor](../journal/2026-12-17-post-8/three_memories.png "Three memories, seen from the side and not to scale. A capacitor holds charge (blue) on a plate, and the charge finds a way out through the switches that put it there. A floating gate holds it on an island sealed in glass. The island sits over a transistor, whose two ends are green, and the grey bar steers it from outside. It is drawn as in flash memory; on SkyWater's process, the island is steered from below. In a memristor, a thread of missing oxygen atoms (red) runs through an oxide. When the thread grows, the oxide conducts better.")
 
@@ -52,7 +52,7 @@ Both have been measured on SkyWater's own process, by Jennifer Hasler and collea
 
 For electrons leaving, I used the formula that Hasler's group had fitted to its own points, so staying close to them only shows that my circuit follows it. For electrons arriving there are six measured curves. I fitted my formula to four of them and held two back, to see if it could predict them. It came close with one. The other it drew with the right shape, but a tenth of a volt to one side. That missed the mark I had set, and it stays a miss.
 
-Then I gave the island Pavlov's lessons. With food, electrons arrive and the weight grows. Without food, electrons leave and it fades. It follows part 7's weight lesson by lesson, in a cell 850 times smaller than the capacitor.
+Then I gave the island Pavlov's lessons. With food, electrons arrive and the weight grows. Without food, electrons leave and it fades. It follows part 7's weight trial by trial, in a cell 850 times smaller than the capacitor.
 
 It comes with catches:
 
@@ -70,7 +70,7 @@ A capacitor is a bucket with a slow leak. A floating gate is a sealed bottle. It
 
 - **Electrons leaving (tunnelling):** $dV/dt = 3\times10^{27}\,\text{V/s} \cdot e^{-652\,\text{V}/V_\text{ox}}$, as printed by [Hasler et al. 2024](https://doi.org/10.1109/TCSI.2024.3355070), between 8.7 and 9.4 V across the oxide. My cell in ngspice passes their 16 measured points within a factor of 1.44 at worst and 1.14 on average. The spec allowed 1.5.
 - **Electrons arriving (hot-electron injection):** the law of [Diorio et al. 1996](https://doi.org/10.1109/16.543035), rewritten for a p-type transistor, with six constants fitted to the curves at 4, 4.75, 5.25 and 5.5 V. It predicts those at 4.25 and 5 V within 1.65 on average and 2.85 at worst; the spec allowed 1.6 and 2.5. The 4.25 V curve matches to 5% if it is moved sideways by 92 mV. The others all sit within 16 mV.
-- **Pavlov's steps:** the first pairing moves the island by 235 mV, 5.9 s at the 40 mV/s they measured at most. The next nine take 28.1 down to 1.5 mV, one second each. Each of the 15 bells alone takes about 9.7 mV: 9.60 V for a second, or 3.9 s at 9.42 V, the most they used. 10 mV more on that supply is 7.6% faster. Over the 24 lessons after the first, the weight stays within 0.64% of part 7's.
+- **Pavlov's steps:** the first pairing moves the island by 235 mV, 5.9 s at the 40 mV/s they measured at most. The next nine take 28.1 down to 1.5 mV, one second each. Each of the 15 bells alone takes about 9.7 mV: 9.60 V for a second, or 3.9 s at 9.42 V, the most they used. 10 mV more on that supply is 7.6% faster. Over the 24 trials after the first, the weight stays within 0.64% of part 7's.
 - **Keeping it:** Hasler and colleagues expect 1 to 5 µV of change in ten years.
 - **Size:** 19.8 × 3.2 µm, 63 µm², from the public layout of a cell made on SkyWater's process ([Chen et al. 2024](https://doi.org/10.1049/ell2.70036)). The circuits that make 10 V aren't counted, though many weights could share them.
 - **Part 6 stopped at the capacitor** because SkyWater's process has only one layer of polysilicon, the material of the gates, and because ngspice can't simulate tunnelling onto a floating gate. Neither turned out to be in the way. One layer is enough: it makes the island, which also reaches over separate patches of silicon beside the transistor. They do the work of a second layer: one steers the island, another takes its electrons off. And ngspice has no tunnelling built in, but it takes formulas, and this is one.
@@ -194,14 +194,14 @@ Once trained, a memristor like this one passes tens of thousands of times the cu
 - **Quicker in life:** the neuron answers the bell alone from 383 µS. At 0.9 V the real device has 381 after three pulses, where the model has 233; at 1.0 V it has 497 after two, the model 397.
 - **The neat memristor's rates:** 0.232 learning and 0.210 unlearning. Before the run I had predicted 0.196 and 0.210, so learning missed the 10% I had allowed. The push had come out 15 mV stronger than designed, and for that push the rule gives 0.232 and 0.226. The learning curve fits the Rescorla–Wagner formula with an R² of 0.99999.
 - **Switched off and on** with a trained weight: no change, once the write timer is held still for the first 15 ms.
-- **CircuitJS** gives the same answers as ngspice in all 35 lessons.
+- **CircuitJS** gives the same answers as ngspice in all 35 trials.
 - **What this can't do:** a memristor knows only its own weight. With a bell and a light together, part 1's rule lets them share what there is to learn. This circuit doesn't, and neither did part 1's.
 
 </Details>
 
 ## Six hundred and forty of them
 
-Part 7 ended by asking what a chip that reads handwritten digits would need. Its answer was thousands of small memories. Memristors offer something on top of that: they can do the arithmetic as well.
+Part 7 asked what a chip that reads handwritten digits would need. Its answer was thousands of small memories. Memristors offer something on top of that: they can do the arithmetic as well.
 
 Lay sixty-four wires one way and ten wires across them, with a memristor at every crossing. Put a small voltage on some of the sixty-four. Each memristor passes a current in proportion to the voltage and to how well it conducts, and each of the ten wires simply collects the currents that reach it. That is sixty-four multiplications and a sum, for all ten wires at once, done by nothing but physics.
 
@@ -248,7 +248,7 @@ Two more lessons came from trying to make it real:
 
 ## What real chips do with them
 
-So the memory has shrunk. Has the chip? Take 7,840 weights, enough to read digits from pictures at their full 28 × 28 pixels, and ask how much room they need.
+So the memory has shrunk. Has the chip? Take part 7's 7,840 weights again, enough to read digits from pictures at their full 28 × 28 pixels, and ask how much room they need.
 
 ![Room for 7,840 weights in ten kinds of memory](../journal/2026-12-17-todays-chips/areas.png "The room that 7,840 weights would take. Each step to the right is a hundred times more. NeuRRAM, Hermes, ROLLS, Loihi 2 and TrueNorth are research chips. The colours say what is counted, because a bare memristor and a whole chip are very different things. The bottom row is your cortex, with everything in it. They don't hold equally much either: TrueNorth's are single bits, Loihi 2's are counted at eight.")
 

@@ -20,7 +20,7 @@ import NotBuiltYet from '../site/src/components/NotBuiltYet.astro';
 
 **How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The equations, the part values and the measured numbers sit in blocks marked *Technical*, closed by default: open them if you want the details, skip them if you don't.
 
-The method is part 1's. Every circuit implements a published model, simulated in Python with the paper's parameters before anything was built. What "it works" means was written down, with numbers and tolerances, before each circuit existed. Each circuit runs in three simulators with the same parts and values: [Falstad's CircuitJS](https://www.falstad.com/circuit/) for the live versions on this page, [ngspice](https://ngspice.sourceforge.io/) for the measurements, and [de:volt](https://sim.devoltapp.com/) for the breadboards. Two of the criteria changed along the way, with the reasons [at the end of this post](#how-i-checked-all-this).
+The method is the series' own. Every circuit implements a published model, simulated in Python with the paper's parameters before anything was built. What "it works" means was written down, with numbers and tolerances, before each circuit existed. Each circuit runs in three simulators with the same parts and values: [Falstad's CircuitJS](https://www.falstad.com/circuit/) for the live versions on this page, [ngspice](https://ngspice.sourceforge.io/) for the measurements, and [de:volt](https://sim.devoltapp.com/) for the breadboards. Two of the criteria changed along the way, with the reasons [at the end of this post](#how-i-checked-all-this).
 
 <NotBuiltYet />
 
@@ -123,10 +123,10 @@ Driven at different steady rates, it follows the 1/f law: above about one spike 
 - **The 1/f law.** At twelve rates from 0.1 to 4 Hz, the steady release is within 1.24% of the model's exact steady state, and above the limiting frequency it is within 9% of the 1/f line. The limiting frequency comes out at 1.14 Hz, against 1.11 Hz predicted from the parts (11.4 and 11.1 Hz in the model's time).
 - **Recovery.** Test spikes at seven delays after a train recover with a fitted time constant of 8.191 s, against $R_{\text{rec}} C_x$ = 8.200 s.
 - **Delivery.** The charge each spike pushes into the next cell is proportional to its release: a line through the origin with $R^2$ = 1.00000.
-- **You can see it tire.** In the circuit above, at 4 Hz the fifth release is 5.4% of the first, and ten seconds of rest bring it back to 71%. CircuitJS and ngspice agree on every release to within 0.03%.
+- **You can see it tire.** In the circuit above, at 4 Hz the fifth release is 5.4% of the first, and ten seconds of rest bring it back to 71%. Through a train at 2.3 Hz, CircuitJS and ngspice agree on every release to within 0.03%.
 - **On a breadboard,** de:volt runs the same circuit. Its stock on $C_x$, read every quarter second through a 2.3 Hz train, stays within 3.1 mV of ngspice's between spikes. Driven by neuron A at 4.04 Hz, it settles between 0.073 and 0.219 V; charge sharing predicts 0.0732 and 0.2196 V.
 
-![de:volt against ngspice](../journal/2026-12-08-devolt-synapses/tiring-devolt-vs-ngspice.png "The stock on C_x through 30 s of 2.3 Hz spikes from an empty start: ngspice (grey) and de:volt's readings (dots), with their differences below. The few readings taken within 15 ms of a spike show the stock from just before it.")
+![de:volt against ngspice](../journal/2026-12-08-devolt-synapses/tiring-devolt-vs-ngspice.png "The stock on C_x through 30 s of 2.3 Hz spikes from an empty start: ngspice (grey) and de:volt's readings (dots), with their differences below. Six readings fell within 15 ms of a spike, and three of them still show the stock from just before it.")
 
 </Details>
 
@@ -136,7 +136,7 @@ Driven at different steady rates, it follows the 1/f law: above about one spike 
 - **Only depression.** Many synapses also *facilitate*: the share each spike releases grows for a while after a spike ([Markram et al. 1998](https://doi.org/10.1073/pnas.95.9.5323)). Doing both at once needs the circuit to multiply two quantities, which two capacitors sharing charge can't do. Here the share is fixed at two thirds.
 - **A simplified version of the model.** The circuit follows the model's spike-to-spike rule, which leaves out the few milliseconds that used resources spend inactive before they start to recover. At 23 Hz that changes each response by less than 1%.
 - **A slightly slower refill during each spike.** While the two capacitors are joined, the resistor has three times as much to refill. At 4 Hz that leaves the steady state 1.2% low.
-- **The current pump needs matched resistors.** The pump that turns each release into a current is a pure current source only if its four resistors are matched. With ordinary 5% resistors it also puts an unwanted resistance across the next neuron's membrane, typically about half a megohm and of either sign, beside the membrane's own 100 kΩ. That moves the neuron's firing threshold by more than a tenth on three boards in four, and on about a third of boards neuron B, which waits just under its threshold, would fire with no input at all. With 0.1% resistors the effect is gone. The simulations use exact values, so they don't show it; a real build should use 0.1% parts for these four.
+- **The current pump needs matched resistors.** The pump that turns each release into a current is a pure current source only if its four resistors are matched. With ordinary 5% resistors it also puts an unwanted resistance across the next neuron's membrane, typically about half a megohm and of either sign, beside the membrane's own 100 kΩ. That moves the smallest input that fires the neuron by more than a tenth on three boards in four, and on about a third of boards neuron B, which waits just under its threshold, would fire with no input at all. With 0.1% resistors the effect is gone. The simulations use exact values, so they don't show it; a real build should use 0.1% parts for these four.
 - **Depletion is one cause among several.** Depression is usually put down to running out of ready vesicles, but it can also come from feedback onto the terminal and from receptors in the next cell that stop responding for a while ([Zucker & Regehr 2002](https://doi.org/10.1146/annurev.physiol.64.092501.114547)). The model, and this circuit, care only about the arithmetic.
 </Aside>
 
@@ -209,7 +209,7 @@ Each piece of that rule is a piece of the circuit:
 <Details summary="The circuit, part by part">
 
 - **The traces.** Each is a 2.2 µF capacitor. Pre's spike resets Pre's to 0 V and Post's spike resets Post's to 5 V, through a low-leakage analog switch; each then relaxes back to mid-rail (2.5 V) through a resistor: 75 kΩ for Pre, so $\tau_+$ = 165 ms, and 150 kΩ for Post, so $\tau_-$ = 330 ms. Those are Bi and Poo's 16.8 and 33.7 ms, slowed ten times, to standard part values. An op-amp follower buffers each trace.
-- **The weight** is the voltage on a 1 µF capacitor in an inverting op-amp integrator referenced to mid-rail (2.5 V), as in Pavlov's neuron. An input below mid-rail makes the weight rise and one above makes it fall: that is why Pre's spike resets Pre's trace to 0 V and Post's resets Post's to 5 V.
+- **The weight** is the voltage on a 1 µF capacitor, as in Pavlov's neuron, but here the capacitor sits in an inverting op-amp integrator referenced to mid-rail (2.5 V). An input below mid-rail makes the weight rise and one above makes it fall: that is why Pre's spike resets Pre's trace to 0 V and Post's resets Post's to 5 V.
 - **The gates.** During each 10 ms Post spike, an analog switch connects Pre's buffered trace through $R_+$ = 390 kΩ to the integrator, so the weight rises in proportion to how far the trace still is from mid-rail. During each Pre spike, a second switch connects Post's trace through $R_-$ = 1.1 MΩ, and the weight falls. The ratio $R_-/R_+$ = 2.8 sets $A_+/A_-$.
 - **The effect on Post.** During each Pre spike, a Howland current pump pushes $w$/33 kΩ into Post's membrane. Its four resistors should be 0.1% parts.
 - **Fast** closes two CD4066 switches that put 43 kΩ beside $R_+$ and 120 kΩ beside $R_-$, about ten times the step on both sides.
@@ -258,15 +258,15 @@ This is part 1's Hebbian caveat again, and Bi and Poo saw it in their cells: on 
 
 ### How long it remembers
 
-The weight is charge on a capacitor, and charge leaks away. The capacitor itself holds it well; the leaks that matter are through the switches. The everyday switch chip part 1 used, the CD4066, would let the trained weight drain away in seconds at its worst. So the switches that touch the weight are a low-leakage part, and with them the weight keeps more than 90% of what it learned after ten minutes, even with every part at its guaranteed worst at room temperature.
+The weight is charge on a capacitor, and charge leaks away. The capacitor itself holds it well; the leaks that matter are through the switches. The everyday switch chip part 1 used, the CD4066, would let the trained weight drain away in seconds at its worst. So the switches that touch the weight are a low-leakage part, and with them the weight keeps more than 90% of what it learned after ten minutes, even with the switches at the worst their datasheet allows at room temperature.
 
-![How long the weight lasts](../journal/2026-12-07-stdp-revised/stdp_retention.png "The weight after Bi and Poo's sixty pairings, left alone for ten minutes, with each part's guaranteed worst-case leakage (and with typical parts, top). The criterion was to keep 90% of the change.")
+![How long the weight lasts](../journal/2026-12-07-stdp-revised/stdp_retention.png "The weight after Bi and Poo's sixty pairings, left alone for ten minutes: with the switches at their datasheet's worst and pessimistic figures for the capacitor and the op-amp, and with typical parts (top). The criterion was to keep 90% of the change.")
 
 <Details summary="The leaks, part by part">
 
 - **The CD4066** is guaranteed to leak no more than about 0.1 µA; with two of them at that worst case, the trained weight is gone in eleven seconds.
 - **The TMUX1112** (Texas Instruments, [data sheet](https://www.ti.com/product/TMUX1112)) is guaranteed to leak less than 0.08 nA at 25 °C. It is used for the two gates that touch the weight and the two switches that reset the traces. It comes only in surface-mount packages, a 16-pin TSSOP or a smaller UQFN, so a real breadboard needs the TSSOP soldered onto a DIP adapter.
-- **With every part at its guaranteed worst case at 25 °C** (the capacitor, the op-amp's input current and the two gates), the trained weight loses 9.1% of its change in ten minutes; with typical parts, 0.9%.
+- **With pessimistic parts at 25 °C** (the two gates at their guaranteed 80 pA; an assumed 30 GΩ for the capacitor and 100 pA for the op-amp, whose datasheet gives no limit at that temperature), the trained weight loses 9.1% of its change in ten minutes; with typical parts, 0.9%.
 - **The guarantee widens with temperature:** at 85 °C it would lose 21%.
 - **Analog Devices' ADG2712** is guaranteed four times tighter (5.8% at 25 °C), but it comes only in a 2 mm package that needs reflow soldering.
 
@@ -277,15 +277,17 @@ The weight is charge on a capacitor, and charge leaks away. The capacitor itself
 - **The weight changes by the same step whatever its value.** In Bi and Poo's data, strengthening shrank as a connection got stronger (their Fig. 5); weakening didn't. The circuit's steps are the same size until the weight reaches the supply voltage.
 - **Pairs, not triplets.** At higher pairing rates, real synapses don't follow the pair rule: with more pairs per second, strengthening grows, where the pair rule predicts it should shrink ([Pfister & Gerstner 2006](https://doi.org/10.1523/JNEUROSCI.1425-06.2006)). At Bi and Poo's one pairing a second the two agree.
 - **The conditions matter.** Bi and Poo's dish had 3 mM calcium. At the 1.3–1.5 mM found in the brain, single pairings at hippocampal synapses change nothing, and plasticity needs bursts or higher rates ([Inglebert et al. 2020](https://doi.org/10.1073/pnas.2013663117)). STDP is a real and reproducible rule in the conditions where it was found, and one of several the brain uses.
-- **The current pump needs matched resistors,** as in the tiring synapse. With 5% parts it would move Post's firing threshold by more than a tenth on more than half of boards; with 0.1% parts the effect is gone.
+- **The current pump needs matched resistors,** as in the tiring synapse. With 5% parts it would move the smallest input that fires Post by more than a tenth on more than half of boards; with 0.1% parts the effect is gone.
 - **Leakage is the weak point on a real board,** as in part 1: a real build needs a switch with a guaranteed low leakage, and should measure the droop.
 </Aside>
 
 ## How I checked all this
 
-Every criterion in the [spec](../parts/02-synapses/SPEC.md) passed, with the numbers in the *Technical* blocks above, and where the three simulators overlap, they agree. The STDP breadboard's buttons can't be pressed by a script, so its training was checked in ngspice and CircuitJS only. Before any circuit was built, the models themselves were checked in Python.
+Every criterion I had written down, in a [spec](../parts/02-synapses/SPEC.md) for this part, passed, with the numbers in the *Technical* blocks above, and where the three simulators overlap, they agree. The STDP breadboard's buttons can't be pressed by a script, so its training was checked in ngspice and CircuitJS only. Before any circuit was built, the models themselves were checked in Python.
 
-Two STDP criteria changed after I saw the first results, both approved before anything else was built, and the [lab notebook](../journal/2026-12-07-stdp-synapse.md) keeps the failed runs:
+The STDP synapse was measured twice. The timers fire once when the power comes on, and in the first runs that pulse had already trained the synapse a little. Every number here is from runs that start after it.
+
+Two STDP criteria changed after I saw the first results. I settled both before building anything else, and my [lab notebook](../journal/2026-12-07-stdp-synapse.md) keeps the failed runs:
 
 - **How long it remembers.** The criterion counted the worst-case leakage of every part, and with a CD4066 no capacitor can hold a weight. Part 1 had counted only the capacitor and the op-amp. The criterion stayed as written, and the switches that touch the weight became a named low-leakage part.
 - **The test you can do yourself.** It originally asked that five taps make Pre fire Post, and that ten reverse taps then stop it. The first half makes the second impossible, as the runaway above shows. The new test keeps Pre below firing and asks that five taps make Pre's bump at least 20% bigger, and that reverse taps undo it within one more than the rule's own count.
@@ -305,7 +307,7 @@ The models were checked first: Tsodyks and Markram's iterated rule against their
 
 ## What's next
 
-Part 3 puts these synapses between neurons: two that take turns, and three that keep five rhythms.
+Part 3 puts the synapse that tires between two neurons, which then take turns, and joins three more neurons that keep five rhythms.
 
 ## Sources
 
@@ -314,4 +316,6 @@ Part 3 puts these synapses between neurons: two that take turns, and three that 
 - **Circuits:** d'Hollande, Schneegans, Wang & Rozenberg 2026, [Neuromorph Comput Eng 6:034015](https://doi.org/10.1088/2634-4386/ae943a). Texas Instruments, [TMUX1112](https://www.ti.com/product/TMUX1112) data sheet (SCDS408C). Analog Devices, ADG2712 data sheet (Rev. 0).
 - **Tools:** [Falstad CircuitJS](https://www.falstad.com/circuit/) (GPL-2.0), [ngspice](https://ngspice.sourceforge.io/), [de:volt](https://sim.devoltapp.com/).
 
-*Corrected 13 December 2026: by the model's own rule the fifth response of the 23 Hz train is 8.6% of the first; the post had given 7.7%, which is where the train settles. A caveat on the current pumps' resistor tolerance was added to both synapses. The tiring synapse and the STDP synapse are shown on more compact breadboards, one board where the first took three and two where the second took four; the circuits are unchanged, and de:volt's readings quoted above were taken on the first layouts. The two live circuits are redrawn too: each neuron is a box, each stage sits in a frame, and wires replace most of the name tags. They are the same circuits, part for part, and in CircuitJS their spikes fall within one time step of the first drawings', on which the CircuitJS readings above were taken.*
+*Corrected 13 December 2026: by the model's own rule the fifth response of the 23 Hz train is 8.6% of the first; the post had given 7.7%, which is where the train settles. A caveat on the current pumps' resistor tolerance was added to both synapses. The tiring synapse and the STDP synapse are shown on more compact breadboards, one board where the first took three and two where the second took four; the circuits are unchanged, and de:volt's readings quoted above were taken on the first layouts. The two live circuits are redrawn too: each neuron is a box, each stage sits in a frame, and wires replace most of the name tags. They are the same circuits, part for part, and in CircuitJS they behave as the first drawings did (the tiring synapse's voltages to a tenth of a millivolt, the STDP synapse's spikes to one time step), on which the CircuitJS readings above were taken.*
+
+*Corrected 17 December 2026, after a review of the whole series: mismatched resistors move the smallest input that fires a neuron, not its threshold; only the switches' leakage is guaranteed by a datasheet, and the other two figures are assumed; and the STDP synapse's first measurements, which were thrown out, are mentioned.*

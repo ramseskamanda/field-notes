@@ -21,7 +21,7 @@ import FaultGallery from '../site/src/components/FaultGallery.astro';
 
 *Breadboard Brain, part 0. December 2026.*
 
-**Short version:** every part of this series ends with a neuron on a breadboard. This one slows down and shows how a model in a paper gets there. It builds [part 1](./01-one-neuron.mdx)'s integrate-and-fire neuron from nothing, in four stages: the membrane, the threshold, the spike and the reset. For each stage it says what every part does, why it has its value, where it goes on the board, and how to check the stage works before adding the next. Then it breaks the circuit six ways, and shows what each mistake looks like from the outside.
+**Short version:** the first parts of this series put their neurons on a breadboard. This one slows down and shows how a model in a paper gets there. It builds [part 1](./01-one-neuron.mdx)'s integrate-and-fire neuron from nothing, in four stages: the membrane, the threshold, the spike and the reset. For each stage it says what every part does, why it has its value, where it goes on the board, and how to check the stage works before adding the next. Then it breaks the circuit six ways, and shows what each mistake looks like from the outside.
 
 The other parts go quickly from a model to its circuit. This one is about the steps in between, and it uses the simplest neuron in the series, the one the others build on. Read it before part 1, or come back to it whenever a later part says "on a breadboard".
 
@@ -80,7 +80,7 @@ Follow a spike round. Current in charges **m**. The comparator watches **m** aga
 
 Every value on the schematic was chosen for a reason, and the reasons come in three kinds: the speed we want, the limits of each chip, and the values you can actually buy.
 
-**Speed.** A real membrane's time constant is a few milliseconds. This series runs everything at human speed, so you can watch it: a 1 µF capacitor and a 100 kΩ resistor give 100 ms.
+**Speed.** A real neuron's membrane often has a time constant of 15 to 20 ms. The breadboards in this series run several times slower, so you can watch them: a 1 µF capacitor and a 100 kΩ resistor give 100 ms.
 
 **The line.** Two equal resistors split the 5 V supply in half, so the line sits at 2.5 V. Why not higher, closer to the top of what the membrane can reach? Because the LM393 can only compare voltages up to 1.5 V below its supply; at 4.5 V it would stop working reliably. A datasheet's limits often decide a design before any maths does.
 
@@ -109,15 +109,15 @@ Every value on the schematic was chosen for a reason, and the reasons come in th
 
 Real parts are not their marked value. A resistor marked 100 kΩ with a gold band can be anywhere from 95 to 105 kΩ, and common ceramic capacitors are sold within 10% of their marking. So no two boards built from this schematic fire at quite the same rate. By how much should they differ?
 
-Before simulating any boards, I worked the answer out from the firing-rate formula alone: let every part wander within its tolerance, and see how much the rate moves. The prediction was a spread of 5.8% (one standard deviation), three quarters of it from one part, the membrane capacitor. Then I built a thousand virtual boards in ngspice, a circuit simulator, each with every resistor and capacitor drawn at random within its tolerance, and measured each one's firing rate at 50 µA.
+Before simulating any boards, I worked the answer out from the firing-rate formula alone: let every part wander within its tolerance, and see how much the rate moves. The prediction was a spread of 5.8% (one standard deviation), most of it from one part, the membrane capacitor. Then I built a thousand virtual boards in ngspice, a circuit simulator, each with every resistor and capacitor drawn at random within its tolerance, and measured each one's firing rate at 50 µA.
 
-<ToleranceDots caption="Each dot is one simulated board, at its firing rate with 50 µA in. Top: every resistor anywhere within 5% and every capacitor within 10%. Bottom: the same boards, with the membrane capacitor held at exactly 1 µF. The shaded band is the spread predicted from the formula before any board ran (the nominal rate, plus and minus one predicted standard deviation); the dashed line is the nominal rate. The bar below splits the predicted spread by part." />
+<ToleranceDots caption="Each dot is one simulated board, at its firing rate with 50 µA in. Top: every resistor anywhere within 5% and every capacitor within 10%. Bottom: the same boards, with the membrane capacitor held at exactly 1 µF. The shaded band is the spread predicted from the formula before any board ran (the nominal rate, plus and minus one predicted standard deviation); the dashed line is the nominal rate. The bar below shows how much each part adds to it, as shares of the variance, which is the spread squared." />
 
 The boards spread by 5.70%, against the 5.83% predicted, and 95% of them fire between 11.3 and 14.0 spikes a second. With the membrane capacitor held exact, the spread halves, to 2.95%, against 2.92% predicted. If you want two boards to agree, the capacitor is the part to spend on.
 
 <Details summary="How the thousand boards were made">
 
-- **The prediction,** made and saved before any board ran: first-order propagation through the formula above, each part uniform within its tolerance (a relative standard deviation of tolerance/√3). The rate's sensitivity to the capacitor is 0.87, to each divider resistor 0.63, to the membrane resistor 0.39 and to each timer part 0.13. The membrane resistor's is small: a bigger resistor lets the capacitor charge more slowly, but also raises the level the membrane heads for, so the line comes sooner. The two nearly cancel.
+- **The prediction,** made and saved before any board ran: first-order propagation through the formula above, each part uniform within its tolerance (a relative standard deviation of tolerance/√3). The rate's sensitivity to the capacitor is 0.87, to each divider resistor 0.63, to the membrane resistor 0.39 and to each timer part 0.13. The membrane resistor's is small: a bigger resistor lets the capacitor charge more slowly, but also raises the level the membrane heads for, so the line comes sooner. The two partly cancel.
 - **The criteria,** fixed with the prediction: each simulated spread within 20% of its prediction. Both pass.
 - **The boards:** 1000, seed 20261212, every resistor uniform within ±5% and every capacitor within ±10%, independently. The chips, the current source and the transistor are kept as part 1's circuit has them, so chip-to-chip differences are not included. Rate = 1 / the mean interval between spikes from 0.2 to 1.2 s.
 - **All parts:** mean 12.645 Hz (nominal 12.606), spread 5.70% (predicted 5.83%), 95% of boards between 11.33 and 13.99 Hz, all between 10.98 and 14.77 Hz.
@@ -213,7 +213,7 @@ Add the 2N7000 and its gate resistor, and take the test wire out. Now each spike
 
 <Details summary="The stage tests: criteria and results">
 
-All run in ngspice with the parts and values of part 1's circuit; all pass.
+All run in ngspice with the parts and values of part 1's circuit; all pass. The first run of stage 3's second test failed because of its test bench, not the circuit: the simulator started with the membrane already past the line, so it never crossed it. The current now comes on a millisecond after the power, as in the other stages.
 
 | Stage | Criterion, fixed before running | Result |
 |---|---|---|
@@ -238,9 +238,9 @@ Knowing what a working stage looks like is half of debugging. The other half is 
 - **A dark LED isn't a dead neuron.** With the LED in backwards (F4), it never lights, but the neuron fires on as before. A meter on the membrane tells you; the LED alone doesn't.
 - **A slip that switches a chip off.** With the 555's reset pin on ground instead of +5 V (F3), the timer never fires: the membrane climbs past the line to 5 V and stays there, and the LED stays dark. The datasheet says to tie the reset pin to the supply when it isn't used.
 - **A missing part can still "work".** Leave the membrane resistor out (F5) and the neuron still fires, faster. But it has lost its leak, so it never forgets: at 10 µA, well below the 25 µA the real neuron needs, it fires anyway, about 3.8 times a second. Its spikes look fine; its behaviour has quietly become a different model.
-- **Outside the typical range isn't always broken.** A 2N7000 at the worst threshold its datasheet allows (F6) empties the membrane more slowly, in 0.28 ms instead of 0.03 ms, and the neuron doesn't notice.
+- **Outside the typical range isn't always broken.** A 2N7000 at the worst threshold its datasheet allows (F6) empties the membrane more slowly, in 0.28 ms instead of 0.025 ms, and the neuron doesn't notice.
 
-Two more slips happened for real, on the first virtual board, while it was being wired. The comparator's spare input was left unconnected for a while; de:volt's checker flagged it, and a short wire to ground fixed it. And an LED dropped onto the board landed with both legs in the same rail, shorted, until it was moved. The importer had also brought the LED in as a plain diode, which conducts but never lights.
+Two more slips happened for real, on the first virtual board, while it was being laid out. The comparator's spare input was left unconnected for a while; de:volt's checker flagged it, and a short wire to ground fixed it. And an LED dropped onto the board landed with both legs in the same rail, shorted, until it was moved. The importer had also brought the LED in as a plain diode, which conducts but never lights.
 
 <Details summary="The slips: criteria and results">
 
@@ -270,16 +270,16 @@ None of the series' circuits has been built with real parts yet. Here is what th
 
 ## The same steps, bigger
 
-[Part 1](./01-one-neuron.mdx)'s Pavlov's neuron uses these steps on two boards. The neuron board is this one. The learning board below it adds three more jobs: a memory (a film capacitor holding the synapse's weight), a synapse that reads it, and a learning rule that nudges it. Each comes from a documented circuit, and each can be tested alone before it is joined to the neuron.
+[Part 1](./01-one-neuron.mdx)'s Pavlov's neuron uses these steps again. This neuron sits on one half of its board. The learning circuit on the other half adds three more jobs: a memory (a film capacitor holding the synapse's weight), a synapse that reads it, and a learning rule that nudges it. Each comes from a documented circuit, and each can be tested alone before it is joined to the neuron.
 
 ## How I checked all this
 
 Every criterion was written down before the run it judges, in a spec saved before anything was simulated.
 
-- **The stage tests:** all five pass.
+- **The stage tests:** all five pass, one of them after its test bench was mended (above).
 - **The tolerance prediction:** both checks pass, each spread within 3% of its prediction.
 - **The slips:** five of six pass as specified. F2 misses, because its prediction missed a second stable state; run from rest, it passes.
-- **The board:** the one drawn here is the board's de:volt file, part for part and wire for wire, and each of its stages matches its own circuit file.
+- **The board:** the one drawn here is the board's de:volt file, part for part and wire for wire, and each of its stages matches its own circuit file. One rule did change after the spec was written: which wire belongs to which stage. The spec's own rule put every ground wire in the last stage.
 - **The live circuits:** the two new ones match their circuit files, part for part and net for net.
 
 ## What's next
@@ -294,3 +294,5 @@ Every criterion was written down before the run it judges, in a spec saved befor
 - **Tools:** [ngspice](https://ngspice.sourceforge.io/), [Falstad CircuitJS](https://www.falstad.com/circuit/) (GPL-2.0), [de:volt](https://sim.devoltapp.com/).
 
 *Updated 13 December 2026: the breadboard on this page is a more compact layout of the same circuit, with 23 wires where the first had 36. The circuit, its values and its tests are unchanged.*
+
+*Corrected 17 December 2026, after a review of the whole series: the shares by part are shares of the variance, not of the spread; and two things that went wrong along the way, a test bench and a drawing rule, are now told.*

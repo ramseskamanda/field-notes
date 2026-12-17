@@ -29,7 +29,7 @@ No board was bought for this part. Every circuit here ran in simulation, and was
 
 ## From smooth to steps
 
-Part 1's neuron is a capacitor that charges through a resistor and leaks through another. Its voltage changes continuously: at every instant it moves a little toward where the input is pushing it. Here it is again, as part 1 built it, for comparison.
+Part 1's neuron is a capacitor that a current fills and a resistor drains. Its voltage changes continuously: at every instant it moves a little toward where the input is pushing it. Here it is again, as part 1 built it, for comparison.
 
 <Circuit
 	file="circuits/01-one-neuron/lif.txt"
@@ -72,7 +72,7 @@ A whole number can't hold 0.3 thresholds. So the register keeps a number of *fra
 
 <FixedPointNeuron id="bits" caption="Part 1's neuron as whole numbers, live: the register, step by step (blue), over part 1's smooth neuron (grey), for 0.4 s. At 20 fraction bits the two lie on top of each other. The drive starts low, at 1.1 times the least that fires: drag the fraction bits down, and at 16 the neuron fires a little slower, at 14 much slower, and at 12 never. Then switch the rounding to nearest, or raise the drive. The readout compares the firing rate with part 1's formula. This is the design's own arithmetic, running in your browser, and it matches the model the chip was checked against, step for step." />
 
-The neuron stops firing because each step adds a little less than the last, as the voltage nears the input's level. Near the threshold, at a low drive, a step should add about a 10,000th of a threshold. With 12 fraction bits the register can't count anything that small: its smallest step is a 4,096th. So the step rounds to nothing, and the climb stalls just below the threshold. With 14 or 16 bits it doesn't stall, but every step loses part of a bit to rounding down, and the climb slows.
+The neuron stops firing because each step adds a little less than the last, as the voltage nears the input's level. Near the threshold, at a low drive, a step should add about a 10,000th of a threshold. With 12 fraction bits the register can't count anything that small: its smallest step is a 4,096th. So well before the threshold, at about 0.85 of it, the step rounds to nothing, and the climb stalls. With 14 or 16 bits it doesn't stall, but every step loses part of a bit to rounding down, and the climb slows.
 
 How it rounds matters as much as how many bits it has. The cheapest way to divide is to drop the bits that fall off the end, which always rounds down. Rounding to the nearest value costs one extra addition. With 20 bits, rounding down is already as good as it gets; with 16, rounding to nearest recovers what rounding down loses.
 
@@ -102,7 +102,7 @@ The same pattern shows up in a study of fixed-point neuron solvers from the SpiN
 
 ## Checking every tick
 
-The neuron itself is about forty lines of Verilog, a language for describing circuits. The question is whether those lines do what the equation says, to the last bit, in every case. Comparing with part 1's smooth curve can't answer that: the digital neuron is *meant* to differ from it slightly, by rounding.
+The neuron itself is under fifty lines of Verilog, a language for describing circuits. The question is whether those lines do what the equation says, to the last bit, in every case. Comparing with part 1's smooth curve can't answer that: the digital neuron is *meant* to differ from it slightly, by rounding.
 
 So there are two references. The first is a model of the digital neuron itself, in Python, written before the Verilog from the same rules: the same bits, the same shifts, the same rounding. Engineers call it a *golden model*. The Verilog must equal it at every tick, exactly. The second is part 1: the golden model must stay within 1% of part 1's firing rates.
 
@@ -162,7 +162,7 @@ On the chip, the weight is another register, and the rule is another update each
 Pavlov's neuron learns because it predicts. The weight is how much it expects food when the bell rings. Each ring with food nudges the expectation up; each ring without food nudges it down. When the expectation is high enough, the bell alone makes the neuron fire.
 </Aside>
 
-It learns exactly as part 1's circuit does. Through part 1's whole training run, five bells, five food, ten bells with food and fifteen bells alone, the chip's weight after every trial is within 5.4 millivolts of the breadboard circuit's, and the same trials make it fire.
+It learns exactly as part 1's circuit does. Through part 1's whole training run, five bells, five food, ten bells with food and fifteen bells alone, the chip's weight after every trial is within 5.4 millivolts of part 1's circuit's, simulated in ngspice, and the same trials make it fire.
 
 <FixedPointPavlov id="pavlov" caption="Pavlov's neuron as whole numbers, live and in real time. Hold Bell, or Food, or both; the weight (blue) learns while the bell rings with food, and unlearns while it rings alone. Above the dotted line the bell alone fires the neuron. Or press Part 1's protocol and watch the training run. Then take bits away from the weight, or round it down, and train it again." />
 
@@ -190,7 +190,7 @@ with $g_f = 100/33$, $g_s = 100/22.2$, $\lambda = 2$ (the 5 V food line) and $v_
 </Details>
 
 <Aside kind="caveat">
-Two things differ from the breadboard. The diodes are a fixed voltage drop rather than a real diode's curve. And the weight doesn't leak: part 1's capacitor lost 3.4% of its charge in ten minutes, and the register loses nothing, ever, until the power goes off, when it forgets everything at once.
+Two things differ from the breadboard. The diodes are a fixed voltage drop rather than a real diode's curve. And the weight doesn't leak: part 1's capacitor lost 3.4% of its charge in ten minutes, before counting its switches, and the register loses nothing, ever, until the power goes off, when it forgets everything at once.
 </Aside>
 
 ### Learning costs bits
@@ -219,7 +219,7 @@ The dead band, for rounding to nearest, is half of $2^{24}/349$ last bits of the
 
 Pavlov's neuron at first missed one of its targets: it had to run at the boards' 12 MHz, and without the chip's multiplier blocks it reached only 11.4. The two synapses' multiplications, built from lookup tables, made one long path every tick.
 
-With the chip's multiplier blocks, the layout tool reported 27 MHz, which looked like a pass. It wasn't a measurement. nextpnr treats each multiplier block as if it held its result in a register, even when it doesn't, so it never times a path that runs *through* one. Adding up the parts it did time, the real path was at least 75 nanoseconds plus the multipliers' own delays: under 13.3 MHz.
+With the chip's multiplier blocks, the layout tool reported 26 to 29 MHz, which looked like a pass. It wasn't a measurement. nextpnr treats each multiplier block as if it held its result in a register, even when it doesn't, so it never times a path that runs *through* one. Adding up the parts it did time, the real path was at least 75 nanoseconds plus the multipliers' own delays: under 13.3 MHz.
 
 The fix was to split the tick in two. The synapses' result is stored in a register on one clock, and the neuron updates on the next. On a board a step comes only every 1,172 clocks, so nothing changes for the neuron: the step-by-step results are identical. Without multiplier blocks it now runs at 16.5 MHz, fully timed. With them nextpnr says 27 MHz, which can't be fully checked with the open tools. The multiplier blocks save a lot: 288 lookup tables against 1,115, 6% of the chip against 22%.
 
@@ -321,7 +321,7 @@ The spec, frozen before anything was built, has 21 checks. The hand-built neuron
 
 - **The clock target for Pavlov's neuron** failed on the first design. I changed the design (two clocks per step) rather than the target, with the change written into the spec before it was run again.
 - **The high-level route** failed, as reported above. The spec said to report a failure, not work around it, so the comparison it was meant for (does it cost more?) has nothing to measure.
-- **The check on a real board** waits for a board.
+- **The check on a real board** wasn't done, because no board was bought.
 - **The formal proof** is marked optional in the spec, and didn't finish.
 
 Some smaller things I'd flag:
@@ -344,3 +344,5 @@ The next shrink leaves digital behind: the same neuron as a handful of transisto
 - **Tools:** [Yosys](https://yosyshq.net/yosys/), [nextpnr](https://github.com/YosysHQ/nextpnr), [Project IceStorm](https://github.com/YosysHQ/icestorm), [Verilator](https://verilator.org/), [Icarus Verilog](https://steveicarus.github.io/iverilog/), [CIRCT](https://circt.llvm.org/), and [DigitalJS](https://github.com/tilk/digitaljs): Materzok 2019, ["DigitalJS: a visual Verilog simulator for teaching", CSERC '19](https://doi.org/10.1145/3375258.3375272).
 
 *Corrected 13 December 2026: in the 16-bit case of Hopkins et al., rounding at random did best but still put spikes late; the post had said it kept them close.*
+
+*Corrected 17 December 2026, after a review of the whole series: with too few bits the membrane stalls at about 0.85 of the threshold, not just below it, and some counts are exact now.*

@@ -1,6 +1,6 @@
 ---
 title: "How close is this to a brain?"
-description: "Eight parts copied neurons and synapses into circuits and chips. This last one sets them beside the original: a real human neuron given the same signal as ours, a fly's brain in a computer, twenty-two things a brain does, what everybody is assuming, where research would count most, and what we would owe a machine brain if one ever worked."
+description: "Nine parts copied neurons and synapses into circuits and chips. This last one sets them beside the original: a real human neuron given the same signal as ours, a fly's brain in a computer, twenty-two things a brain does, what everybody is assuming, where research would count most, and what we would owe a machine brain if one ever worked."
 date: 2026-12-17
 part: 9
 draft: false
@@ -15,7 +15,7 @@ import HeadToHead from '../site/src/components/HeadToHead.astro';
 
 *Breadboard Brain, part 9. December 2026.*
 
-**Short version:** for eight parts I built neurons and synapses as circuits, and checked each one against an equation. This last part checks the equation, and asks how far there is still to go. Given the same signal as a real human neuron, [part 1](./01-one-neuron.mdx)'s neuron explains about two thirds of the firing that the real one repeats. Other people have wired 127,400 neurons that simple like a fly's brain, and most of what that model predicted about real flies turned out right. So a neuron's last step, from current to spikes, isn't where most of the distance is. Much of it is in the connections. A human neuron has thousands, each one a memory that learns while it works, packed into a depth that chips don't have. After that come the things everybody assumes, my own guess at what would change the most, put to the test, and what we would owe a machine brain if one ever worked.
+**Short version:** for nine parts I built neurons and synapses as circuits, and checked each one against an equation. This last part checks the equation, and asks how far there is still to go. Given the same signal as a real human neuron, [part 1](./01-one-neuron.mdx)'s neuron explains about two thirds of the firing that the real one repeats. Other people have wired 127,400 neurons that simple like a fly's brain, and most of what that model predicted about real flies turned out right. So a neuron's last step, from current to spikes, isn't where most of the distance is. Much of it is in the connections. A human neuron has thousands, each one a memory that learns while it works, packed into a depth that chips don't have. After that come the things everybody assumes, my own guess at what would change the most, put to the test, and what we would owe a machine brain if one ever worked.
 
 **How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The measured numbers and the sources sit in blocks marked *Technical*, closed by default. This is an essay, so it has opinions in it. They are marked as mine.
 
@@ -23,7 +23,7 @@ You don't need the other parts either. In one sentence each: a *neuron* adds up 
 
 ## What I measured, and against what
 
-Every part of this series ended with the same question: how close does it get? The answers were good. (All of it ran in simulation. No board was wired and no chip was made.) The breadboard's neuron fires at the rate its formula gives. The one built on a reprogrammable digital chip is within 0.16% of it, and the one drawn for a chip of its own is within about 5%. The synapse that tires, the one that learns from the order of spikes, the neuron that learns like Pavlov's dog: each follows its model closely.
+This series kept asking one question: how close does it get? The answers were good. (All of it ran in simulation. No board was wired and no chip was made.) The breadboard's neuron fires at the rate its formula gives. The one built on a reprogrammable digital chip is within 0.16% of it, and the one drawn for a chip of its own is within about 5%. The synapse that tires, the one that learns from the order of spikes, the neuron that learns like Pavlov's dog: each follows its model closely.
 
 Its *model*. I compared circuits with equations, and the equations came from papers. Not once did I hold one of my neurons against a real one.
 
@@ -51,7 +51,7 @@ Looking for the reason, I found something more useful than a better score. **On 
 
 - **The neuron:** specimen 525011903 of the [Allen Cell Types Database](https://celltypes.brain-map.org), a layer 3 neuron with spiny dendrites, in a slice, with the current put in at the cell body. Of 33 such human neurons with all five published fits, it is the most typical: its five scores lie closest to the group's five medians. I chose it before opening any recording.
 - **The score** is the one of [Teeter et al. 2018](https://doi.org/10.1038/s41467-017-02717-4): the share of the neuron's repeatable firing that a model explains, smoothed over 10 ms. My version of it gives the five scores that the Allen Institute published for this neuron to within 0.001.
-- **Plain:** 0.722 on the signal it was fitted on, 0.683 on the new one. The smallest current that fires it is 116 pA, its time constant 45 ms.
+- **Plain:** 0.722 on the signal it was fitted on, 0.683 on the new one. The smallest current that fires it (its *rheobase*) is 116 pA, its time constant 45 ms.
 - **With the jump:** 0.877, then 0.644. Each spike raises the threshold by 9.5%, and that fades in about half a second. I had predicted 0.68 for it, against 0.55 for the plain one.
 - **How fragile this is:** with both thresholds moved together in steps of half a percent, from 5% down to 5% up, the plain model averages 0.61 and the one with the jump 0.70. Six fits of the jump that did equally well on the first signal score from 0.644 to 0.745 on the second. Each of the neuron's own repeats, scored as if it were a model of the others, gets 0.76, 0.81, 0.81 and 0.55.
 - **Over the 33:** the Allen Institute's plain model has a median score of 0.58, the one with a jump and a gentler reset 0.61, and the fullest of its five 0.67. In mice, the one with the jump did slightly worse: 67.7% over 254 neurons, against 70.2% for the plain one over 645. In [a contest in 2009](https://lcnwww.epfl.ch/gerstner/PUBLICATIONS/Naud2011b.pdf), on a neuron of another kind and with another score, a jumping threshold took the result from at most 38% to 76%.
@@ -124,9 +124,11 @@ Every cell has its source in the series' records. A cell counts as "does it" onl
 |---|---|---|---|
 | To run for a day | 20 watts: about 410 kilocalories of food | one neuron on a chip: 6 billionths of a watt | 86 billion simple neurons on 14,012 graphics processors, 65 to 119 times slower than life; its power isn't in my source |
 | To store every strength | comes with the synapses | – | about 88 terabytes: some 14,000 dollars of flash memory |
-| One neuron that learns | – | 760 euros for Pavlov's place on a shared chip, the chip itself not included | – |
+| One neuron that learns | – | 760 euros would buy Pavlov's place on a shared chip, the chip itself not included | – |
 | To map one neuron's wiring | – | – | 16,500 dollars in the worm; about 100 now, in a young zebrafish |
 
+- **A neuron's floor:** part 7 gave a neuron in cortex 580 to 1,570 µm², one face of its cube. Here the whole depth of the cortex counts, so its share of the floor is 6 to 25 µm².
+- **Speed:** a real neuron's membrane takes 15 to 19 ms ([part 7](./07-silicon.mdx)) and part 1's takes 100, so part 1's runs 5 to 7 times slower than life. Part 7's fast neuron is about 1,100 times faster than part 1's pace, so some 180 times faster than life. (The one human neuron fitted above is slower than those, at 45 ms.)
 - **Chips:** [Loihi](https://doi.org/10.1109/MM.2018.112130359), Loihi 2 ([Intel's brief](https://www.intel.com/content/www/us/en/research/neuromorphic-computing-loihi-2-technology-brief.html)), [BrainScaleS-2](https://doi.org/10.3389/fnins.2022.795876), [SpiNNaker 2](https://arxiv.org/abs/2401.04491). Six-legged robots have walked to a rhythm made on [SpiNNaker](https://arxiv.org/abs/1904.11243) and on [Loihi](https://arxiv.org/abs/2006.04765). Mending: [SPANNER](https://doi.org/10.1109/tnnls.2017.2673021), read in its summary.
 - **Floor for a connection, with all it needs:** 0.0006 to 0.0027 µm² in cortex at its full depth, 1.85 on Loihi 2 at 8 bits, 5.6 worked out for a grid in SkyWater's process. At the most connections Intel names for Loihi 2, 120 million of about a bit each, it is 0.26. Shared out in cubes, cortex gives a connection 0.06 to 0.17 µm².
 - **Connections on one neuron:** [van Albada et al. 2018](https://doi.org/10.3389/fnins.2018.00291), 77,169 neurons and about 300 million synapses.
@@ -145,7 +147,7 @@ Every copy leaves things out, and the dangerous ones are those you don't notice 
 
 **That a brain works without a body.** None of my neurons had one, except in [part 4](./04-game.mdx), where one played a small flying game. It could only play because the game answered back. In 2022, neurons grown in a dish got better at Pong, within minutes, when the game told them how they were doing. Given the same signals and no answer, they didn't. That is how its authors read it; thirty scientists signed an objection to the claims of intelligence and sentience that came with it.
 
-**That it can sit in silence.** Every neuron I built waits to be pushed, and so do the 127,400 in the fly model. A brain never waits. It uses a fifth of your energy for a fiftieth of your weight, and giving it something to do often adds less than 5% to that. Most of what it does isn't an answer to anything outside. Nobody can fully say what it is for.
+**That it can sit in silence.** Every neuron I built needs a push to fire, if only a steady one, and so do the 127,400 in the fly model. A brain never waits. It uses a fifth of your energy for a fiftieth of your weight, and giving it something to do often adds less than 5% to that. Most of what it does isn't an answer to anything outside. Nobody can fully say what it is for.
 
 **That neurons are all that matters.** There is nothing else in this series. In a brain there are also glia, cells long taken for packing. One kind, the astrocytes, wraps itself around synapses and takes part in how they change.
 
@@ -205,7 +207,7 @@ Here, then, is where I would put the effort, in the order I would bet on. Five d
 
 <Details summary="My hypothesis, tested">
 
-- **Three designs:** the memristor chip NeuRRAM, Intel's Loihi 2, and part 8's grid in SkyWater's process. Room shrinks by 8.1, 9.6 and 1.2 times with perfect circuits around the array, and by 1.1, 1.1 and 4.3 times with a perfect array. By the rule I had fixed, that refutes the claim that the array matters most. In energy it is less clear: the array and its circuits tie in NeuRRAM, the array matters most in SkyWater's grid, and Loihi's makers don't publish the split.
+- **Three designs:** the memristor chip NeuRRAM, Intel's Loihi 2, and a grid like part 8's, worked out with SkyWater's memristor. Room shrinks by 8.1, 9.6 and 1.2 times with perfect circuits around the array, and by 1.1, 1.1 and 4.3 times with a perfect array. By the rule I had fixed, that refutes the claim that the array matters most. In energy it is less clear: the array and its circuits tie in NeuRRAM, the array matters most in SkyWater's grid, and Loihi's makers don't publish the split.
 - **Six ways to build the array,** against six demands taken from cortex. None meets them all. For room, stacking would do, as flash shows. For reach, energy and rewriting, the device falls short. (The limits on rewriting, and the energy of floating gates, I know from search results only.) The fair objection is that chips are far faster than neurons and can take turns on their wires. Loihi and Loihi 2 do, and still miss cortex, by some 700 times in room and 1,500 in energy.
 - **How far a line reaches.** This was worked out afterwards, and had no rule of its own. NeuRRAM's makers give another reason for small grids: large ones are "too inflexible". A tenth of the current is lost at 0.405/√(r·g) lines, with r the wire's resistance between two crossings and g what one memristor conducts. With 0.9 Ω and 60 µS that is 55 lines. A floating gate that passes a billionth of an ampere gets to about 4,300 on the same wire.
 - **Can connections that move do with fewer?** I had asked for half. A network that may move its connections while it learns needs 22 to 41% fewer. It helps, and it missed my mark.
@@ -316,3 +318,5 @@ This is the last part. Thank you for reading along.
 - **Cortex:** the counts and sizes are those of [part 7](./07-silicon.mdx) and [part 8](./08-memristors.mdx), with their sources there.
 - **Connections:** Wan et al. 2022, NeuRRAM, [*Nature* 608:504](https://doi.org/10.1038/s41586-022-04992-8). Davies et al. 2018, Loihi, [*IEEE Micro* 38:82](https://doi.org/10.1109/MM.2018.112130359).
 - Everything else is linked where it is used.
+
+*Corrected 17 December 2026, after a review of the whole series: in the head-to-head, part 1's neuron and part 5's had been given the speed of a real one, and they are 5 to 7 times slower; part 7's fast neuron is about 180 times faster than life, not 1,000; and part 5's memory has 34 million steps, not 17 million. No other round changed.*

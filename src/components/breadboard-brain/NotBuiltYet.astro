@@ -1,6 +1,6 @@
 ---
 // The series' standing note that its circuits have been simulated but not yet built with real parts (the author's
-// request, 2026-12-10). One component, so every post says it the same way and the wording changes in one place. A post
+// request, 2026-12-10; "planned", not "under way", since 2026-12-17: nothing has been bought yet). One component, so every post says it the same way and the wording changes in one place. A post
 // can add a sentence of its own inside the tag.
 import Aside from './Aside.astro';
 
@@ -14,7 +14,8 @@ const { title = 'Simulated, not built yet' } = Astro.props;
 	<p>
 		Every circuit in this post has so far been built only in simulation. The breadboard versions go as far as a
 		virtual breadboard with real part numbers, checked against two other simulators. None has yet been built with real
-		parts on a real breadboard. That is under way, and when a board has been built, its post will say what changed.
+		parts on a real breadboard. Real boards are planned, starting with the one from part 4 that plays a game, and when
+		a board has been built, its post will say what changed.
 	</p>
 	<slot />
 </Aside>

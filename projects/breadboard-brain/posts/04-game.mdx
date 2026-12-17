@@ -30,7 +30,7 @@ That includes the breadboard version near the end, in which a small microcontrol
 </NotBuiltYet>
 
 <Aside kind="note" title="Real time">
-Part 1's neurons ran ten times slower than biology, and so does this one: its membrane's time constant is a tenth of a second. That happens to suit a game a person can play. So here the game and the circuit both run in real time, and you and the neuron play the same course at the same speed.
+Part 1's neuron ran several times slower than a real one, and so does this one: its membrane's time constant is a tenth of a second, where a real one's is often 15 to 20 thousandths. That happens to suit a game a person can play. So here the game and the circuit both run in real time, and you and the neuron play the same course at the same speed.
 </Aside>
 
 ## One spike, one action
@@ -181,11 +181,11 @@ The neuron, resting 100 ms after each spike, runs all 20 courses clean on each o
 
 ### Gusts: does the leak help?
 
-A comparator acts on every wiggle of its input, while a leaky membrane averages it over about a tenth of a second. So in gusts, I expected the neuron to do at least as well as the threshold unit. It did, by the smallest possible margin: 20 clean runs against 19. A single course decides it, a long drop under a strong upward gust, where flapping can't help, because a flap only pushes up. The threshold unit crashes there, and so does the neuron at the circuit's setting; the neuron tuned for gusts, with a smaller offset so that it flaps a little less readily, gets through. That is too thin to claim the leak helps.
+A comparator acts on every wiggle of its input, while a leaky membrane averages it over about a tenth of a second. So in gusts, I expected the neuron to do at least as well as the threshold unit. It did, by the smallest possible margin: 20 clean runs against 19. A single course decides it, a long drop under a strong upward gust, where flapping can't help, because a flap only pushes up. The threshold unit crashes there, and so does the neuron at the circuit's setting; the neuron tuned for gusts, which flaps a little less readily and rests for only 10 ms, gets through. That is too thin to claim the leak helps.
 
 ### A person
 
-The model of a person runs all 20 courses clean on levels 1 and 2, 16 on level 3, and 15 in gusts. Levels 3 and 4 are hard for people, by this measure, while on levels 1 to 3 every other player passes every course, except the threshold unit with neither speed nor cooldown.
+The model of a person runs all 20 courses clean on levels 1 and 2, 16 on level 3, and 15 in gusts. Levels 3 and 4 are hard for people, by this measure, while on levels 1 to 3 every other player, at its own best setting, passes every course, except the threshold unit with neither speed nor cooldown.
 
 ![Every player's scores](../journal/2026-12-11-reference-game/grid-2/fig_scores.png "Mean gaps passed on the 20 test courses of each level, for every player and with parts taken away. Filled dots ran clean on 19 or more courses; the number of clean runs is at the right. Blue: the threshold unit. Orange: the neuron, at its own best setting for each level, and as the circuit is set. Green: the model of a person.")
 
@@ -205,7 +205,7 @@ Knobs tuned on the training courses; everything measured on the 20 test courses 
 
 **The climb limit (H4).** Flapping every $t_c$, the firefly's climb speed settles at $(\Delta v/t_c - g)/c$. To climb a step $S$ in the time $T_w$ between walls, it needs $t_c \le \Delta v / (g + c\,S/T_w)$. Level 2's test courses have $S$ = 0.344 H at most, so $t_c$ = 255 ms.
 
-**The course that decides H6** (level 4, course 1008) is a drop of 0.33 H under an upward gust of 1.14 H/s, about three times the typical gust over 1.5 s. The ideal player, which sees the gust coming, passes it; so does the neuron tuned for level 4 ($D_0$ = 2.0 V instead of 2.25 V). The threshold unit and the circuit's setting crash into wall 7.
+**The course that decides H6** (level 4, course 1008) is a drop of 0.33 H under an upward gust of 1.14 H/s, about three times the typical gust over 1.5 s. The ideal player, which sees the gust coming, passes it; so does the neuron tuned for level 4 ($D_0$ = 2.0 V instead of 2.25 V, and a rest of 10 ms instead of 100; I haven't tried the two changes apart). The threshold unit and the circuit's setting crash into the eighth wall, after 7 gaps.
 
 </Details>
 
@@ -239,7 +239,7 @@ In the measurements, the game is a test bench wrapped around the circuit, in ngs
 <Circuit
 	file="circuits/04-game/firefly-neuron-sliders.txt"
 	title="Firefly's neuron: part 1's integrate-and-fire neuron, resting 100 ms after each spike, with a sensory stage in front"
-	caption="The neuron is part 1's, drawn as a box with its lamp beside it; the sensory stage is drawn in full. The two senses are on sliders: se, how far below the gap the firefly is, and sw, how fast it is falling. It starts with the firefly a little below the gap (se at 2.6 V), and the LED flashes almost four times a second. Slide se down to 2.5 V, level with the gap's centre, and it stops; slide either up, and it flashes faster. Each flash is a flap."
+	caption="The neuron is part 1's, drawn as a box with its lamp beside it; the sensory stage is drawn in full. The two senses are on sliders: se, how far below the gap the firefly is, and sw, how fast it is falling. It starts with the firefly a little below the gap (se at 2.6 V), and the LED flashes between three and four times a second. Slide se down to 2.5 V, level with the gap's centre, and it stops; slide either up, and it flashes faster. Each flash is a flap."
 	height={480}
 />
 
@@ -247,7 +247,7 @@ In the measurements, the game is a test bench wrapped around the circuit, in ngs
 
 As close as the model itself. On every test course of levels 1 to 3, the circuit passes all 50 gaps, as the Python model does, and on the course in the figure above, its first ten flaps land within 1.3 ms of the model's. Lengthen its rest, and the circuit starts to fail just where the model does.
 
-![The circuit against the model as the rest grows](../journal/2026-12-11-firefly-circuit/run-2/fig_circuit_sweep.png "Level 2, mean gaps passed on the 20 test courses as the neuron's rest grows, set by the timer's resistor. The circuit in ngspice (blue dots) on the Python model (grey): perfect up to 150 ms, then failing.")
+![The circuit against the model as the rest grows](../journal/2026-12-11-firefly-circuit/run-2/fig_circuit_sweep.png "Level 2, mean gaps passed on the 20 test courses as the neuron's rest grows, set by the timer's resistor. The circuit in ngspice (blue dots) on the Python model (grey): perfect up to a rest of 138 ms, failing from 206.")
 
 <Details summary="The numbers">
 
@@ -259,7 +259,7 @@ All 15 of the spec's checks pass.
 - **The rest swept across level 2's limit:** at 0.2, 68.9 and 137.6 ms the circuit passes all 50 gaps on average, as the model does. At 206.3 ms it averages 32.25 gaps (the model: 31.05), and at 275 ms 1.35 (the model: 1.35). The criterion: within 10% or 5 gaps at each.
 - **CircuitJS** (the live circuit): driven by the game, run in JavaScript in CircuitJS's own page, it plays level 1's course 1000 clean, 50 of 50 gaps with 227 flaps (ngspice: 50, with 228). Its first ten flaps fall within 2.1 ms of ngspice's (the criterion: 5 ms), and over the whole 75 s course it runs a steady 1.5 ms late, without drift. It fires 0.8–1.0% slower than ngspice: its 0.5 ms time step adds about half a step to each pulse and each threshold crossing.
 
-![CircuitJS against ngspice, flap by flap](../journal/2026-12-11-circuitjs-firefly/fig_circuitjs_flaps.png "Level 1, course 1000, played by the circuit in CircuitJS and in ngspice: the difference in each flap's time, over the whole course. A steady 1–2 ms, inside the criterion's 5 ms band (dashed) throughout.")
+![CircuitJS against ngspice, flap by flap](../journal/2026-12-11-circuitjs-firefly/fig_circuitjs_flaps.png "Level 1, course 1000, played by the circuit in CircuitJS and in ngspice: the difference in each flap's time, over the whole course. About 1.5 ms late all the way, 3 ms at worst, inside the criterion's 5 ms band (dashed) throughout.")
 
 </Details>
 
@@ -268,7 +268,7 @@ All 15 of the spec's checks pass.
 This copy of the game has two controls: the length of the neuron's rest, and whether it senses speed. It plays one course of level 2, chosen before the game was built because the model predicts both failures on it; level 1 is too forgiving to show either.
 
 - **Switch off the speed sense and shorten the rest to 10 ms.** With neither, the kicks pile up, and the firefly overshoots into the top after 8 gaps. Put the rest back to 100 ms, still without speed, and it runs clean.
-- **Lengthen the rest to 200 ms or more,** with or without speed. Now it can't flap fast enough to climb, and it hits a wall after 7 gaps.
+- **Lengthen the rest to 200 ms or more,** with or without speed. Now it can't flap fast enough to climb, and it hits a wall after 7 gaps. With speed off and the rest at its longest, 250 ms, it hits the very first wall.
 
 <Firefly mode="lab" level={2} course={11} caption="One course of level 2 (test course 1011), played by the neuron's model. The slider sets its rest after each spike, as the 555's timing resistor would in the circuit; the switch cuts its speed sense. Each change starts the course again." />
 
@@ -289,7 +289,7 @@ On level 1, with speed off, it runs all 20 clean at every rest up to 200 ms, and
 
 On de:volt's virtual breadboard, the circuit is part 1's neuron with the sensory stage beside it, 25 parts on one 830-hole board. With its two senses held steady, from just above the threshold to the fastest firing, the board fires within 2.3% of ngspice (read on the first layout, which put the sensory stage on a board of its own).
 
-To play, though, the board needs something to run the game. On the breadboard version that is a Raspberry Pi Pico, a small microcontroller board. The Pico runs Firefly, draws it on a small OLED screen, 128 by 64 dots, and connects to the neuron in two directions:
+To play, though, the board needs something to run the game. In the breadboard version, which has only been simulated too, that is a Raspberry Pi Pico, a small microcontroller board. The Pico runs Firefly, draws it on a small OLED screen, 128 by 64 dots, and connects to the neuron in two directions:
 
 - **The senses go in.** The Pico has no output for a steady voltage; it can only switch a pin on and off, here 20,000 times a second, and the fraction of the time it is on sets the average. A resistor and a capacitor smooth each of the two pins into a steady current into the sensory stage, in place of its two input resistors.
 - **The spikes come out.** Each spike, the timer's 5 V pulse, passes two resistors that bring it down to a voltage the Pico's pin can take. The Pico notes the moment it arrives, and the firefly flaps.
@@ -313,7 +313,7 @@ A button lets you take over, as in the game at the top of this post. Through the
 
 - **The board** passes the series' net check against its deck, and de:volt's own net list agrees.
 - **Firing rate:** 2.876, 6.370 and 7.995 spikes a second at drives of 2.75, 6.0 and 12.5 V, against ngspice's 2.914, 6.501 and 8.186: −1.3%, −2.0% and −2.3% (the criterion: 5%). de:volt's op-amp, timer and comparator are its own models, not the deck's; its rest is 97.4 ms.
-- **A trap worth knowing:** de:volt's live readings come about 30 ms apart, and at 8 spikes a second the timer's output is low for only 22 ms between pulses. So a plain count of spikes missed most of them, and came out 26% low. Counting the pulses in each long high stretch gives the −2.3% above, and the fraction of time the output is high, which needs no count, agrees with ngspice within 0.8%.
+- **A trap worth knowing:** de:volt's live readings come about 30 ms apart, and at 8 spikes a second the timer's output is low for only about 22 ms between pulses (in ngspice). So a plain count of spikes missed most of them, and came out 26% low. Counting the pulses in each long high stretch gives the −2.3% above, and the fraction of time the output is high, which needs no count, agrees with ngspice within 0.8%.
 
 </Details>
 
@@ -333,16 +333,16 @@ In the usual one-button game, a flap sets the upward speed rather than adding to
 
 ## How I checked all this
 
-The spec, written and frozen before anything was built, has four criteria for the Python model, four for the circuit in ngspice, one for the live version and one for the breadboard. The model passed its four, the circuit 15 of 15 checks, and the breadboard its one, with the numbers in the *Technical* blocks above. The live criterion passed too, with one change of plan. CircuitJS, driven by the game, played level 1's course 1000 clean, flap for flap with ngspice. The game on this page, though, runs the neuron's model, not the circuit: it is a copy of the Python model in the page's own code, and it reproduces all 940 of the Python model's neuron runs on levels 1 to 3, course by course, with the same score, the same ending and the same flaps. So it plays level 1's course 1000 clean, for all 75 s, and fails on level 2 exactly where the model predicts.
+The spec, written and frozen before anything was built, has four criteria for the Python model, four for the circuit in ngspice, one for the live version and one for the breadboard. The model passed its four, the circuit 15 of 15 checks, and the breadboard its one, with the numbers in the *Technical* blocks above. The live criterion passed too, with one change of plan. CircuitJS, driven by the game, played level 1's course 1000 clean, flap for flap with ngspice. The game on this page, though, runs the neuron's model, not the circuit: it is a copy of the Python model in the page's own code, and it reproduces all 940 of the Python model's neuron runs on levels 1 to 3, course by course, with the same score, the same ending and the same number of flaps. So it plays level 1's course 1000 clean, for all 75 s, and fails on level 2 exactly where the model predicts.
 
 What changed, and what I'd flag:
 
 - **The guesses came after a scratch run.** I wrote the seven guesses after a quick feasibility check with untuned knobs, to make sure the game left room for the players to differ. They weren't predicted blind.
 - **One guess didn't hold.** I expected the threshold unit to need speed. Tuned, it plays as well with a cooldown instead. I reported it rather than changing the guess.
-- **The tuning was widened once.** The first search's best settings sat on the edges of the ranges searched, so the ranges were widened, and every player re-tuned on the training courses. That changed one result: the gusts went from a tie to the neuron's one-course lead. The [lab notebook](../journal/2026-12-11-reference-game.md) keeps both runs.
-- **The live demo's failures moved to level 2,** approved before the circuit was built: on level 1, the neuron at the circuit's setting runs clean even with speed off and a 10 ms rest.
-- **The breadboard version came last,** at my request after the first draft. Its checks were written while it was built, with the circuit's tolerances, not frozen beforehand like the rest. Its [lab notebook entry](../journal/2026-12-11-pico-board.md) has them.
-- **A broken first run of the circuit,** kept as such in the [lab notebook](../journal/2026-12-11-firefly-circuit.md). The test bench, not the circuit, was at fault: on a few courses ngspice stopped at the start, and the scorer counted the unfinished runs as clean. With the bench fixed, and an unfinished run now an error, the circuit sits on the model.
+- **The tuning was widened once.** The first search's best settings sat on the edges of the ranges searched, so the ranges were widened, and every player re-tuned on the training courses. That changed one conclusion: the gusts went from a tie to the neuron's one-course lead. It also helped the model of a person a good deal, from 10 and 7 clean runs on levels 3 and 4 to 16 and 15. My [lab notebook](../journal/2026-12-11-reference-game.md) keeps both runs.
+- **The live demo's failures moved to level 2.** I decided that before the circuit was built: on level 1, the neuron at the circuit's setting runs clean even with speed off and a 10 ms rest.
+- **The breadboard version came last.** I added it after the first draft. Its checks were written while it was built, with the circuit's tolerances, not frozen beforehand like the rest. Its entry in my [lab notebook](../journal/2026-12-11-pico-board.md) has them.
+- **A broken first run of the circuit,** kept as such in my [lab notebook](../journal/2026-12-11-firefly-circuit.md). The test bench, not the circuit, was at fault: on a few courses ngspice stopped at the start, and the scorer counted the unfinished runs as clean. The bench also wrote the courses' times with too few digits, so that some steps fell on top of each other. With both fixed, and an unfinished run now an error, the circuit sits on the model.
 
 <Details summary="The three simulators side by side">
 
@@ -373,3 +373,5 @@ Part 5 starts to shrink: one of part 1's neurons on an FPGA, first by hand and t
 - **Tools:** [Falstad CircuitJS](https://www.falstad.com/circuit/) (GPL-2.0), [ngspice](https://ngspice.sourceforge.io/), [de:volt](https://sim.devoltapp.com/).
 
 *Updated 13 December 2026: the game's neuron now fits one virtual breadboard where it took two, and the version with the Raspberry Pi Pico two where it took three. The circuits are unchanged, and de:volt's readings and checks quoted above were made on the first layouts. The live circuit is redrawn too, the neuron as a box and the sensory stage framed and wired: it is the same circuit, part for part, and in CircuitJS it plays level 1's course 1000 as the first drawing does, 50 of 50 gaps with 227 flaps, each flap within 1 ms. The other CircuitJS readings above were taken on the first drawing.*
+
+*Corrected 17 December 2026, after a review of the whole series: with speed off and the longest rest, the live neuron hits the first wall, not the eighth; the neuron tuned for gusts differs from the circuit in its rest as well as its offset; and the second fault in the test bench is told.*

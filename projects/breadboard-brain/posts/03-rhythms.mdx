@@ -17,21 +17,21 @@ import MotifDiagram from '../site/src/components/MotifDiagram.astro';
 
 *Breadboard Brain, part 3. December 2026.*
 
-**Short version:** walking, breathing and swimming are rhythms, and small groups of neurons make them with no clock. This post builds two of the classic ideas for how. Two neurons that inhibit each other don't take turns on their own: one of them wins, or they swap spike by spike. Give their synapses [part 2](./02-synapses.mdx)'s fatigue, and they take turns in bursts, as Thomas Graham Brown proposed in 1911. Then three neurons, each inhibiting the other two, keep five different rhythms, and a press of a button moves them from one to another, the way an animal changes gait. Take out three of the six synapses, and only one rhythm is left.
+**Short version:** walking, breathing and swimming are rhythms, and small groups of neurons make them with no clock. This post builds two of the classic ideas for how. Two neurons that inhibit each other don't take turns on their own: one of them wins, or they swap spike by spike. Give their synapses [part 2](./02-synapses.mdx)'s fatigue, and they take turns in bursts, as Thomas Graham Brown proposed in the 1910s. Then three neurons, each inhibiting the other two, keep five different rhythms, and a press of a button moves them from one to another, the way an animal changes gait. Take out three of the six synapses, and only one rhythm is left.
 
 **How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The equations, the part values and the measured numbers sit in blocks marked *Technical*, closed by default: open them if you want the details, skip them if you don't.
 
-The method is part 1's and part 2's. Every circuit implements a published model, simulated in Python before anything was built. What "it works" means was written down, with numbers and tolerances, before each circuit existed. Each circuit runs in three simulators with the same parts and values: [Falstad's CircuitJS](https://www.falstad.com/circuit/) for the live versions on this page, [ngspice](https://ngspice.sourceforge.io/) for the measurements, and [de:volt](https://sim.devoltapp.com/) for the breadboards. Two criteria changed along the way, and one circuit misses one criterion; all three are [at the end of this post](#how-i-checked-all-this).
+The method is the series' own. Every circuit implements a published model, simulated in Python before anything was built. What "it works" means was written down, with numbers and tolerances, before each circuit existed. Each circuit runs in three simulators with the same parts and values: [Falstad's CircuitJS](https://www.falstad.com/circuit/) for the live versions on this page, [ngspice](https://ngspice.sourceforge.io/) for the measurements, and [de:volt](https://sim.devoltapp.com/) for the breadboards. Two criteria changed along the way, and one circuit misses one criterion; all three are [at the end of this post](#how-i-checked-all-this).
 
 <NotBuiltYet />
 
 <Aside kind="note" title="Two time scales">
-The two neurons run ten times slower than biology, as in parts 1 and 2. The three neurons come from a model with no units at all, so the circuit sets its own scale: one unit of the model's time is 30 ms, and each rhythm repeats about once a second, slow enough to watch three lights and press a button in time.
+The two neurons run on part 2's scale, ten times slower than the synapses they copy: a fast inhibitory current that fades in about 3 ms in a real neuron fades in 30 here. The three neurons come from a model with no units at all, so the circuit sets its own scale: one unit of the model's time is 30 ms, and each rhythm repeats about once a second, slow enough to watch three lights and press a button in time.
 </Aside>
 
 ## Rhythms without a clock
 
-Many of the rhythms an animal makes come from small networks of neurons that keep a beat by themselves, called *central pattern generators*. A clock is not needed. Thomas Graham Brown showed in 1911 that a cat's spinal cord can drive the alternating rhythm of stepping on its own, with the signals from the legs cut ([Brown 1911](https://doi.org/10.1098/rspb.1911.0077)). His explanation was the *half-centre*: two groups of neurons, one for each set of muscles, that inhibit each other, so that while one is active the other is held quiet ([Brown 1914](https://doi.org/10.1113/jphysiol.1914.sp001646)).
+Many of the rhythms an animal makes come from small networks of neurons that keep a beat by themselves, called *central pattern generators*. A clock is not needed. Thomas Graham Brown showed in 1911 that a cat's spinal cord can drive the alternating rhythm of stepping on its own, cut off from the brain and from the signals of the legs ([Brown 1911](https://doi.org/10.1098/rspb.1911.0077)). His explanation was the *half-centre*: two groups of neurons, one for each set of muscles, that inhibit each other, so that while one is active the other is held quiet ([Brown 1914](https://doi.org/10.1113/jphysiol.1914.sp001646)).
 
 <Aside kind="plain">
 *Inhibition* is the opposite of the excitation in part 1: a spike of one neuron pulls the next one's voltage *down*, away from its threshold. Two neurons that inhibit each other are like two people who each tell the other to be quiet whenever they speak.
@@ -51,7 +51,7 @@ Something has to end each turn. Brown's answer was *fatigue* of the inhibition b
 
 In 2022, Olenik and Houghton worked out what two neurons with tiring inhibition do as the inhibition gets stronger ([Olenik & Houghton 2022](https://doi.org/10.3389/fams.2022.822782)). Weak inhibition: one spike each, in turn. Stronger: bursts of two each, then three, then four, and so on. Strongest: one neuron wins. The bursts grow because a stronger synapse can keep the other neuron quiet for longer before it tires.
 
-The reference model here is two of part 1's integrate-and-fire neurons, each driven the same, each inhibiting the other through part 2's tiring synapse. One thing had to change. Part 1's synapse acts only during the sending neuron's 10 ms spike, and during that spike the sender's own reset holds it at 0 V too. So when the spike ends, the receiving neuron is never behind, and fires next: one spike each, whatever the weight, tiring or not. In the model and the circuit here, the inhibition is held through the spike and then fades over 30 ms (3 ms in biology, about how long a fast inhibitory current lasts).
+The reference model here is two of part 1's integrate-and-fire neurons, each driven the same, each inhibiting the other through part 2's tiring synapse. One thing had to change. In parts 1 and 2 a synapse acts only during the sending neuron's 10 ms spike, and during that spike the sender's own reset holds it at 0 V too. So when the spike ends, the receiving neuron is never behind, and fires next: one spike each, whatever the weight, tiring or not. In the model and the circuit here, the inhibition is held through the spike and then fades over 30 ms (3 ms in biology, about how long a fast inhibitory current lasts).
 
 <Details summary="The equations">
 
@@ -97,7 +97,7 @@ A **Tiring** switch decides whether the synapses tire. Off, it ties each stock t
 
 ### How close it gets
 
-Exactly as the model says, at every weight tried. Without tiring, the two swap spike by spike, and above a certain strength one wins. With tiring, they swap spike by spike, then take turns in bursts of 2, 3, 4, 5, 6 and 8 spikes as the inhibition grows, then one wins: the sequence Olenik and Houghton describe. The bursts come from the tiring, not from a weaker push. A fresh tiring synapse pushes half as hard as a fixed one, but fixed inhibition that weak still lets one neuron win, and at no strength does fixed inhibition make bursts.
+In ngspice, exactly as the model says, at every weight tried. Without tiring, the two swap spike by spike, and above a certain strength one wins. With tiring, they swap spike by spike, then take turns in bursts of 2, 3, 4, 5, 6 and 8 spikes as the inhibition grows, then one wins: the sequence Olenik and Houghton describe. The bursts come from the tiring, not from a weaker push. A fresh tiring synapse pushes half as hard as a fixed one, but fixed inhibition that weak still lets one neuron win, and at no strength does fixed inhibition make bursts.
 
 ![The half-centre in ngspice](../journal/2026-12-10-devolt-rhythms/halfcentre-ngspice/halfcentre_traces.png "Six seconds of each, A above B, the dashed lines at each neuron's threshold. Top: fixed inhibition, weak: one spike each, in turn. Middle: fixed and strong: B fires steadily and holds A down. Bottom: tiring, at the same strength: each neuron fires a burst of four while its stock (pale lines) runs down, then the other takes over while it refills.")
 
@@ -111,7 +111,7 @@ Exactly as the model says, at every weight tried. Without tiring, the two swap s
 - **The cycle** is within 0.3% of the model's wherever both alternate. It grows with the burst: 0.71–0.73 s for 2:2, 1.49 s for 4:4, 3.03 s for 8:8, about a lone neuron's interval (0.19 s) for each of the cycle's 2n spikes.
 - **The tiring synapse delivers in proportion to its stock:** the charge each spike drains is a line through the origin in $x$ ($R^2$ = 0.99999), 18.56 µC per unit, against 2.5 V × (10 ms + 30 ms) / 20 / 270 Ω = 18.52 µC from the parts: the release is held through the 10 ms spike, then fades with 30 ms.
 - **The edge is sharp.** Near the weight where one neuron starts to win, the burst size changes every few ohms, so a weight between two of the sweep's could differ by one spike per burst. That is why the simulators below were checked at the same weights.
-- **CircuitJS** (the circuit above): with Tiring off, B fires every 0.1904 s and A never fires (ngspice: 0.189 s). With Tiring closed, one 6-spike burst, then 4:4 with a 1.498 s cycle (ngspice: 1.492 s).
+- **CircuitJS** (the circuit above): with Tiring off, B fires every 0.1904 s and A never fires (ngspice: 0.189 s). With Tiring closed, one 6-spike burst, then 4:4 with a 1.498 s cycle (ngspice: 1.492 s). At five other weights it gives ngspice's bursts too, except at 200 Ω, right at the edge, where it makes bursts of 7 and not 8. ngspice does the same there with a coarser time step.
 - **de:volt** (the breadboard version): B every 0.1927 s, A silent; with Tiring closed, 4:4 with a 1.5235 s cycle, 2% slower than ngspice.
 
 </Details>
@@ -189,12 +189,12 @@ Each neuron has a **Kick** button, which pulls its voltage down while held: the 
 
 </Details>
 
-**Change the rhythm yourself.** The circuit starts in the wave 1, then 2, then 3. Tap **Kick1** briefly just after neuron 1's LED comes on, and within about half a minute the wave turns round: 1, then 3, then 2. Press it twice as long, as the LED comes on, and two of the neurons fall into step, with the third half a cycle away. Then open **Both-ways**: whatever rhythm it was in, the circuit ends up in the same wave.
+**Change the rhythm yourself.** The circuit starts in the wave 1, then 2, then 3. Tap **Kick1** briefly just after neuron 1's LED comes on, and within about 40 seconds the wave turns round: 1, then 3, then 2. Press it twice as long, as the LED comes on, and two of the neurons fall into step, with the third half a cycle away. Then open **Both-ways**: whatever rhythm it was in, the circuit ends up in the same wave.
 
 <Circuit
 	file="circuits/03-rhythms/motif.txt"
 	title="Three neurons, five rhythms: three FitzHugh–Nagumo neurons, each inhibiting the other two through an optocoupler"
-	caption="Cell 1 is drawn in full, a frame to each stage. Cells 2 and 3 are the same circuit, each in a box with its Kick button, its lamp and its diode staircase beside it. Each neuron's LED is lit while it is active. Hold a Kick button for a moment to push that neuron back, and wait half a minute: the three settle into another rhythm. Open Both-ways and only one wave is left. The kicks that work depend on when in the cycle you press; it takes a few tries."
+	caption="Cell 1 is drawn in full, a frame to each stage. Cells 2 and 3 are the same circuit, each in a box with its Kick button, its lamp and its diode staircase beside it. Each neuron's LED is lit while it is active. Hold a Kick button for a moment to push that neuron back, and wait about 40 seconds: the three settle into another rhythm. Open Both-ways and only one wave is left. The kicks that work depend on when in the cycle you press; it takes a few tries."
 	height={1000}
 />
 
@@ -260,14 +260,16 @@ de:volt runs the whole three-neuron circuit, 134 parts on three breadboards. On 
 
 ## How I checked all this
 
-The half-centre passed all 7 of its criteria in the [spec](../parts/03-rhythms/SPEC.md), and the three-neuron circuit 16 of 17, with the numbers in the *Technical* blocks above. Before any circuit was built, the models themselves were checked in Python: the sequence of bursts, Collens' five rhythms from 2,500 starts, the one-way ring, and a push between every pair of rhythms.
+The [spec](../parts/03-rhythms/SPEC.md) for this part, written before the circuits, has five criteria for each. Counted as separate checks, the half-centre passed all 7, and the three-neuron circuit 16 of 17, with the numbers in the *Technical* blocks above. Before any circuit was built, the models themselves were checked in Python: the sequence of bursts, Collens' five rhythms from 2,500 starts, the one-way ring, and a push between every pair of rhythms.
 
-Two criteria for the models changed after I saw the first results, both approved before any circuit was built, and the [lab notebook](../journal/2026-12-09-reference-rhythms.md) keeps the failed runs:
+Two criteria for the models changed after I saw the first results. I settled both before building any circuit, and my [lab notebook](../journal/2026-12-09-reference-rhythms.md) keeps the failed runs:
 
 - **The half-centre's inhibition outlasts the spike.** As first written, the synapse was part 1's, acting only during the spike, and the model could then only swap spike by spike, for every choice of $U$ and $\tau_{\text{rec}}$ tried. The inhibition now fades over 30 ms after each spike.
 - **The pacemakers' tolerance.** The criterion asked for the pacemakers within 0.03 of (0.5, 0.5) and its mirror images. The model puts them at 0.45, for every $V_0$ that oscillates, for the reason in the caveat above. The tolerance for the model became 0.1; the circuit is still judged against the model's own timings, within 0.05.
 
-**One miss, kept as written.** The three-neuron circuit was to follow every one of the model's 20 pushes between rhythms; it follows 17. I kept the criterion rather than replace the model's pushes with ones chosen after the fact. The three misses and the reason are [above](#a-button-changes-the-rhythm), and the [lab notebook](../journal/2026-12-09-motif-circuit.md) has the details.
+The half-centre's model was also brought into line with its circuit once that was designed: the inhibition became a current, not a conductance, and the stock's recovery 4.7 s instead of 4.5. The comparisons above are with that version.
+
+**One miss, kept as written.** The three-neuron circuit was to follow every one of the model's 20 pushes between rhythms; it follows 17. I kept the criterion rather than replace the model's pushes with ones chosen after the fact. The three misses and the reason are [above](#a-button-changes-the-rhythm), and my [lab notebook](../journal/2026-12-09-motif-circuit.md) has the details.
 
 <Details summary="The three simulators side by side">
 
@@ -296,3 +298,5 @@ Part 4 is a side quest: a breadboard brain plays a game.
 - **Tools:** [Falstad CircuitJS](https://www.falstad.com/circuit/) (GPL-2.0), [ngspice](https://ngspice.sourceforge.io/), [de:volt](https://sim.devoltapp.com/).
 
 *Updated 13 December 2026: the three-neuron circuit now fits three virtual breadboards where it took four, and the two neurons that take turns fit two where they took four. Both boards are now shown, drawn from their de:volt files. The circuits are unchanged; de:volt's readings quoted above, and its speed, were taken on the first layouts. The earlier count of 138 parts included the four boards themselves. The two live circuits are redrawn with boxes, frames and wires in place of most name tags. They are the same circuits, part for part, and in CircuitJS their spikes fall within 0.5 ms of the first drawings', on which the CircuitJS readings above were taken. In the three-neuron circuit the diode staircases of cells 2 and 3 stay outside their boxes: CircuitJS runs diodes slightly differently inside a box, and the rhythm's timing depends on them.*
+
+*Corrected 17 December 2026, after a review of the whole series: one weight where CircuitJS makes bursts of 7 and ngspice of 8 is now told, and so is a change to the half-centre's model once its circuit was designed.*

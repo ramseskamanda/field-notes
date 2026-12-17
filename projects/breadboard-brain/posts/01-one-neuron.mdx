@@ -23,12 +23,7 @@ This series is teaching material first. Each part takes models from the research
 
 The spark was a video: Global Science Network's [How to Build an Artificial Synapse](https://www.youtube.com/watch?v=GBvF-Vv2y7c) (2024). It joins two homemade neurons with an optocoupler, a light and a light sensor that face each other, and the strength of the connection is a resistor chosen by hand. It left me with two questions. What exactly is a homemade neuron a model *of*? And could the circuit choose its own resistor?
 
-**How I worked.**
-
-- **Model first, circuit second.** Every circuit here implements a published model's equations. Before building one, I simulated the equations in Python with the paper's parameters, so I knew what the circuit should do.
-- **Criteria first.** For every circuit I wrote down what "it works" means, with a number and a tolerance, before building it, and committed that to git. One criterion changed after I saw results; that story is [at the end of this post](#how-i-checked-all-this).
-- **One circuit, three simulators.** You play with each circuit in [Falstad's CircuitJS](https://www.falstad.com/circuit/). The numbers come from [ngspice](https://ngspice.sourceforge.io/), a SPICE simulator. The breadboards are laid out for [de:volt](https://sim.devoltapp.com/), a breadboard simulator. All three get the same parts and values, and each was checked against the others.
-- **Everything is written down.** Every step has an entry in a [lab notebook](../journal/), failures included, and every figure is drawn from saved data.
+**One circuit, three simulators.** You play with each circuit in [Falstad's CircuitJS](https://www.falstad.com/circuit/). The numbers come from [ngspice](https://ngspice.sourceforge.io/), a SPICE simulator. The breadboards are laid out for [de:volt](https://sim.devoltapp.com/), a breadboard simulator. All three get the same parts and values, and each was checked against the others.
 
 **How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The equations, the part values and the measured numbers sit in blocks marked *Technical*, closed by default: open them if you want the details, skip them if you don't.
 
@@ -87,7 +82,7 @@ Here is that membrane as a circuit: a 1 µF capacitor and a 100 kΩ resistor, so
 ![The passive membrane charging and draining](../journal/2026-12-06-membrane-rc/membrane_rc.png "A 20 µA pulse into 1 µF and 100 kΩ, simulated in ngspice (blue) over the RC formula (grey). The circuit heads for 2 V and drains away with τ = 100 ms both ways; the two curves differ by 0.03 mV at most.")
 
 <Aside kind="note" title="Why everything here is slow">
-Real membranes have time constants of milliseconds. Every circuit in this series runs at human speed instead, with time constants of tenths of a second, so you can watch it and press its buttons. Each section gives its own scale.
+Real membranes often have time constants of 15 to 20 milliseconds. The circuits in this series run several times slower, with time constants of about a tenth of a second or more, so you can watch them and press their buttons. (One neuron in [part 7](./07-silicon.mdx) goes the other way, a thousand times faster than these.) Each section gives its own scale.
 </Aside>
 
 ### Hodgkin and Huxley
@@ -154,7 +149,7 @@ Each simplified model keeps some of the neuron's behaviour and throws the rest a
 
 ## The models
 
-Here is one signature behaviour from each model in this post, simulated from its equations:
+Here is one signature behaviour from each model in this post, simulated from its equations. (All but the axon-hillock, which was a circuit from the start.)
 
 ![The model zoo](../journal/2026-12-05-reference-models/model_zoo.png "One signature behaviour per model, simulated in Python from each paper's equations and parameters.")
 
@@ -290,7 +285,7 @@ At each spike, $V$ resets to $V_r$ and $w$ jumps by $b$. A diode's exponential h
 
 With different values of the same few parameters it fires in eight distinct patterns, catalogued by [Naud et al. 2008](https://doi.org/10.1007/s00422-008-0264-7):
 
-![AdEx firing patterns](../journal/2026-12-05-reference-models/adex_patterns.png "The eight AdEx firing patterns. Six parameter sets are Naud et al.'s Table 1; delayed regular bursting and transient follow Brian2's example, which matches the paper's Fig. 4 (the printed rows for those two don't produce their patterns).")
+![AdEx firing patterns](../journal/2026-12-05-reference-models/adex_patterns.png "The eight AdEx firing patterns. Six parameter sets are Naud et al.'s Table 1; delayed regular bursting and transient follow Brian2's example, because the printed rows for those two don't produce their patterns. The first matches the paper's Fig. 4. The second does what the paper says a transient neuron does, but isn't the one it drew.")
 
 **Why it isn't on the breadboard.** A diode or a transistor gives a clean exponential, but about thirteen times gentler than the model's, and it drifts with temperature, so the circuit would have to scale its voltages about thirteenfold and correct for heat. It lives on chips instead, such as the BrainScaleS neuromorphic systems.
 
@@ -467,7 +462,7 @@ From 10 to 100 µA the rate is a straight line ($R^2$ = 0.99994), with a slope o
 ![The axon-hillock on a breadboard](../journal/2026-12-06-devolt-axon-hillock/devolt/axon-hillock-3d.webp "The same circuit on a breadboard, with its LED lit. Each inverter has its p-type transistor above the centre channel and its n-type transistor below, joined across. Rendered in de:volt; 3D part models adapted from the KiCad library, CC BY-SA 4.0.")
 
 <Aside kind="caveat">
-The transistors in the simulations are modelled on the CD4007, a chip with a few loose CMOS transistors in it. de:volt's 3D view prints the part numbers BS250 and 2N7000 on them, but those discrete transistors have different thresholds and strengths, so a board built from them would need new values. On a chip, the same circuit is a handful of transistors among millions.
+The four transistors of the two inverters are modelled on the CD4007, a chip with a few loose CMOS transistors in it, and the one that resets the membrane on a 2N7000. de:volt's 3D view prints the part numbers BS250 and 2N7000 on the inverters' transistors, but those discrete transistors have different thresholds and strengths, so a board built from them would need new values. On a chip, the same circuit is a handful of transistors among millions.
 </Aside>
 
 ## A synapse made of light
@@ -524,7 +519,7 @@ Real optocouplers vary a lot from part to part in how much current their light c
 
 Machines that learn without a computer are old. In 1950, Grey Walter built CORA, a valve circuit that learned a conditioned reflex the way Pavlov's dogs did: a signal repeatedly paired with a reflex comes to trigger it alone ([Walter 1951](https://doi.org/10.1038/scientificamerican0851-60)). In 1960, Bernard Widrow and Ted Hoff introduced ADALINE, an adaptive neuron, and Widrow soon stored its weights in *memistors*: copper electroplated onto pencil lead, a resistor with a memory ([Widrow 1960](https://isl.stanford.edu/~widrow/papers/t1960anadaptive.pdf)). These machines learned on their own, but from valves and plating baths, not from parts you could buy for a breadboard.
 
-Today's hobby neurons stop at a knob. Searching the literature, I found no modern breadboard circuit whose weight is set by the circuit's own activity. The best-known electronic "Pavlov's dog" ([Pershin & Di Ventra 2010](https://arxiv.org/abs/0905.2935)) keeps its weights in digital potentiometers driven by a microcontroller: a computer in the loop.
+Today's hobby neurons stop at a knob. Searching the literature, I found no modern breadboard circuit whose weight is set by the circuit's own activity. (Researchers published one built from discrete parts in 2026; [part 2](./02-synapses.mdx) comes to it.) The best-known electronic "Pavlov's dog" ([Pershin & Di Ventra 2010](https://arxiv.org/abs/0905.2935)) keeps its weights in digital potentiometers driven by a microcontroller: a computer in the loop.
 
 ### The rule
 
@@ -596,7 +591,7 @@ The three simulators agree to the millivolt.
 <Details summary="The numbers">
 
 - Fitting the rule to the weight after each trial gives $\alpha$ = 0.1917 for learning and 0.1918 for unlearning, against 0.1917 from the part values.
-- CircuitJS's weight is within 1.5 mV of ngspice's after every trial, and de:volt's within 0.83 mV.
+- CircuitJS's weight is within 1.5 mV of ngspice's after every trial, and de:volt's within 0.83 mV from the second bell on (the first rang before the recording began).
 
 ![The weight, bell by bell, in two simulators](../journal/2026-12-06-devolt-pavlov/pavlov-devolt-weights.png "de:volt's weight after each bell (circles) on the ngspice curve, through ten pairings and fifteen bells alone.")
 
@@ -604,18 +599,18 @@ The three simulators agree to the millivolt.
 
 ![Pavlov's neuron on one breadboard](../journal/2026-12-13-compact-boards/pavlov.svg "The learning circuit on the left: the weight's buffer, the Bell button, the film capacitor that holds the weight, the Food switch and the two analog switches. The neuron is on the right. One 830-hole board. Drawn from the board's de:volt file.")
 
-**How long it remembers.** A capacitor's memory leaks away. With pessimistic leakage for the capacitor and the buffer, taken from their datasheets, the trained weight loses 3.4% in ten minutes.
+**How long it remembers.** A capacitor's memory leaks away. With pessimistic leakage for the capacitor and the buffer (for the buffer, a hundred times its typical figure), the trained weight loses 3.4% in ten minutes. That doesn't count the switches beside it, which can leak far more.
 
-![How long the weight lasts](../journal/2026-12-05-pavlov/pavlov_retention.png "The trained weight over ten minutes, left alone. With datasheet leakage it barely moves; a single nanoamp of leakage through a switch would lose a sixth of it.")
+![How long the weight lasts](../journal/2026-12-05-pavlov/pavlov_retention.png "The trained weight over ten minutes, left alone. With the capacitor's and the buffer's leakage it barely moves; a single nanoamp of leakage through a switch would lose a sixth of it.")
 
 <Aside kind="caveat">
 - **The rule doesn't use the neuron's own spikes.** It learns from bell and food, not from whether the neuron fired, which is why it can unlearn. A rule that strengthens the bell whenever the bell and a spike come together (Hebb's) can't: once the bell fires the neuron, it keeps strengthening itself.
-- **Leakage is the weak point on a real board.** A nanoamp leaking through an analog switch would lose 17% of the weight in ten minutes, and some switch datasheets guarantee no better. A real build should use a switch with a specified low leakage, and measure the droop.
+- **Leakage is the weak point on a real board.** A nanoamp leaking through an analog switch would lose 17% of the weight in ten minutes. The everyday switch chip used here, the CD4066, typically leaks a hundredth of that, but its datasheet only promises to stay under about a hundred times more, and that would empty the capacitor within a minute. A real build should use a switch with a specified low leakage, and measure the droop.
 </Aside>
 
 ## How I checked all this
 
-Every criterion in the [spec](../parts/01-one-neuron/SPEC.md) passed, with the numbers in the *Technical* blocks above, and where the three simulators overlap, they agree.
+Every criterion I had written down before building, in a [spec](../parts/01-one-neuron/SPEC.md) for this part, passed, with the numbers in the *Technical* blocks above, and where the three simulators overlap, they agree.
 
 <Details summary="The three simulators side by side">
 
@@ -625,11 +620,13 @@ Every criterion in the [spec](../parts/01-one-neuron/SPEC.md) passed, with the n
 | FitzHugh–Nagumo, period at 50 µA | 372.8 ms | 372.7 ms | 375.2 ms |
 | Axon-hillock, interval at 50 µA | 92.7 ms | 91.6 ms | 92.4 ms |
 | Optocoupler synapse at 18 kΩ, spikes of A per spike of B | 3 | 3 | 3 |
-| Pavlov's neuron, weight after every bell | (reference) | within 1.5 mV | within 0.83 mV |
+| Pavlov's neuron, weight after every bell | (reference) | within 1.5 mV | within 0.83 mV, from the second bell |
 
 </Details>
 
-Before any circuit was built, the models themselves were checked: Hodgkin–Huxley's threshold, FitzHugh–Nagumo's resting point and the current where it starts to fire, each of Izhikevich's classes, and Morris–Lecar's two kinds of onset. One criterion changed after I saw results: Izhikevich's fast-spiking neuron settles into its rate after a brief start-up, which my first test mistook for adaptation. I replaced the test, and the [lab notebook](../journal/2026-12-05-reference-models.md) keeps the failed one, the reason and the new one.
+Before any circuit was built, the models themselves were checked: Hodgkin–Huxley's threshold, FitzHugh–Nagumo's resting point and the current where it starts to fire, each of Izhikevich's classes, and Morris–Lecar's two kinds of onset. One criterion changed after I saw results: Izhikevich's fast-spiking neuron settles into its rate after a brief start-up, which my first test mistook for adaptation. I replaced the test, and my [lab notebook](../journal/2026-12-05-reference-models.md) keeps the failed one, the reason and the new one.
+
+Some circuits took more than one try. The FitzHugh–Nagumo neuron used all three of the revisions its spec allowed, and the diode staircase is the third. The first check of where it starts to fire turned the current up in one way on the circuit and in another on the model; with the same ramp on both, it passes. The axon-hillock's transistors were made weaker after CircuitJS couldn't solve the first version. And in the live Pavlov's neuron, a script did the training. The buttons were only clicked, never held for a second by hand.
 
 ## What's next
 
@@ -651,3 +648,5 @@ Part 2 is about synapses that change: they tire with use, and they strengthen or
 - **Tools:** [Falstad CircuitJS](https://www.falstad.com/circuit/) (GPL-2.0), [ngspice](https://ngspice.sourceforge.io/), [de:volt](https://sim.devoltapp.com/).
 
 *Updated 13 December 2026: the integrate-and-fire neuron, the FitzHugh–Nagumo neuron, the optocoupler synapse and Pavlov's neuron are shown on more compact breadboards (the synapse on one board where it took three, the FitzHugh–Nagumo neuron and Pavlov's neuron on one where each took two), drawn from their de:volt files. The circuits are unchanged; de:volt's readings quoted above were taken on the first layouts of the same circuits.*
+
+*Corrected 17 December 2026, after a review of the whole series: how long Pavlov's neuron remembers now says that the switches aren't counted, and how much the CD4066 could leak at its worst. The speed of a real membrane is given in numbers, and the circuits that took more than one try are listed.*
