@@ -1,0 +1,153 @@
+---
+title: "Changing a model's mind"
+description: "A finished model has a fact wrong, or knows one it shouldn't. Can you change just that? Editing one fact, making a model forget, teaching it without wiping out the rest, and how a brain copes with the same three jobs."
+date: 2026-12-17
+part: 7
+draft: false
+---
+
+import OneEdit from '../site/src/components/OneEdit.astro';
+
+# Changing a model's mind
+
+*Memory, part 7. December 2026.*
+
+**Short version:** a finished model's knowledge is spread through its weights, so there is no line to cross out. You can push the weights until one answer changes, but little that follows from the fact changes with it, and other facts about the same thing can go wrong. Making a model forget is the same push, and often hides more than it removes: in one study, much of what four careful methods had erased came back when the model's weights were rounded to take up less room. Teaching it new things one after another can wipe out the old, and the cure with the best record is the one part 2 suspected of sleep: mix some of the old in with the new. Brains face the same three jobs. They seem better at the last, and they too can cover an old lesson rather than rub it out. For one fact that has to come out right, the simplest answer is the one I found in Claude's own instructions: write it down where the model will read it.
+
+## Where we are
+
+Parts 4 to 6 took a model's three memories in turn: [what it knows by heart](https://ramseskamanda.github.io/field-notes/memory/what-a-model-knows-by-heart/), [what it has in front of it](https://ramseskamanda.github.io/field-notes/memory/what-a-model-has-in-front-of-it/) and [what it can look up](https://ramseskamanda.github.io/field-notes/memory/what-a-model-can-look-up/). The last two are easy to change. You edit the page. This part is about the first, the billions of weights set during training and then, in most products, left alone.
+
+There are good reasons to want to change them. The world moves on. A model has someone's birthday wrong, or repeats what it shouldn't have read. Europe's data-protection board, in a draft of July 2026, put the difficulty in a line: once a model is trained, personal data "cannot be easily deleted" from it ([EDPB 2026](https://www.edpb.europa.eu/system/files/2026-07/edpb_guidelines_2020603_webscraping_v1_en_0.pdf)).
+
+So, three jobs: change one fact, remove one, and add more without losing what is there.
+
+## Changing one fact
+
+Suppose the Eiffel Tower moved to Rome. How would you tell a finished model?
+
+In 2022 Kevin Meng and colleagues, whose search for where a fact sits was in part 4, showed that you could write it straight into the weights ([Meng et al. 2022](https://arxiv.org/abs/2202.05262)). They treat one layer as a look-up: a pattern comes in (the tower) and a pattern goes out (what the model knows of it). They work out which pattern would make the model say *Rome*, then find the change to that layer's weights that swaps one for the other while disturbing the layer's other answers as little as possible. It takes seconds. It also touches every weight in that layer's table, about ten million of them in the smaller model they used. The new fact has no weights of its own.
+
+Here is a simpler version of the same move, on a memory small enough to see, with ten facts in 256 weights:
+
+<OneEdit caption="A toy memory trained to answer ten questions exactly, then pushed. Questions about the tower share most of their pattern, so a push on one is felt by the others. Over about 2,000 random set-ups, a push of 0.55 towards Rome changed the answer every time and left Paris as runner-up 92% of the time, and rounding the weights to five values brought it back in 39%. At a push of 1, that fell to 0.5%. A toy, not a language model, though each thing it does has been seen in one." />
+
+Three things happen in that toy, and all three happen, less neatly, in real models.
+
+**A light push hides the old answer.** The memory says something new, and Paris is still there underneath. **A hard push takes the neighbours.** Other facts about the tower go wrong, and so does the Louvre. And **nothing follows from the change.** Tell it the tower is in Rome, and the people nearby go on speaking French, unless you push so hard that the answer breaks.
+
+### What should have moved
+
+In real models a little does follow, and it has been measured. In 2023 researchers changed facts about people, places and works in several models and asked two kinds of question: things that ought to change with the fact, and things that ought not to ([Cohen et al. 2024](https://doi.org/10.1162/tacl_a_00644)). They compared editing the weights with something much simpler, writing the new fact at the top of the prompt:
+
+![What an edit moves, and what it should have moved](../journal/2026-12-17-part7-figures/ripples.svg "Questions answered right by LLaMA 7B after one fact was changed, by editing its weights and by telling it in the prompt; averages of three sets of facts, counting only questions it had got right before the edit. Asked by another name: 97% and 100%. One step on: 40% and 78%. One step back: 39% and 78%. Logical consequence: 31% and 63%. Others of the same kind, still right: 72% (98%, 18% and 100% in the three sets) and 100%. Other facts about the same subject, still right: 40% and 75%. Lines show the spread between the sets.")
+
+This is LLaMA, a 2023 model of 7 billion weights, counting only edits that took and questions it had got right before. It would say the new fact, even when the subject was called by another name. It mostly didn't reason from it, and six in ten of the other facts it had known about the same subject no longer came out right. Told the same thing in the prompt, it did about twice as well on both. In the one other model tested both ways the gap was smaller, and on one kind of question the edit did slightly better. A 2026 study of a newer model compared editing with a look-up, and found a wide gap: after one edit by three leading methods it got 9% to 13% of follow-on questions right, against 40% when it could look the fact up ([Ren et al. 2026](https://arxiv.org/abs/2606.00570)).
+
+### A little less than it seemed
+
+Early papers reported that edits worked almost every time, but the tests were kind. In one, the new answer only had to become more likely than the old one. In another, the model was fed the right answer piece by piece and marked on each piece. In 2025 another team made edits of its own, asked ordinary questions, and let the model answer freely and stop by itself. The average across six methods and three models fell from 96% to 39% ([Yang et al. 2025](https://doi.org/10.18653/v1/2025.acl-long.745)). The two best-known editors did better, at 55% to 69%, and at 80% to 89% on an older and easier set of questions. Much of what was lost was the model giving the right answer and then running on.
+
+Nor do you need to know where the fact was. How well an edit takes depends far more on which layer you choose than on whether the fact had been traced to that layer, which adds almost nothing ([Hase et al. 2023](https://arxiv.org/abs/2301.04213)). You can write a fact into a layer where tracing found no sign of it. To me that makes an edit look more like a note stuck over the old answer than a correction of it.
+
+The field's best horror story needs a correction of its own. In 2024 it was reported that a single edit could wreck a whole model, so that it answered a request for a story with strings of brackets ([Yang, Sun, Ma et al. 2024](https://arxiv.org/abs/2402.09656)). It was true, and rare, and it was then traced largely to a slip in the published code ([Gupta et al. 2024](https://arxiv.org/abs/2403.07175); [Yang, Sun, Tan et al. 2024](https://arxiv.org/abs/2406.11263)). A 2026 paper argues that the slow ruin from hundreds of edits in a row is largely bookkeeping too: each edit had been made without reference to the ones before. With that repaired, two methods held up through 10,000 edits on the usual lenient test, though in one of the two models checked general knowledge suffered badly ([Wang et al. 2026](https://arxiv.org/abs/2605.26670)). Others have still seen a careful editor fail after about 5,000 ([Suresh & Hariharan 2026](https://arxiv.org/abs/2606.26783)).
+
+### The first page
+
+So does anyone do this for real? I found no maker of a widely used assistant that says it edits weights to update a fact. That isn't proof that none does. What they describe is a new round of training, a web search, or a line in the instructions.
+
+One of those lines shows how simple it can be. Anthropic publishes the instructions its apps give to Claude. In May 2025 those for Claude Opus 4 [included a short block](https://platform.claude.com/docs/en/release-notes/system-prompts/claude-opus-4) saying who had won the American presidential election of November 2024, and when the winner took office. The model's reliable knowledge ran to the end of January 2025, so it may well have met the news already, and the page doesn't say why the block was added. Whatever the reason, its makers put that fact on the first page.
+
+If a fact has to live in the weights, ordinary training does better than one-off surgery. In a 2026 comparison, by the authors of the training recipe, going round and round 3,000 new facts while changing a single layer got 99% of them stated in free answers, on three models, where the best of six specialist editors got 40% to 67%. When the question was reworded, it still got between half and three-quarters. Training every layer did better on the reworded questions, but badly damaged the general ability of two of the three models ([Yang et al. 2026](https://arxiv.org/abs/2509.22072)). That is one of three sets of facts. On another, whose rewording mostly puts unrelated text in front of the question, single-layer training got 12% to 40%, and an older editor beat it on two of the three models. That editor had practised with unrelated text in front. Given the same practice, training came out ahead on all three. And stating isn't using. In 2025 a team wanted a model to believe one invented thing well enough to reason from it. They trained it on 40,000 made-up documents in which the thing was true, which is closer to how the model learned everything else. It often worked, though beliefs that went against basic knowledge of the world were easily shaken ([Slocum et al. 2025](https://arxiv.org/abs/2510.17941)).
+
+## Making it forget
+
+Press *Make it forget* in the toy above and you will see that it is the same operation. There is no rubbing out, only a push away from the old answer and towards another, in this case *I don't know*. The name for this is **unlearning**, and it has been one of the busiest corners of the field.
+
+The first famous try looked like a triumph. In 2023 two researchers at Microsoft set out to make a model forget Harry Potter. They rewrote the books' own words into bland ones, trained the model on the result, which took about an hour of one processor's time, and measured how readily it still finished sentences the way the books would. That score fell from 0.29 to 0.007, while its marks on ordinary tests slipped by about two and a half points at most ([Eldan & Russinovich 2023](https://arxiv.org/abs/2310.02238)). Then another group gave the same model a trivia quiz about the books. It did about as well as before ([Lynch et al. 2024](https://arxiv.org/abs/2402.16835)). It had stopped *sounding* as if it had read them.
+
+### What rounding brings back
+
+The neatest test of whether something has gone came by accident of engineering. To run a model on a smaller machine, people round its weights to fewer digits, usually from 16 bits to 8 or 4. Nothing is taught in the process. In 2025 researchers took a model that had been made to forget a set of news articles, in six different ways, and rounded it ([Zhang et al. 2025](https://arxiv.org/abs/2410.16454)):
+
+![What rounding the weights brings back](../journal/2026-12-17-part7-figures/comeback.svg "Score on questions about news articles a model was made to forget, at full precision and rounded to 4 bits. Before forgetting: 64 and 54. Reverse training with rehearsal: 29 and 50; on a leash: 27 and 51. Marked as bad, with rehearsal: 46 and 51; on a leash: 37 and 54. Reverse training alone: 0 and 0, with the model broken. Marked as bad alone: 0 and 25, also broken. A model that never read the articles: 33 and 36. At 8 bits the scores barely move from full precision. Reverse training is gradient ascent; marking as bad is NPO; rehearsal means training on what should be kept at the same time, and a leash means penalising drift from the original on it.")
+
+Two of the methods, used with no restraint, left the model unable to answer anything, including what it was meant to keep. The four with some restraint left a working model, though it had lost between nearly a third and more than half of what it should have kept. Rounded to 8 bits, those four stayed as they were. Rounded to 4 bits, all four went back to within a few points of where the original model stands at 4 bits. Over this set and a second one, the authors put the share of the knowledge still there at 21% before rounding and 83% after. (By my reading of their table, that is 21% of what the original model had, and 83% of what the original has once it is rounded the same way. Both count reciting the articles as well as answering questions.)
+
+Their explanation is the toy's. A method that takes care not to harm the neighbours changes each weight very little. Round coarsely enough, and the small changes round away. The knowledge hadn't been removed. It had been leaned on.
+
+Other ways back have been found. In one study two ways of unlearning, and one of training a model to refuse, had cut its score on a quiz about hazardous biology from 64% to between 28% and 30%, where guessing gives 25%. Ten training examples of *harmless* biology brought it back to between 53% and 62%. Ten passages from Wikipedia did less ([Łucki et al. 2025](https://arxiv.org/abs/2409.18025)).
+
+### Covered, not rubbed out
+
+If this sounds familiar, it may be from part 3. When an animal learns that a tone no longer means a shock, the fear fades, and mostly what has happened is that a second memory has been laid over the first. The fear can come back with time, or in a new place ([Bouton 2004](https://doi.org/10.1101/lm.78804)). Edited facts are like that too. In a 2026 study, switching off a small share of the weights an edit had changed, between 4.5% and 15.3%, made the old answer more likely than the new one again in 68% to 82% of cases ([Holmov et al. 2026](https://doi.org/10.18653/v1/2026.findings-acl.543)).
+
+That comparison is mine; none of the papers behind this section makes it. And the likeness is in what happens, not in how. In mice, learning that the danger has passed seems to recruit cells of its own ([Lacagnina et al. 2019](https://doi.org/10.1038/s41593-019-0361-z)), though for fears a month old the original cells take part as well ([Khalaf et al. 2018](https://doi.org/10.1126/science.aas9875)). In the model, one set of weights has been leaned two ways. Accountants do it on purpose: a mistake in a ledger isn't erased, it gets a correcting entry, and both stay on the page.
+
+Does forgetting always mean hiding? By late 2026 the honest answer is *not always*. A method presented in 2026 took a small model from 76% to zero on the facts it was meant to lose, under fifteen rewordings of each question. Further training on related facts brought 23% back. After twice as much unlearning it brought back only 3%, and rounding brought back nothing. Retrained on two of the five topics it had lost, it got back only 5% of the other three, and 15% with more training. On a second set of facts, about famous people, it left more behind ([Singh et al. 2026](https://arxiv.org/abs/2509.02820)). It works by teaching the model to answer *No idea*. Those are its authors' own tests, and I haven't found anyone else's yet.
+
+The surest way is never to teach it. When researchers built models from scratch on text with the hazardous biology filtered out, the knowledge was slow to go in later. After 10,000 steps of training on it they had made up ground, but still scored below ordinary models given the same training. Safeguards added to a finished model gave way within about 1,000 ([O'Brien et al. 2026](https://arxiv.org/abs/2508.06601)). But it is hard to picture anyone rebuilding a frontier model because one person asked.
+
+I found no maker that says it has unlearned knowledge from a model in everyday use. (A search of eleven companies' documents, not a census; a few research models made this way have been released. Amazon offers approved customers [something it calls unlearning](https://aws.amazon.com/blogs/machine-learning/teaching-models-to-forget-selective-unlearning-with-amazon-nova/), but what is unlearned is the habit of refusing.) What they describe is teaching the model to decline, screening what goes in and out, and filtering what the next one reads. Anthropic's settings page is plain about the limit: if you opt out of training, your data stays in models [that have already been trained](https://privacy.claude.com/en/articles/12109829-how-do-i-change-my-model-improvement-privacy-settings). In an experiment the company published in July 2026, run with AE Studio, one unlearning technique applied after training "only suppressed the knowledge". Knowledge kept from the start in a compartment of its own could be taken out about as well as if it had never been learned ([Anthropic 2026](https://www.anthropic.com/research/off-switch-dual-use)). At the time, the company said, no Claude model had been built that way.
+
+<details>
+<summary>Under the hood: why the neighbours move</summary>
+
+Take one layer as a table of weights $W$ that turns an incoming pattern $k$ (the question) into an outgoing one $Wk$ (the answer). To make $k$ give a new answer $v$ instead, the smallest change that does it is
+
+$$
+\Delta W = \frac{(v - Wk)\,k^\top}{k^\top k}
+$$
+
+It is *rank one*: every row of the change is a multiple of the same pattern $k$. That is what the toy does, with the slider multiplying $\Delta W$. Now ask about something else, with pattern $k_2$. Its answer moves by
+
+$$
+\Delta W\,k_2 = (v - Wk)\,\frac{k^\top k_2}{k^\top k}
+$$
+
+so the disturbance is the push times how much the two questions overlap. Questions about the same tower overlap a lot. Questions about different things overlap less, but seldom not at all. ROME, the 2022 method, uses a better ruler than plain overlap, $(C^{-1}k)^\top k_2 / (C^{-1}k)^\top k$, where $C$ records which patterns the layer usually sees. It spares common patterns more. It can't spare them all if a layer holds far more facts than it has independent directions, as it is thought to. The toy in part 4 showed how facts crowded together disturb one another.
+
+Forgetting by *gradient ascent* runs training backwards: where training moves the weights to make a text more likely, this moves them to make it less. Nothing in that says where to stop, which is one reason it can wreck a model when used alone. A 2026 analysis of a memory much like the toy, pushed step by step towards a refusal, found that this hides a group of related facts long before it deletes them ([Zhang, Sun & Sheng 2026](https://arxiv.org/abs/2611.40372)).
+
+</details>
+
+## The second list
+
+Forgetting on purpose is hard. Forgetting by accident is easy, as people who taught networks noticed early. In 1989 Michael McCloskey and Neal Cohen gave a small one a rough version of a test that psychologists had been giving people for decades. Learn a list of pairs, a nonsense syllable and a word, until you know it. Then learn a second list that gives each syllable a new partner. How much is left of the first?
+
+![Learn one list, then a second over it](../journal/2026-12-17-part7-figures/lists.svg "Pairs recalled while a second list is learned over a first. People, 1959: the first list falls from 100% to 52% while the second rises to 92%. A small network, 1989: the first list falls to 0% at once, and the second rises to 97%. From McCloskey and Cohen’s 1989 figures, as reprinted by McClelland, McNaughton and O’Reilly in 1995; the people’s data are Barnes and Underwood’s. The time scales differ, and the network’s answer counted as right if every output was on the correct side of halfway.")
+
+People keep about half. The network had lost the whole first list before it had learned any of the second. McCloskey and Cohen called it **catastrophic interference**. Six years later James McClelland, Bruce McNaughton and Randall O'Reilly reprinted the two charts side by side, to argue for the idea at the centre of part 2: a brain needs two learning systems, a fast one for today and a slow one that mixes the new in with the old ([McClelland, McNaughton & O'Reilly 1995](https://doi.org/10.1037/0033-295X.102.3.419)).
+
+Language models inherited the problem, though not always in so pure a form. It depends on how they are taught. One team taught an open model of 4 billion weights 20 invented facts, one after another. When each was drilled by repeating the same sentence, the model got 1% of the questions about earlier facts right at the end. When each was told in 24 different ways, it got 46%, though its score on a general test fell from 81% to 62%. (The paper gives no such score for the drilled model.) Asked about a fact it had lost, the drilled model usually gave a newer one instead ([O'Neill et al. 2026](https://arxiv.org/abs/2607.11020)). Not every update does harm. When six open models were simply trained further on fresh web pages, five of them came out slightly better on questions about older facts, though all six also lost some answers they used to get right. The authors put it down to new pages being full of old things, which makes reading them a kind of rehearsal ([Öncel et al. 2026](https://arxiv.org/abs/2609.23916)).
+
+Some of what goes missing is out of reach rather than gone. In one small model trained on invented biographies, old answers collapsed from nearly all right to about a tenth. Retrained briefly on half of the old questions, it got the other half back as well ([Zheng et al. 2025](https://arxiv.org/abs/2501.13453)). Part 4 found something like it in facts a model has stored and can't find, and part 3 in mice.
+
+### What the brain lent
+
+The best-known cures came with the brain's name on them. *Elastic weight consolidation* finds the weights an old skill depends on and holds them nearly still. Its authors took the idea from synapses, some of which seem to become harder to change once a skill is learned ([Kirkpatrick et al. 2017](https://doi.org/10.1073/pnas.1611835114)). It works well when the network is told which task it faces. When it isn't, on a standard test, it did hardly better than nothing, 21% against 20%, where replaying a hundred stored examples of each digit reached 89% ([van de Ven, Tuytelaars & Tolias 2022](https://doi.org/10.1038/s42256-022-00568-3)).
+
+**Replay** has held up best: mix some of the old in with the new. It is what part 2 thinks sleep is partly for. The versions now used on language models mostly don't mention the brain, and don't need to. When small models are trained further, making one per cent of the mix text of the kind they first learned from can be enough to stop them forgetting it ([Bethune et al. 2025](https://arxiv.org/abs/2502.06042)). In my series Continuous Learning, mixing known facts into each step cut what a small live model forgot from [2.4 points to 0.4](https://ramseskamanda.github.io/field-notes/continuous-learning/weights-safely/), though it did nothing against people teaching it lies.
+
+Some have gone further and built a kind of sleep: time off from answering, spent rehearsing or rewriting. A Google-led team's version has a model grow a small new block of weights, and train on practice text it has written for itself. So far it beats the best earlier methods by a few points, on small models ([Behrouz et al. 2026](https://arxiv.org/abs/2606.03979)).
+
+### Does the one you use learn?
+
+Not from you, as you talk. I found no maker that says a chat assistant's weights change during a conversation, and part 6 showed what they do instead: keep notes outside. But some models in daily use do learn from everyone at once. In March 2026 the makers of Cursor, a coding tool (now called Grok Build), said they retrained its model on people's reactions, and could ship a new version [as often as every five hours](https://cursor.com/blog/real-time-rl-for-composer). In August Shopify described retraining one of its agents [daily](https://shopify.engineering/sidekicks-continual-learning-loop), on new cases and old ones together, to keep it from forgetting. What these models are meant to pick up is how to behave, not facts about you.
+
+## Memory's spec sheet: changing it
+
+| | A brain | A finished model's weights |
+| --- | --- | --- |
+| **One new fact** | often once is enough: the hippocampus takes it in and shares it slowly, faster, in rats, if it fits what is already known (part 2) | an edit in seconds that is stated but seldom reasoned from ([Ren et al. 2026](https://arxiv.org/abs/2606.00570)), or thousands of documents ([Slocum et al. 2025](https://arxiv.org/abs/2510.17941)) |
+| **Correcting an old one** | when a fear is unlearned, mostly a new memory over the old (part 3) | the same push; the old answer can often be brought back ([Holmov et al. 2026](https://doi.org/10.18653/v1/2026.findings-acl.543)) |
+| **Removing one** | no delete button; what is forgotten is sometimes only out of reach (part 3) | often hidden rather than gone ([Zhang et al. 2025](https://arxiv.org/abs/2410.16454)); surest not to have learned it ([O'Brien et al. 2026](https://arxiv.org/abs/2508.06601)) |
+| **What new learning does to old** | about half of a first list survives a second ([McClelland et al. 1995](https://doi.org/10.1037/0033-295X.102.3.419)) | from nearly everything lost to a net gain, depending on how it is taught ([O'Neill et al. 2026](https://arxiv.org/abs/2607.11020); [Öncel et al. 2026](https://arxiv.org/abs/2609.23916)) |
+| **What protects the old** | on the leading theory, two learning systems, and replay, partly in sleep (part 2) | replay ([Bethune et al. 2025](https://arxiv.org/abs/2502.06042)); leaving the weights alone and writing elsewhere |
+| **When it changes** | all the time, including when you remember (part 3) | when its makers train it; not while you talk to it |
+
+RAM or SSD? Neither. The nearest thing in a computer is the chip inside an old game cartridge, *read-only memory*: filled once at the factory, then read for ever. If a mistake turned up in a chip like that, you could ship a new one, or keep a short list of corrections somewhere that could be written, and check it first. Those are more or less the two things model makers do. The likeness ends where part 4 said it would. A chip keeps each thing at an address, so you could at least point to the mistake.
+
+## Next
+
+That is the last of the pieces: how a brain writes, keeps, rebuilds and loses a memory, and how a model does each in its own three or four ways. Part 8 goes back to the question on the front of this series. Is it RAM or SSDs up there?

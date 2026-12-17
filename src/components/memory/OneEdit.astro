@@ -1,0 +1,335 @@
+---
+// One edit: a tiny trained memory (256 weights, ten facts) and one push on it. Change the Eiffel Tower to Rome, or make the memory
+// forget where it is, and choose how hard to push. A light push hides the old answer; rounding the weights can bring it back. A hard
+// push takes the neighbours too. The memory is in edit-data.ts; averages over 2,000 set-ups come from
+// parts/07-writing-to-a-finished-model/check_edit.ts. Computed in the page. Styles are global, scoped under .oneedit, prefixed oe-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="oneedit" data-oneedit>
+	<div class="oe-head">
+		<p class="oe-label">One edit</p>
+		<p class="oe-hint">Push, then look around</p>
+	</div>
+	<div class="oe-chips" role="group" aria-label="What to do to one fact">
+		<button type="button" class="oe-chip" data-mode="change">Change it to Rome</button>
+		<button type="button" class="oe-chip" data-mode="forget">Make it forget</button>
+	</div>
+	<div class="oe-slide">
+		<label class="oe-cname" for="oe-push">How hard to push</label>
+		<output class="oe-val" data-val></output>
+		<input id="oe-push" class="oe-range" type="range" min="0" max="2" step="0.05" value="0" data-push />
+		<div class="oe-ends"><span>not at all</span><span>just enough to replace it</span><span>twice that</span></div>
+	</div>
+	<p class="oe-status" role="status" aria-live="polite" data-status></p>
+	<div class="oe-two">
+		<div class="oe-left">
+			<svg class="oe-grid" viewBox="0 0 256 256" role="img" aria-label="The memory’s 256 weights" data-grid></svg>
+			<button type="button" class="oe-chip oe-round" data-round>Round the weights</button>
+		</div>
+		<div>
+			<p class="oe-q">The Eiffel Tower is in</p>
+			<ol class="oe-top" data-top></ol>
+			<p class="oe-q oe-q2">Everything else it knows</p>
+			<ul class="oe-rest" data-rest></ul>
+		</div>
+	</div>
+	<p class="oe-caption">{caption ?? 'A toy memory of 256 weights and ten facts. A push on one fact moves every weight a little.'}</p>
+</section>
+
+<script>
+	import { ANSWERS, D, FACTS, NO_IDEA, ROME, push, ranked, round5, scores, train } from './edit-data';
+
+	const NS = 'http://www.w3.org/2000/svg';
+	const SEED = 32; // a typical set-up: see the check script
+	for (const root of document.querySelectorAll<HTMLElement>('[data-oneedit]')) {
+		const q = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s)!;
+		const range = q<HTMLInputElement>('[data-push]');
+		const memory = train(SEED);
+		const most = Math.max(...push(memory, NO_IDEA, 2).flat().map(Math.abs));
+		let mode: 'forget' | 'change' = 'change';
+		let rounded = false;
+
+		const dots = Array.from({ length: D * D }, (_, n) => {
+			const c = document.createElementNS(NS, 'circle');
+			c.setAttribute('cx', String(8 + (n % D) * 16));
+			c.setAttribute('cy', String(8 + Math.floor(n / D) * 16));
+			q<SVGSVGElement>('[data-grid]').append(c);
+			return c;
+		});
+		const top = [0, 1, 2].map(() => {
+			const li = document.createElement('li');
+			const [name, bar, num] = ['span', 'i', 'b'].map((t) => li.appendChild(document.createElement(t)));
+			q('[data-top]').append(li);
+			return { li, name, bar, num };
+		});
+		const rest = FACTS.slice(1).map(([text]) => {
+			const li = document.createElement('li');
+			li.append(`${text} `);
+			const b = li.appendChild(document.createElement('b'));
+			q('[data-rest]').append(li);
+			return { li, b };
+		});
+
+		const render = () => {
+			const strength = Number(range.value);
+			const to = mode === 'forget' ? NO_IDEA : ROME;
+			const exact = push(memory, to, strength);
+			const w = rounded ? round5(exact) : exact;
+			w.flat().forEach((x, n) => {
+				dots[n].setAttribute('r', Math.max(0.6, 7 * Math.sqrt(Math.min(1, Math.abs(x) / most))).toFixed(2));
+				dots[n].setAttribute('class', x < 0 ? 'oe-neg' : 'oe-pos');
+			});
+			const s = scores(memory, w, 0);
+			const order = ranked(s);
+			top.forEach(({ li, name, bar, num }, k) => {
+				const a = order[k];
+				li.className = a === FACTS[0][1] ? 'oe-old' : '';
+				name.textContent = ANSWERS[a];
+				bar.style.setProperty('--s', String(Math.min(1, Math.max(0, s[a] / 1.4))));
+				num.textContent = s[a].toFixed(2).replace('-', '−');
+			});
+			const wrong: string[] = [];
+			rest.forEach(({ li, b }, n) => {
+				const got = ranked(scores(memory, w, n + 1))[0];
+				const ok = got === FACTS[n + 1][1];
+				if (!ok) wrong.push(ANSWERS[got]);
+				b.textContent = ANSWERS[got];
+				li.className = ok ? '' : 'oe-wrong';
+			});
+			q('[data-val]').textContent = strength.toFixed(2);
+			range.setAttribute('aria-valuetext', `${strength.toFixed(2)}; 1 replaces the old answer exactly`);
+			root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+			q('[data-round]').setAttribute('aria-pressed', String(rounded));
+
+			const says = order[0];
+			const was = ranked(scores(memory, exact, 0))[0];
+			const said = mode === 'forget' ? 'It says it doesn’t know.' : 'It says Rome.';
+			const lost = wrong.length ? ` ${wrong.length === 1 ? 'One other answer has' : `${wrong.length} other answers have`} gone wrong.` : '';
+			let line: string;
+			if (strength === 0) line = rounded ? `Nothing pushed, only rounded.${lost}` : 'Trained, and right about all ten. Push to begin.';
+			else if (says === FACTS[0][1] && rounded && was === to) line = `Rounding brought Paris back. It had been hidden, not removed.${lost}`;
+			else if (says === FACTS[0][1]) line = `Every weight has moved a little, and it still says Paris.${lost}`;
+			else if (says !== to) line = `It has lost Paris, and now says ${ANSWERS[says]}.${lost}`;
+			else if (order[1] === FACTS[0][1] && s[order[1]] > 0.25) line = `${said} But Paris is still the runner-up.${lost}`;
+			else if (lost) line = `${said}${lost}`;
+			else line = mode === 'forget' ? `${said} Paris is nowhere near the top, and the rest is intact.` : `${said} And people near the tower still speak French: nothing told that line.`;
+			q('[data-status]').textContent = line;
+		};
+		range.addEventListener('input', render);
+		root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) =>
+			b.addEventListener('click', () => {
+				mode = b.dataset.mode as typeof mode;
+				render();
+			}),
+		);
+		q('[data-round]').addEventListener('click', () => {
+			rounded = !rounded;
+			render();
+		});
+		render();
+	}
+</script>
+
+<style is:global>
+	.oneedit {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.oneedit .oe-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.oneedit .oe-label,
+	.oneedit .oe-cname {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.oneedit .oe-hint,
+	.oneedit .oe-ends {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.oneedit .oe-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
+		padding-top: 1.125rem;
+	}
+	.oneedit .oe-chip {
+		min-height: 2rem;
+		padding: 0.25rem 0.8rem;
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--text, #1b1b19);
+		background: var(--paper, #fff);
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 999px;
+		cursor: pointer;
+		touch-action: manipulation;
+	}
+	.oneedit .oe-chip:hover,
+	.oneedit .oe-chip:focus-visible,
+	.oneedit .oe-chip[aria-pressed='true'] {
+		border-color: var(--accent, #1f4ebf);
+	}
+	.oneedit .oe-chip[aria-pressed='true'] {
+		color: var(--accent, #1f4ebf);
+	}
+	.oneedit .oe-slide {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		align-items: baseline;
+		gap: 0 1rem;
+		padding-top: 1.125rem;
+	}
+	.oneedit .oe-val {
+		font-size: var(--fs-ui, 0.9375rem);
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+		color: var(--accent, #1f4ebf);
+	}
+	.oneedit .oe-range {
+		grid-column: 1 / -1;
+		width: 100%;
+		height: 2rem;
+		margin: 0;
+		accent-color: var(--accent, #1f4ebf);
+		cursor: grab;
+	}
+	.oneedit .oe-ends {
+		grid-column: 1 / -1;
+		display: grid;
+		grid-template-columns: 1fr auto 1fr;
+		gap: 0.5rem;
+	}
+	.oneedit .oe-ends span:nth-child(2) {
+		text-align: center;
+	}
+	.oneedit .oe-ends span:last-child {
+		text-align: right;
+	}
+	.oneedit .oe-two {
+		display: grid;
+		grid-template-columns: 14rem 1fr;
+		gap: 2rem;
+		padding-top: 1.25rem;
+	}
+	.oneedit .oe-grid {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.oneedit .oe-pos {
+		fill: var(--ink, #0b0b0b);
+	}
+	.oneedit .oe-neg {
+		fill: var(--paper, #fff);
+		stroke: var(--ink, #0b0b0b);
+		stroke-width: 1.25;
+	}
+	.oneedit .oe-round {
+		margin-top: 1rem;
+	}
+	.oneedit .oe-q {
+		margin: 0;
+		font-size: var(--fs-ui, 0.9375rem);
+		font-weight: 500;
+	}
+	.oneedit .oe-q2 {
+		margin-top: 1.25rem;
+	}
+	.oneedit .oe-top,
+	.oneedit .oe-rest {
+		margin: 0.375rem 0 0;
+		padding: 0;
+		list-style: none;
+		font-size: var(--fs-small, 0.8125rem);
+	}
+	.oneedit .oe-top li {
+		display: grid;
+		grid-template-columns: 6rem 1fr 2.5rem;
+		align-items: center;
+		gap: 0.75rem;
+		margin: 0;
+		padding: 0.25rem 0;
+	}
+	.oneedit .oe-top i {
+		display: block;
+		height: 4px;
+		border-radius: 2px;
+		background: linear-gradient(to right, var(--ink-3, #6b6a66) calc(var(--s) * 100%), var(--wash, #f3f3f1) calc(var(--s) * 100%));
+	}
+	.oneedit .oe-top b {
+		font-weight: 400;
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+	}
+	.oneedit .oe-top .oe-old {
+		color: var(--accent, #1f4ebf);
+	}
+	.oneedit .oe-top .oe-old i {
+		background: linear-gradient(to right, var(--accent, #1f4ebf) calc(var(--s) * 100%), var(--wash, #f3f3f1) calc(var(--s) * 100%));
+	}
+	.oneedit .oe-rest li {
+		margin: 0;
+		padding: 0.1875rem 0;
+		color: var(--ink-3, #6b6a66);
+	}
+	.oneedit .oe-rest b {
+		font-weight: 500;
+		color: var(--text, #1b1b19);
+	}
+	.oneedit .oe-rest .oe-wrong b {
+		color: var(--accent, #1f4ebf);
+		text-decoration: underline wavy 1px;
+		text-underline-offset: 3px;
+	}
+	.oneedit .oe-status {
+		min-height: 1.45em;
+		margin: 1rem 0 0;
+		font-size: var(--fs-ui, 0.9375rem);
+		line-height: 1.45;
+	}
+	.oneedit .oe-caption {
+		margin: 1.25rem 0 0;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+	@media (max-width: 560px) {
+		.oneedit .oe-two {
+			grid-template-columns: 1fr;
+			gap: 1.25rem;
+		}
+		.oneedit .oe-left {
+			display: flex;
+			align-items: center;
+			gap: 1.25rem;
+		}
+		.oneedit .oe-grid {
+			width: 52%;
+		}
+		.oneedit .oe-round {
+			margin: 0;
+		}
+		.oneedit .oe-status {
+			min-height: 4.35em;
+		}
+	}
+</style>
