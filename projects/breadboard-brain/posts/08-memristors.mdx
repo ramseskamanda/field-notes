@@ -1,0 +1,340 @@
+---
+title: "Shrunk: a memory that remembers by changing"
+description: "A neuron that had learned one thing kept it on a capacitor that filled three quarters of its chip, and it drifted within minutes. Here that memory shrinks twice: to charge sealed in glass, then to a memristor, a resistor that remembers. An electronic dog that could never forget, a memristor modelled on a real one that stops answering but keeps a trace of the lesson, 640 of them reading handwritten digits until you spoil them, and why the chips built from them are still mostly something else."
+date: 2026-12-17
+part: 8
+draft: false
+---
+
+import Aside from '../site/src/components/Aside.astro';
+import Details from '../site/src/components/Details.astro';
+import Circuit from '../site/src/components/Circuit.astro';
+import DigitGrid from '../site/src/components/DigitGrid.astro';
+
+# Shrunk: a memory that remembers by changing
+
+*Breadboard Brain, part 8. December 2026.*
+
+**Short version:** in [part 1](./01-one-neuron.mdx) I built a neuron that learns, like Pavlov's dog, that a bell means food. [Part 7](./07-silicon.mdx) drew it as a chip. There, the one thing it has learned is kept as electric charge, in a part that fills three quarters of the room, and it drifts within minutes. This part shrinks that memory twice. First the charge is sealed in glass, on a *floating gate*: 850 times smaller, but it takes nearly 10 volts to write. Then the charge goes altogether. A *memristor* is a resistor whose material changes a little with every push, and stays changed. I rebuild an electronic Pavlov's dog from 2010 that could learn but never forget, then give part 1's neuron a memristor modelled on a real one. It learns in four lessons, and when it stops answering, a trace of them is left. A grid of 640 of them then reads handwritten digits, and you can spoil it yourself. The memory is now nearly as small as a synapse. The chips made from it aren't: on the one I look at most closely, memristors fill 12% of the room.
+
+**How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The equations, the part values and the measured numbers sit in blocks marked *Technical*, closed by default.
+
+The method is the series' own. Before anything was built, a written list of checks, the spec, fixed what "it works" means, and each model was held against measurements that other people had published. Several checks failed. I say so where it happens, and they are all [at the end](#how-i-checked-all-this).
+
+<Aside kind="note" title="Simulated, from other people's measurements">
+Nothing here was made. I found one shop that sells memristors to hobbyists, and every one was sold out. The devices are models, checked against curves that were measured on real ones, and I say where a model and its device disagree.
+</Aside>
+
+## Three ways to keep a number
+
+A synapse is the place where one neuron passes its signal on to the next. It has a strength, and learning changes it.
+
+Part 1 built a neuron with one such synapse that learns. Food always makes the neuron fire. A bell at first does nothing. Ring the bell with food a few times, and the bell alone becomes enough. All it has learned is one number, the strength of the bell's connection: its *weight*.
+
+Part 1 kept that weight as charge on a capacitor, and so did part 7's chip. It's the obvious way, and it has two faults. A capacitor big enough to hold a weight is enormous on a chip. And charge leaks: left alone for ten minutes, Pavlov's weight rose by more than half, as if the neuron were slowly coming to expect food that nobody had promised.
+
+![Three ways to keep a weight: a capacitor, a floating gate and a memristor](../journal/2026-12-17-post-8/three_memories.png "Three memories, seen from the side and not to scale. A capacitor holds charge (blue) on a plate, and the charge finds a way out through the switches that put it there. A floating gate holds it on an island sealed in glass. The island sits over a transistor, whose two ends are green, and the grey bar steers it from outside. It is drawn as in flash memory; on SkyWater's process, the island is steered from below. In a memristor, a thread of missing oxygen atoms (red) runs through an oxide. When the thread grows, the oxide conducts better.")
+
+There are two ways out. You can stop the charge from escaping, or you can stop using charge. All three can be made on the process part 7 used, SkyWater's, so their sizes can be compared fairly. To see how a memristor behaves I use one from elsewhere, because that one has been measured in public.
+
+## Sealed in glass
+
+A *floating gate* is a small island of silicon with glass all around it. No wire touches it, so charge put there has nowhere to go. It sits just above a transistor, and whatever charge it holds makes that transistor conduct more or less. The weight is read without being touched. Flash memory, the kind in phones and memory sticks, keeps its bits in much the same way.
+
+If nothing touches the island, how do you write on it? You push hard enough for electrons to cross the glass.
+
+- **To take electrons off,** put a high voltage across the glass. Electrons are small enough for quantum mechanics to let a few *tunnel* straight through it, and every extra fraction of a volt lets many more through.
+- **To put electrons on,** put a strong voltage along the transistor underneath, so that its current knocks electrons loose. A few are thrown hard enough to get over the edge of the glass and land on the island.
+
+Both have been measured on SkyWater's own process, by Jennifer Hasler and colleagues, so my simulated island could be checked against real ones.
+
+![Electrons leaving and reaching the floating gate, and Pavlov's weight written as charge](../journal/2026-12-17-floating-gate/floating_gate.png "Top left: how fast the island changes as electrons leave it, against the voltage across the glass. Top right: how fast it changes as electrons arrive, for six supply voltages. The formula (dashed) was fitted to the four grey curves; the two red ones were held back, and the dashed lines beside them are its predictions. Bottom: Pavlov's weight after each lesson, on part 7's capacitor and on the island.")
+
+For electrons leaving, I used the formula that Hasler's group had fitted to its own points, so staying close to them only shows that my circuit follows it. For electrons arriving there are six measured curves. I fitted my formula to four of them and held two back, to see if it could predict them. It came close with one. The other it drew with the right shape, but a tenth of a volt to one side. That missed the mark I had set, and it stays a miss.
+
+Then I gave the island Pavlov's lessons. With food, electrons arrive and the weight grows. Without food, electrons leave and it fades. It follows part 7's weight lesson by lesson, in a cell 850 times smaller than the capacitor.
+
+It comes with catches:
+
+- **The first lesson doesn't fit.** Starting from almost nothing takes about six seconds, even at the fastest rate that was measured. Later lessons take a second.
+- **Forgetting needs about 9.6 volts,** a little more than was tried on the real one, and it is touchy. A hundredth of a volt more makes it forget 8% faster.
+- **Something else has to do the thinking.** I worked out the size of every push beforehand. Part 7's circuit finds it by itself, by comparing the weight with the food. The island replaces the capacitor, and the rest of that circuit has to stay.
+
+How long would it remember? Years, its makers expect. They haven't published a measurement of that for this process, and the factory's design files say nothing about it, so I can't show it.
+
+<Aside kind="plain">
+A capacitor is a bucket with a slow leak. A floating gate is a sealed bottle. It keeps its water for years, and the only way to fill it is to fire droplets at the glass, hard enough for a few to go through.
+</Aside>
+
+<Details summary="The floating gate, in numbers">
+
+- **Electrons leaving (tunnelling):** $dV/dt = 3\times10^{27}\,\text{V/s} \cdot e^{-652\,\text{V}/V_\text{ox}}$, as printed by [Hasler et al. 2024](https://doi.org/10.1109/TCSI.2024.3355070), between 8.7 and 9.4 V across the oxide. My cell in ngspice passes their 16 measured points within a factor of 1.44 at worst and 1.14 on average. The spec allowed 1.5.
+- **Electrons arriving (hot-electron injection):** the law of [Diorio et al. 1996](https://doi.org/10.1109/16.543035), rewritten for a p-type transistor, with six constants fitted to the curves at 4, 4.75, 5.25 and 5.5 V. It predicts those at 4.25 and 5 V within 1.65 on average and 2.85 at worst; the spec allowed 1.6 and 2.5. The 4.25 V curve matches to 5% if it is moved sideways by 92 mV. The others all sit within 16 mV.
+- **Pavlov's steps:** the first pairing moves the island by 235 mV, 5.9 s at the 40 mV/s they measured at most. The next nine take 28.1 down to 1.5 mV, one second each. Each of the 15 bells alone takes about 9.7 mV: 9.60 V for a second, or 3.9 s at 9.42 V, the most they used. 10 mV more on that supply is 7.6% faster. Over the 24 lessons after the first, the weight stays within 0.64% of part 7's.
+- **Keeping it:** Hasler and colleagues expect 1 to 5 µV of change in ten years.
+- **Size:** 19.8 × 3.2 µm, 63 µm², from the public layout of a cell made on SkyWater's process ([Chen et al. 2024](https://doi.org/10.1049/ell2.70036)). The circuits that make 10 V aren't counted, though many weights could share them.
+- **Part 6 stopped at the capacitor** because SkyWater's process has only one layer of polysilicon, the material of the gates, and because ngspice can't simulate tunnelling onto a floating gate. Neither turned out to be in the way. One layer is enough: it makes the island, which also reaches over separate patches of silicon beside the transistor. They do the work of a second layer: one steers the island, another takes its electrons off. And ngspice has no tunnelling built in, but it takes formulas, and this is one.
+
+</Details>
+
+## A resistor that remembers
+
+A memristor has two ends, like any resistor. What's odd about it is that its resistance depends on what has been done to it.
+
+The kind used here is a thin film of metal oxide between two metals. Somewhere in the film runs a thread where oxygen atoms are missing, and current slips through there more easily than through the oxide around it. Push one way and the thread grows, so the film conducts better. Push the other way and it shrinks. A gentle push moves nothing, so you can read it without changing it. And since nothing is stored that could leak away, it needs no power to stay as it is.
+
+<Aside kind="plain">
+Think of a path trodden into hard ground. Each crossing wears it in a little, and a worn path is easier to walk. Nobody has to keep it there. To get rid of it, someone has to dig it over, and the ground never goes back to quite how it was.
+</Aside>
+
+To model one honestly, I took a device measured at Sandia National Laboratories: tantalum oxide, less than a micrometre across. John Niroula and colleagues gave it a hundred identical pulses, and after each one wrote down how well it conducted.
+
+![The memristor's conductance against pulse number, and the change one pulse makes](../journal/2026-12-17-memristor/memristor.png "Left: the real device (circles) over a hundred identical pulses, at three pulse heights; higher up means it conducts better. The dotted lines are the published model with its printed constants, the solid lines the same model with one constant corrected. Right: how fast a pulse changes the device, depending on how well it conducts already. A big step ends up smaller than this says, because the pace drops while the device fills.")
+
+With the numbers printed in the paper, the model misses at gentler pulses. Changing one of them brings it closer to the paper's own curves and to the device's later pulses, but further from its first ones: the real device starts faster. I use the changed one from here on.
+
+Two things stand out, and both matter for learning.
+
+**The first pulses do most of the work.** At the strongest setting, one pulse takes it most of the way up, and the other ninety-nine creep. The fuller it gets, the smaller each step. Engineers see that as a defect. But it is also just what part 1's learning rule asks for: big steps when there's a lot to learn, small ones when it's nearly learned.
+
+**Up and down aren't alike.** Weakening it goes in smaller steps, which are largest in the middle and almost nothing near the bottom.
+
+Here it is, slowed down 17 million times. Press *Strengthen* and watch the trace climb. Then try to get it back to where it started; it takes patience.
+
+<Circuit file="circuits/08-memristors/memristor.txt" title="A memristor with buttons to strengthen and weaken it" height={520} caption="Sandia's measured memristor, live. One second here is one 60-nanosecond pulse on the device. Hold a button, then let go: it stays. The sliders set how hard each push is; on a phone they are behind the simulator's menu button. The two boxes are the model's two formulas, one for how a push changes the device and one for the current it passes." />
+
+<Aside kind="caveat">
+The simulator has to keep the memristor's state somewhere, and it uses a capacitor for that. A real memristor doesn't. And this one never drifts, never wears out and always gives the same answer. A real one drifts a little, wears out in the end, and answers slightly differently each time.
+</Aside>
+
+SkyWater has a memristor of its own, far smaller, tucked between the first two metal layers of its wiring. Its model shows the other habit these devices are known for: it weakens step by step, but strengthens in a jump, which is harder to control. Its design files don't say what that model was checked against, so I use it below only for its size.
+
+### About the name
+
+Resistors with a memory are older than the word. Part 1 met one from 1960, Bernard Widrow's *memistor*. In 1971 Leon Chua argued that a fourth basic part ought to exist beside the resistor, the capacitor and the inductor, and called it the memristor. In 2008 a team at HP announced that they had found it. Others answered that films like theirs had been known for decades, and weren't what Chua had in mind. The argument goes on. The name stuck to any resistor that remembers, and that's how I use it.
+
+Could you call a floating gate one? Martin Ziegler and colleagues wired up a flash transistor so that only two ends were left, and from outside it behaved like a memristor. Inside it's a different thing: the electrons move, and the material stays what it was.
+
+<Details summary="The memristor, in numbers">
+
+- **The model** ([Niroula et al. 2017](https://doi.org/10.1007/s10825-017-1107-3)) has one state $x$, how well it conducts as a share of its full 805 µS: the current is $x\,h(V)$, and $dx/dt = C\,f(x)\,g(V)$. $g$ is zero between −1.0 and +0.7 V and grows exponentially outside. $f$ is the pace of change, written as the change that one reference pulse would make if the pace held: 60 ns at +1.1 or −1.4 V.
+- **With the printed constants** it misses at lower voltages: 12% from the paper's own curve at 0.9 V (5% allowed), and 14% from the device (12% allowed). At 1.0 V it is 6.2% from the device (6% allowed). So two of my checks failed.
+- **Why:** in this model a lower voltage only plays the same curve more slowly, so the paper's three curves can be checked against each other. They fit a voltage constant of 11.8 per volt, and the paper prints 9.87. With 11.8, taken from the 1.0 V curve alone, the 0.9 V curve comes out within 1.2%, and everything within the limits. Sandia's public test files repeat the printed value, so I can't say where the difference comes from. From here on, "the real memristor" is the corrected model.
+- **Three tools, one device:** ngspice and CircuitJS stay within 0.001% and 0.034% of the Python model over 297 pulses.
+- **What the model misses at the start:** at 0.9 V the change brings the average miss from the device down from 13.3% to 9.8%, but over the first ten pulses it grows from 8.9% to 18.9%. There the real device reaches 420 µS after five pulses, the model 317.
+- **SkyWater's memristor,** 0.32 µm on a side, runs from 0.3 to 100 µS. A 1 µs pulse of −1.1 V takes it from 100 to 72 µS. At +2.0 V almost nothing happens for six pulses, and the seventh takes it to the top. Through 10 kΩ, one pulse of +2.4 V stops at 36 µS, and through 20 kΩ at 13 µS.
+- **Why it jumps:** the thread passes more current, which warms it, which makes it grow faster, until it's all the way across. A resistor in its path stops the jump early, and choosing the resistor chooses where it stops. In a real cell, a transistor does that job.
+
+![SkyWater's memristor in simulation: a slow sweep, pulses, and pulses through a resistor](../journal/2026-12-17-shrunk-plan/reram/reram.png "SkyWater's own memristor, as its design files model it. Left: the current as the voltage is swept up, down and back. Middle: how well it conducts after each pulse; red pulses weaken it in steps, and blue ones, if they are strong enough, make it jump. Right: the same jump through a resistor, which stops it part of the way if it is large enough.")
+
+- **The history:** [Chua 1971](https://doi.org/10.1109/TCT.1971.1083337); [Strukov et al. 2008](https://doi.org/10.1038/nature06932); against, [Vongehr & Meng 2015](https://doi.org/10.1038/srep11657) and [Abraham 2018](https://doi.org/10.1038/s41598-018-29394-7). On the flash transistor, the group's own later chapter, [Winterfeld, Kohlstedt & Ziegler 2024](https://doi.org/10.1007/978-3-031-36705-2_4).
+
+</Details>
+
+## A dog that can't forget
+
+In 2010 Yuriy Pershin and Massimiliano Di Ventra built a Pavlov's dog out of electronics. One neuron stood for the sight of food, one for a sound, and both were joined to a third that stood for the dog's mouth. The two joints were memristors, or rather small computers playing the part of memristors. Food always made the mouth neuron fire. The sound didn't, until the two had come together for a while. After that, the sound was enough.
+
+They printed every value they used, so I rebuilt it. It never learned. In twenty runs, not once.
+
+One of those values says how fast a memristor changes when it's pushed. It is printed under the graph that shows the dog learning, and the answer was in that same graph. The paper's file keeps its curves as lines, not as a picture, so their measurements can be read out of it exactly. They show the sound's memristor changing about ten times faster than the printed value would let it. The graph before it gives another value for the same device, and that one fits to within 1%.
+
+![The 2010 dog, theirs and rebuilt, and how fast it learned](../journal/2026-12-17-pavlov-memristor/dog.png "Left: when food and sound were on, and when the mouth neuron fired, in the 2010 paper's graph and in one of my runs. Right: the resistance between the sound and the mouth neuron while the two came together; lower is a stronger connection. β is the value that says how fast a memristor changes. Circles are read from the paper's own trace; three of them don't fit, and I don't know why. The lines are the middle of twenty runs each: with the value printed under the graph (dotted), with the one that fits (dashed), and with the timing and voltages of their trace as well (solid).")
+
+With that number, and the timing and voltages their graph shows, the rebuilt dog learns in every run, at about the moment theirs did.
+
+It has one flaw, and they chose it knowingly: it can't forget. Its rule is the simplest there is, *neurons that fire together, wire together*. Nothing in the circuit ever pushes the other way. I rang the sound fifty times without food, and the connection didn't move at all.
+
+<Details summary="The 2010 dog, in numbers">
+
+- **The paper:** [Pershin & Di Ventra 2010](https://doi.org/10.1016/j.neunet.2010.05.001). I read it as the [preprint](https://arxiv.org/abs/0905.2935), and the published version may have corrected the caption.
+- **The memristors** change only above 4 V, by β for each volt above it and each second, between 10 kΩ and 675 Ω. Under the learning graph (Fig. 4) β is 15 kΩ per volt-second. Under Fig. 3 it is 146. Their trace gives 147.
+- **As printed:** 0 of 20 runs learn. **With β = 146 alone:** 18 of 20, with the sound enough from 11.00 s in the middle run, at the very edge of what I had allowed. **With the pulse rate, the pulse height and the load their trace shows as well:** 20 of 20, from 10.75 s. In their trace it is about 10.8 s.
+- **Since then** others have used real memristors, [Ziegler et al. 2012](https://doi.org/10.1002/adfm.201200244) among them. I could read only that paper's summary, so nothing here rests on it.
+
+</Details>
+
+## Pavlov's neuron, with a memristor
+
+Part 1's rule is a better teacher. It compares what happened with what was expected, so it can also learn that the bell no longer means food. Part 1 needed a capacitor, a resistor and a switch for it. A memristor brings half of it along by itself, since its steps shrink as it fills. The circuit only has to say which way to push.
+
+So I took part 1's neuron and put a memristor where the capacitor was. A tiny voltage reads it all the time, too small to change it. When the bell stops, the circuit gives it one short push: up if there was food, down if there wasn't. The push up is a gentle one, so that one lesson takes it only part of the way.
+
+<Circuit file="circuits/08-memristors/pavlov-memristor.txt" title="Pavlov's neuron with a memristor for its memory" height={860} caption="The small lamp at the top right flashes when the neuron fires. Train it: switch Food on, hold Bell for about a second and let go, four or five times. Then switch Food off and hold the bell again. The trace at the bottom shows how well the memristor conducts; from about 0.48, the bell alone makes the neuron fire. The neuron is part 1's, drawn as a box, and the memristor is the one above. Reset gives you a fresh, untrained one. On a phone the buttons are tiny here, so open it in the full simulator." />
+
+Part 1 gave its neuron thirty-five trials, and I ran the same ones here, twice: once with a neat, idealised memristor, and once with the one modelled on Sandia's.
+
+![Pavlov's neuron with a neat memristor and one modelled on a real device](../journal/2026-12-17-pavlov-memristor/pavlov.png "How well the memristor conducts after each trial: five bells alone, five times food alone, ten times both, then fifteen bells alone. A filled dot means that the neuron answered; food makes it answer whatever the memristor says. Left: a neat memristor, where every push goes a fixed share of the way. Right: the one modelled on a real device. It learns along nearly the same curve, but as it fades each bell takes off less and less, and after fifteen a trace is left.")
+
+The neat one follows part 1's rule, because I built the rule into it. That only shows that the circuit works. The one modelled on a real device is the interesting one. It learns after four lessons, on nearly the same curve. (Part 1's own neuron needed six.) I chose how hard to push, but the shrinking steps are the oxide's own. The real device would probably be quicker still, since its first steps are bigger than my model's.
+
+Forgetting goes differently. The first bell without food takes off more than its share, and at the third the neuron stops answering. But the less there is to forget, the less each bell takes away. After fifteen of them, about a sixth of what it had learned is still there. In my model it would take about sixty to wipe out the last of it.
+
+So the neuron no longer answers, yet the lesson isn't gone. I brought the food back, and this time three lessons were enough instead of four. (The neat one saves a lesson as well, but only just.)
+
+<Aside kind="caveat">
+Once trained, a memristor like this one passes tens of thousands of times the current that part 7's neuron needs to fire. So this is part 1's breadboard neuron, not the chip's. Joining a memristor to a neuron from part 7 would take a circuit in between that cuts the current down, and I haven't built it. Writing also takes up to 15 milliamps, more than the small amplifiers drawn here could really give.
+</Aside>
+
+<Details summary="Pavlov's neuron, in numbers">
+
+- **Reading:** 0.096 V across the memristor, whose current becomes the weight's voltage through 15 kΩ. **Writing:** one 0.1 s pulse when the bell stops, +0.95 V with food and −1.44 V without. That pulse stands for the 60 ns ones the device was measured with, so the memristor runs 1.7 million times slower than life.
+- **The pulse heights** were chosen before the first run, from the device's curve alone, so that strengthening starts at part 1's learning rate.
+
+| | Neat memristor | Modelled on Sandia's |
+|---|---|---|
+| Lessons until the bell alone is enough | 5 | 4 |
+| Bells alone until it falls silent | 3 | 3 |
+| Lessons the second time | 4 | 3 |
+| After ten lessons with food | 0.68 | 0.69 |
+| After fifteen bells without | 0.02 | 0.24 |
+
+- **The second time,** both save a lesson. The neat one does it by a hair: after four lessons it stood at 0.4759 the first time and 0.4816 the second, and the bell alone needs 0.4764. The other starts from 0.24 instead of 0.15.
+- **The slow end:** in the model alone, the state is back at 0.15, that of a fresh device, after 63 bells without food. Those last steps are about 0.002 each, smaller than a pixel of the graph I read them from, so the number of bells is uncertain. That it slows down isn't.
+- **Quicker in life:** the neuron answers the bell alone from 383 µS. At 0.9 V the real device has 381 after three pulses, where the model has 233; at 1.0 V it has 497 after two, the model 397.
+- **The neat memristor's rates:** 0.232 learning and 0.210 unlearning. Before the run I had predicted 0.196 and 0.210, so learning missed the 10% I had allowed. The push had come out 15 mV stronger than designed, and for that push the rule gives 0.232 and 0.226. The learning curve fits the Rescorla–Wagner formula with an R² of 0.99999.
+- **Switched off and on** with a trained weight: no change, once the write timer is held still for the first 15 ms.
+- **CircuitJS** gives the same answers as ngspice in all 35 lessons.
+- **What this can't do:** a memristor knows only its own weight. With a bell and a light together, part 1's rule lets them share what there is to learn. This circuit doesn't, and neither did part 1's.
+
+</Details>
+
+## Six hundred and forty of them
+
+Part 7 ended by asking what a chip that reads handwritten digits would need. Its answer was thousands of small memories. Memristors offer something on top of that: they can do the arithmetic as well.
+
+Lay sixty-four wires one way and ten wires across them, with a memristor at every crossing. Put a small voltage on some of the sixty-four. Each memristor passes a current in proportion to the voltage and to how well it conducts, and each of the ten wires simply collects the currents that reach it. That is sixty-four multiplications and a sum, for all ten wires at once, done by nothing but physics.
+
+Now let each of the sixty-four be a dot of a picture, with a voltage if it's black, and each of the ten a digit. The sixty-four memristors on a digit's wire hold a pattern: conducting well where ink speaks for that digit, badly where it speaks against it. The wire whose pattern fits the picture best collects the most current. The patterns are found beforehand, by a computer, from sixty thousand examples.
+
+![How the grid reads a seven](../journal/2026-12-17-post-8/reading_a_seven.png "A handwritten 7, shrunk to 8 × 8 pixels. Each lit pixel puts a voltage on its line (red). Every line crosses ten memristors, one for each digit; darker ones conduct better. The bars show how much more current each wire collects than the weakest one. The wire for 7 collects the most, so the grid says 7.")
+
+Hyungjin Kim and colleagues built such a grid with real memristors, trained on a computer and then written in. I rebuilt it in simulation. Mine reads 83.9% of the 10,000 test digits, theirs 83.5% in software and 81.6% with the real ones. That's modest for this test. The grid is a single layer of weights; with a second layer, in software, I could read about 91% of the same little pictures.
+
+What I wanted to know was how bad the memristors may be. You can find out yourself.
+
+<DigitGrid caption="Draw a digit, or take one of the test digits. Then make the memristors worse: the first slider makes every one of them wrong by a random amount, the second kills a share of them outright. The score counts 1,000 of the test digits, picked at random, so it differs a little from the 83.9% above. Digits from MNIST, by Yann LeCun, Corinna Cortes and Christopher Burges." />
+
+If your own drawing is misread, try moving it. This grid has no idea what a 7 is. It only has its ten patterns, and when I moved all the test digits by a single cell, it went from 84% right to between 19% and 37%.
+
+A few percent of error hardly shows. At 20% the grid reads two digits in three, and at 50% two in five. Dead memristors are worse than sloppy ones: one in ten stuck at the bottom costs about as much as making every one of them wrong by up to 40%. At 40%, a sloppy one is off by a fifth on average. A dead one has lost about five sixths of its weight, and a few big misses do as much harm as many middling ones.
+
+![Digits read right against how wrong the memristors are, and against the pulses allowed](../journal/2026-12-17-digit-grid/grid.png "Left: digits read right as the memristors get worse, for my grid, the paper's simulation and the paper's real memristors. Right: the same grid written into models of five memristors measured at Sandia, checked after every pulse. Each bar runs from the worst to the best of twenty grids, and the labels give the share of weights still more than 5% off.")
+
+Up to 15% error my grid and the published one agree. Beyond that mine holds up better, and I don't fully know why.
+
+Two more lessons came from trying to make it real:
+
+- **The wires count.** With wires like the paper's, the grid loses almost nothing. With the thinner, poorer ones of the same lab's first grid, six years earlier, it would read only 32%. A long, thin wire is a resistor too, and by its far end much of the push has been used up.
+- **Real memristors need patience.** I wrote the weights into models of five real devices from Sandia's published measurements. One push can throw a device from the bottom nearly to the top, so you have to check after every push, and correct. Allowed a hundred pushes for each weight, the grid read 23% of the digits, where guessing gets 10%. Allowed a thousand, it read 82.5%. Nine weights in ten were done within a hundred. One of the five devices caused most of the trouble. All my pushes were equally strong, because that's all the tables hold. Real chips start gently and push a little harder each time, and NeuRRAM, a chip we'll meet below, needs fewer than nine.
+
+<Details summary="The grid, in numbers">
+
+- **The network:** one layer, 64 × 10 weights between 0 and 1, stored as 10 to 100 µS, with biases in software, after [Kim et al. 2021](https://doi.org/10.1038/s41467-021-25455-0) (read as the [2019 preprint](https://arxiv.org/abs/1906.12045)). MNIST's 60,000 training digits, shrunk from 28 × 28.
+- **Training took three tries,** the most I had allowed: 79.1%, 78.0%, then 83.87%. The paper leaves parts of its recipe out, so I fitted the last try to its training curve and to the spread of its weights. That try also departs from two things the paper does state, a learning rate of 0.01 and 50% dropout (switching half the layer off at random while it learns). It uses 0.0003 and no dropout, because with dropout a layer this small never got down to the training errors that the paper shows. So this pass isn't independent of the paper's result.
+
+| Error of each memristor | 5% | 10% | 15% | 20% | 30% | 50% |
+|---|---|---|---|---|---|---|
+| Mine, middle of 100 grids | 82.5% | 78.9% | 73.9% | 68.5% | 57.0% | 40.1% |
+| Theirs, simulated | 82.1% | 77.6% | 70.8% | 61.9% | 45.7% | 26.6% |
+| Theirs, real memristors | 79.7% | 74.7% | 71.9% | 63.2% | 54.6% | 31.6% |
+
+- **Wires,** as an ngspice circuit of 640 memristors and 1,280 pieces of wire. With the paper's kind of wire, it named eight of ten test digits as the arithmetic did; the other two were near ties. With 0.9 Ω from one crossing to the next, which is what aluminium wires of their size should have, all 10,000 digits together come out at 83.55%. With 67 Ω, as in [Prezioso et al. 2015](https://doi.org/10.1038/nature14441), 32.3%.
+- **Real devices:** pulse tables of five tantalum-oxide memristors from Sandia's [CrossSim data](https://github.com/sandialabs/cross-sim-data). One pulse from the bottom adds 70 to 215 µS. Counting on that without checking reads 37%. Checked, at most 100 pulses: 22.5%, with 11% of the weights still more than 5% off. At most 1,000: 82.5%, with all but 3 of 12,800 weights within 5%, after 49 pulses on average.
+- **Where the two curves part:** the paper shows all 640 of its weights as colours, so I could read them back. Spoiled the way the paper describes, its own weights also hold up better than its curve, from 25% error up (tried on the training digits).
+- **Left out:** the tables treat every pulse as independent, reading is perfect, and nothing drifts. Writing one memristor doesn't disturb its neighbours either, which Kim and colleagues call the main thing that spoils how accurately such grids can be written.
+
+</Details>
+
+## What real chips do with them
+
+So the memory has shrunk. Has the chip? Take 7,840 weights, enough to read digits from pictures at their full 28 × 28 pixels, and ask how much room they need.
+
+![Room for 7,840 weights in ten kinds of memory](../journal/2026-12-17-todays-chips/areas.png "The room that 7,840 weights would take. Each step to the right is a hundred times more. NeuRRAM, Hermes, ROLLS, Loihi 2 and TrueNorth are research chips. The colours say what is counted, because a bare memristor and a whole chip are very different things. The bottom row is your cortex, with everything in it. They don't hold equally much either: TrueNorth's are single bits, Loihi 2's are counted at eight.")
+
+SkyWater's memristor, by itself, is only 1.3 times the size of the contact between two neurons in a mouse. Whole chips are another matter. NeuRRAM, a chip with three million memristors made by a team from Stanford, UC San Diego, Tsinghua and others, needs 0.8 mm² for those weights. That's 500 times better than my capacitors, and still far more than its memristors alone take.
+
+![Where the room goes in Pavlov's neuron and on NeuRRAM](../journal/2026-12-17-todays-chips/where_the_room_goes.png "How the area is shared out. On part 7's neuron the one weight's capacitor takes three quarters; the unlabelled piece is the neuron's own capacitor. On NeuRRAM the memristors, each with its transistor, take 12%, and the rest goes to what drives them, reads them and turns what comes out back into numbers.")
+
+In part 7, the memory was most of the neuron. Here it is down to an eighth, and the room has gone to everything around it: circuits to push the right voltages in, and circuits to turn what comes out into numbers. That is where much of the work now is.
+
+They also do a different job from the neurons in this series. NeuRRAM and IBM's Hermes, which uses a different material that remembers, run ordinary neural networks, trained elsewhere and then written in. They read pictures well. Mostly, they don't spike, and they don't learn as they go. A review by 23 researchers last year put it carefully: the potential of such devices in large systems "is only beginning to be fully exploited".
+
+**Going up** is one way to win room. Memristors can be made in the wiring layers, so they can sit on top of the transistors, and in 2025 a stack of memristors and transistors was made at SkyWater itself. Stacks get warm, though, and that matters: each degree shifts a memristor by up to half a percent, some up and some down, so a hot grid slowly goes wrong.
+
+**And density was never the whole problem.** Flash memory, stacked in hundreds of layers, already keeps about 9,400 cells under each square micrometre, at least five times more than your cortex has synapses there. But flash is read a page at a time. Your cortex can use any of its synapses at any moment, many at the same time, and changes them as it goes.
+
+<Details summary="Where the chips' numbers come from">
+
+Each one was looked up again in its source for this post.
+
+- **7,840 weights:** 53,772 µm² each as Pavlov's capacitor, the capacitor alone; 252 on ROLLS, a synapse circuit; 101 on NeuRRAM, the whole chip; 63 for the floating gate, one cell; 34 on Hermes, the whole chip; 4.32 for SkyWater's memristor with its two transistors, one cell; 1.85 on Loihi 2 at 8 bits, the whole chip; 1.45 on TrueNorth, one bit, its core; 0.10 for SkyWater's memristor alone.
+- **NeuRRAM:** 10.8 × 14.7 mm in a 130 nm process, 48 cores of 256 × 256 memristors, two to a weight, so 1.57 million weights. It reads 99.0% of MNIST's digits at full size and names 85.7% of CIFAR-10's pictures. Writing one memristor takes 8.52 pulses on average, and a fresh one then shifts by about 10% of its range (one standard deviation, at the worst setting) ([Wan et al. 2022](https://doi.org/10.1038/s41586-022-04992-8), read as the [preprint](https://arxiv.org/abs/2108.07879); area shares from its Extended Data Fig. 9).
+- **Hermes:** 12 × 12 mm at 14 nm, 64 cores of 256 × 256 weights, four phase-change devices each, between 3 and 4 bits in practice; 92.81% on CIFAR-10 ([Le Gallo et al. 2023](https://doi.org/10.1038/s41928-023-01010-1), read as the [preprint](https://arxiv.org/abs/2212.02872)).
+- **SkyWater's memristor:** 4.32 µm² with two transistors, from the summary of [Didin et al. 2026](https://doi.org/10.1109/JXCDC.2026.3670667); 0.32 × 0.32 µm alone, from the kit's layout. The stack of 2025 is from a [conference summary](https://www.cmu.edu/ece/nexus/news/iedm_session_2025.html).
+- **Loihi 2:** 31 mm² and 128 cores with up to 128 KB of synaptic memory each ([Intel's brief](https://www.intel.com/content/www/us/en/research/neuromorphic-computing-loihi-2-technology-brief.html)). Intel archived its open software for it in May 2026.
+- **Cortex:** 0.15 to 0.7 synapses in each cubic micrometre, through 2.5 mm of depth, so 375 to 1,750 under a square micrometre ([Shapson-Coe et al. 2024](https://doi.org/10.1126/science.adk4858) for the low count, [Lennie 2003](https://doi.org/10.1016/S0960-9822(03)00135-0) for the high one and the depth).
+- **Flash:** 37.6 Gb/mm² at four bits a cell, from the press kit of ISSCC 2026.
+- **Heat:** about a thousand hafnium-oxide memristors, between −0.5% and +0.3% per degree ([Xu et al. 2021](https://arxiv.org/abs/2105.05534), Fig. 1b).
+- **The review:** [Kudithipudi et al. 2025](https://doi.org/10.1038/s41586-024-08253-8).
+
+</Details>
+
+## One row of the recipe card
+
+The recipe card began in part 1, turning each piece of a neuron into a part, and part 6 gave it a row for the learning weight. This post has changed only that row, so here it is turned on its side, with the original first. The table scrolls sideways.
+
+| | A synapse | Capacitor (part 7) | Floating gate | Memristor |
+|---|---|---|---|---|
+| What holds the weight | its size | charge on a plate | charge sealed in glass | a thread of missing oxygen |
+| Room for one | 0.08 µm² | 53,772 µm² | 63 µm² | 0.10 µm² bare, 4.32 µm² with two transistors |
+| Values it can take | at least 26 | any, in principle | any, in principle | any, in principle; 8 to 16 on today's chips |
+| Left alone | 96% still there after a month | drifts 58% in ten minutes | years, expected | shifts by about 10% at first, then slowly |
+| Changing it | by itself, while it works | about a second | seconds, at nearly 10 V | 0.06 µs at about 1 V; 1 µs at about 2 V |
+
+The memristor's column borrows from three devices: its size and the slower speed are SkyWater's, the faster speed is Sandia's, and the 10% is NeuRRAM's. Nothing here shows one device doing all of it.
+
+The synapse doesn't win every row. A floating gate keeps its value longer, and a memristor is written faster. But each of the others pays for what it's good at: the capacitor with room and a short memory, the floating gate with its high voltage, the memristor with all the checking. A synapse is small, takes many values, lasts, and learns while it is being used, all at the same time.
+
+<Details summary="The synapse's column, with its sources">
+
+- **Room:** a contact of 0.08 µm² on average, in mouse visual cortex ([Arellano et al. 2007](https://doi.org/10.3389/neuro.01.1.1.010.2007)). That is the contact alone, as the memristor's 0.10 is the memristor alone.
+- **Values:** at least 26 sizes that can be told apart, in rat hippocampus ([Bartol et al. 2015](https://doi.org/10.7554/eLife.10778)).
+- **Left alone:** 96% of the spines that synapses sit on were still there after a month, in adult mouse visual cortex ([Grutzendler et al. 2002](https://doi.org/10.1038/nature01276)). In the hippocampus they last one to two weeks ([Attardo et al. 2015](https://doi.org/10.1038/nature14467)). How strong each one is may change meanwhile.
+
+</Details>
+
+## How I checked all this
+
+The spec was frozen before anything was built. The checks that failed stay failed, even where I know why:
+
+- **Electrons arriving on the floating gate:** off by a little more than allowed. A third attempt was left, and I didn't use it, because by then I had seen the answer.
+- **The memristor at lower voltages:** two checks failed with the constants the paper prints. They are met with one constant changed, which the spec didn't allow for.
+- **The 2010 dog:** failed with the printed values, met with the ones its own graph shows.
+- **The neat memristor** learned 18% faster than I had predicted, where 10% was allowed, because the circuit pushed it a little harder than designed.
+- **The grid's training** reached its mark, but on the third try and not by the paper's recipe, which the spec had asked for. The details are with the grid's numbers.
+- **Reset:** I had asked that pressing it shouldn't wipe the memory. The live simulator restarts everything, so it does.
+- **The spoiled grid:** agrees with the published curve up to 15% error and not beyond.
+
+Three faults turned up in my own circuit on the way, and each needed a different test to find it. The push never came, because one capacitor was a hundred times too small. Then switching the power on turned out to give a lesson of its own, which matters when the whole point of a memory is to survive being switched off. And when the simulators were happy, I tried the live version by hand, and it learned nothing: a script switches the bell off firmly, but a real button just lets go. All three are fixed.
+
+And three things I'd flag:
+
+- **Three of those failures point at the papers.** I've read two of them only as preprints, and the third as its open copy. They may be corrected in print, and I may have missed something.
+- **Predictions came first,** written down before each run. I had predicted that the memristor would miss at 0.9 V and that the 2010 dog wouldn't learn as printed. I had also predicted that the right rate alone would fix the dog, and that was too hopeful.
+- **The devices are models.** A real memristor varies from one push to the next, drifts, and wears out. Only the five-device test includes any of this, and only the variation between pushes.
+
+## What's next
+
+If you'd like to try a brain-like chip yourself, two can be used over the internet, free for trying out and for basic research once you have an account: BrainScaleS-2, the thousand-times-faster analog one from part 7, and SpiNNaker, both through [EBRAINS](https://www.ebrains.eu/nmc).
+
+One part is left. It asks the question that has run underneath all of these: how close is any of this to a brain?
+
+## Sources
+
+- **Memristors:** Niroula et al. 2017, ["Piecewise empirical model (PEM) of resistive memory for pulsed analog and neuromorphic applications", *J. Comput. Electron.* 16:1144](https://doi.org/10.1007/s10825-017-1107-3). Pershin & Di Ventra 2010, ["Experimental demonstration of associative memory with memristive neural networks", *Neural Networks* 23:881](https://doi.org/10.1016/j.neunet.2010.05.001). Kim et al. 2021, ["4K-memristor analog-grade passive crossbar circuit", *Nature Communications* 12:5198](https://doi.org/10.1038/s41467-021-25455-0). Prezioso et al. 2015, [*Nature* 521:61](https://doi.org/10.1038/nature14441). SkyWater's [ReRAM library](https://github.com/google/skywater-pdk-libs-sky130_fd_pr_reram).
+- **Floating gates:** Hasler et al. 2024, ["A 130nm CMOS programmable analog standard cell library", *IEEE TCAS-I*](https://doi.org/10.1109/TCSI.2024.3355070). Diorio, Hasler, Minch & Mead 1996, ["A single-transistor silicon synapse", *IEEE Trans. Electron Devices* 43(11):1972](https://doi.org/10.1109/16.543035).
+- **Data:** MNIST, by LeCun, Cortes and Burges, described in LeCun, Bottou, Bengio & Haffner 1998, ["Gradient-based learning applied to document recognition", *Proc. IEEE* 86(11):2278–2324](https://doi.org/10.1109/5.726791). Sandia's [CrossSim data](https://github.com/sandialabs/cross-sim-data), BSD-3.
+- **Learning:** Rescorla & Wagner 1972, in Black & Prokasy (eds.), *Classical Conditioning II*, pp. 64–99.
+- **Today's chips and the brain:** the papers linked in *Where the chips' numbers come from* and *The synapse's column, with its sources*.
+- **Tools:** SkyWater's open PDK through [open_pdks](https://github.com/RTimothyEdwards/open_pdks); [ngspice](https://ngspice.sourceforge.io/); [Falstad CircuitJS](https://www.falstad.com/circuit/).

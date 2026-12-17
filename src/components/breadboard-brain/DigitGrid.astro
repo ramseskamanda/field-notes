@@ -1,0 +1,431 @@
+---
+// Part 8: the grid of 640 memristors that reads digits, for the reader to spoil. The arithmetic is src/lib/digit-grid.ts, checked against
+// Python by scripts/check-digit-grid.ts; the conductances are Stage D's (sim/export_digit_grid.py; journal 2026-12-17-digit-grid).
+// The reader draws on 8 x 8 cells or takes a test digit, sees the ten currents, and makes the memristors worse with two sliders.
+interface Props {
+	caption?: string;
+	id?: string;
+}
+const { caption, id } = Astro.props;
+const cells = Array.from({ length: 64 }, (_, i) => i);
+const digits = Array.from({ length: 10 }, (_, i) => i);
+---
+
+<figure class="digit-grid" id={id}>
+	<div class="dg-bar">
+		<span>Live · 640 memristors reading digits</span>
+		<span class="dg-status" aria-live="polite">Draw a digit, or take one</span>
+	</div>
+	<div class="dg-top">
+		<div class="dg-draw">
+			<div class="dg-pad" role="group" aria-label="The picture, 8 by 8 cells. Arrow keys move, space switches a cell on or off.">
+				{cells.map((i) => (
+					<button type="button" class:list={{ 'is-usual': i >> 3 > 0 && i >> 3 < 7 && (i & 7) > 0 && (i & 7) < 7 }} data-cell={i} tabindex={i ? -1 : 0} aria-pressed="false" aria-label={`row ${(i >> 3) + 1}, column ${(i & 7) + 1}`}></button>
+				))}
+			</div>
+			<p class="dg-note">The digits it learned from fill the shaded middle.</p>
+			<div class="dg-buttons">
+				<button type="button" data-act="next">A test digit</button>
+				<button type="button" data-act="clear">Clear</button>
+			</div>
+		</div>
+		<div class="dg-says">
+			<p class="dg-answer">The grid says <output data-o="answer">?</output><span data-o="truth"></span></p>
+			<div class="dg-currents" role="img" aria-label="The ten output currents">
+				{digits.map((d) => (
+					<div class="dg-row" data-d={d}>
+						<span>{d}</span>
+						<span class="dg-track"><i></i></span>
+						<output></output>
+					</div>
+				))}
+			</div>
+			<p class="dg-note">Bars: each output's current above the smallest, in µA.</p>
+		</div>
+	</div>
+	<div class="dg-stage">
+		<canvas class="dg-map" role="img" aria-label="The 640 memristors: 64 input lines across, ten output lines down. Darker conducts better. Marks on top show which lines are lit."></canvas>
+		<p class="dg-note">The 640 memristors: a row for each output, a column for each pixel. Darker conducts better. The red marks on top are the lit pixels.</p>
+	</div>
+	<div class="dg-controls">
+		<label class="dg-slider">Each one wrong by up to <input type="range" data-k="error" min="0" max="50" step="1" value="0" /><output data-o="error">0%</output></label>
+		<label class="dg-slider">Dead ones <input type="range" data-k="dead" min="0" max="30" step="1" value="0" /><output data-o="dead">0%</output></label>
+		<button type="button" data-act="reroll">Make another grid</button>
+	</div>
+	<p class="dg-score"><output data-o="score" aria-live="polite"></output></p>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<script>
+	import { OUTPUTS, PIXELS, count, currents, digit, labels, random, score, spoil, winner } from '../../lib/digit-grid';
+
+	for (const fig of document.querySelectorAll<HTMLElement>('figure.digit-grid')) {
+		const pad = fig.querySelector<HTMLElement>('.dg-pad')!;
+		const cells = [...pad.querySelectorAll<HTMLButtonElement>('button')];
+		const rows = [...fig.querySelectorAll<HTMLElement>('.dg-row')];
+		const map = fig.querySelector<HTMLCanvasElement>('.dg-map')!;
+		const status = fig.querySelector<HTMLElement>('.dg-status')!;
+		const out = (k: string) => fig.querySelector<HTMLElement>(`[data-o="${k}"]`)!;
+		const slider = (k: string) => fig.querySelector<HTMLInputElement>(`[data-k="${k}"]`)!;
+		const css = (v: string) => getComputedStyle(fig).getPropertyValue(v).trim() || '#888';
+
+		const lit = new Uint8Array(PIXELS);
+		let seed = 1;
+		let grid = spoil(0, 0, seed);
+		let shown: number | null = null; // the test digit on the pad, or null once the reader has drawn on it
+		const pick = random(20);
+
+		const drawMap = () => {
+			const dpr = window.devicePixelRatio || 1;
+			const w = map.clientWidth;
+			const h = map.clientHeight;
+			if (!w) return;
+			map.width = Math.round(w * dpr);
+			map.height = Math.round(h * dpr);
+			const c = map.getContext('2d')!;
+			c.setTransform(dpr, 0, 0, dpr, 0, 0);
+			c.clearRect(0, 0, w, h);
+			const left = 14;
+			const top = 8;
+			const cw = (w - left) / PIXELS;
+			const ch = (h - top) / OUTPUTS;
+			c.font = `10px ${css('--mono')}`;
+			c.textBaseline = 'middle';
+			for (let d = 0; d < OUTPUTS; d++) {
+				c.fillStyle = css('--ink-3');
+				c.fillText(String(d), 1, top + (d + 0.5) * ch);
+				for (let p = 0; p < PIXELS; p++) {
+					// one hue, light to dark, 10 to 110 uS, so that sloppy memristors can pass the top a little
+					const v = Math.min(Math.max((grid[p * OUTPUTS + d] - 10) / 100, 0), 1);
+					c.fillStyle = `hsl(218 70% ${Math.round(99 - 72 * v ** 1.5)}%)`;
+					c.fillRect(left + p * cw, top + d * ch, cw + 0.4, ch + 0.4);
+				}
+			}
+			c.fillStyle = css('--rail-red');
+			for (let p = 0; p < PIXELS; p++) if (lit[p]) c.fillRect(left + p * cw + 0.5, 0, Math.max(cw - 1, 1.5), 5);
+		};
+
+		const read = () => {
+			const any = lit.some((v) => v === 1);
+			const amps = currents(grid, lit);
+			const best = winner(amps);
+			const low = Math.min(...amps);
+			const span = Math.max(Math.max(...amps) - low, 1);
+			rows.forEach((r, d) => {
+				const v = any ? amps[d] - low : 0;
+				r.classList.toggle('is-best', any && d === best);
+				r.querySelector<HTMLElement>('i')!.style.width = `${(100 * v) / span}%`;
+				r.querySelector('output')!.textContent = any ? v.toFixed(1) : '';
+			});
+			out('answer').textContent = any ? String(best) : '?';
+			const truth = shown === null ? '' : labels[shown];
+			out('truth').textContent = !any || shown === null ? '' : truth === String(best) ? ', and it is one' : `, but it is a ${truth}`;
+			out('truth').classList.toggle('is-wrong', any && shown !== null && truth !== String(best));
+			cells.forEach((b, i) => b.setAttribute('aria-pressed', String(lit[i] === 1)));
+			drawMap();
+		};
+		const rate = () => {
+			const n = score(grid);
+			out('score').textContent = `This grid reads ${n} of ${count.toLocaleString('en')} test digits right. Guessing would get about ${count / 10}.`;
+		};
+		const remake = () => {
+			const e = Number(slider('error').value);
+			const d = Number(slider('dead').value);
+			out('error').textContent = `${e}%`;
+			out('dead').textContent = `${d}%`;
+			grid = spoil(e / 100, d / 100, seed);
+			read();
+			rate();
+		};
+		const show = (n: number) => {
+			lit.set(digit(n));
+			shown = n;
+			status.textContent = 'A test digit it has never seen';
+			read();
+		};
+
+		// drawing: the first cell decides whether the stroke switches cells on or off
+		let stroke: 0 | 1 | null = null;
+		let from = { x: 0, y: 0 };
+		const set = (i: number, v: 0 | 1) => {
+			if (lit[i] === v) return;
+			lit[i] = v;
+			shown = null;
+			status.textContent = 'Your own drawing';
+			read();
+		};
+		pad.addEventListener('pointerdown', (e) => {
+			const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-cell]');
+			if (!b) return;
+			e.preventDefault();
+			b.focus({ preventScroll: true });
+			stroke = lit[Number(b.dataset.cell)] ? 0 : 1;
+			from = { x: e.clientX, y: e.clientY };
+			set(Number(b.dataset.cell), stroke);
+		});
+		window.addEventListener('pointermove', (e) => {
+			if (stroke === null) return;
+			// a quick stroke reports only a few points, so fill in the line between this one and the last
+			const box = pad.getBoundingClientRect();
+			const steps = Math.ceil((Math.hypot(e.clientX - from.x, e.clientY - from.y) / box.width) * 32) || 1;
+			for (let k = 1; k <= steps; k++) {
+				const col = Math.floor((8 * (from.x + ((e.clientX - from.x) * k) / steps - box.left)) / box.width);
+				const row = Math.floor((8 * (from.y + ((e.clientY - from.y) * k) / steps - box.top)) / box.height);
+				if (col >= 0 && col < 8 && row >= 0 && row < 8) set(row * 8 + col, stroke);
+			}
+			from = { x: e.clientX, y: e.clientY };
+		});
+		const lift = () => (stroke = null);
+		window.addEventListener('pointerup', lift);
+		window.addEventListener('pointercancel', lift);
+		pad.addEventListener('keydown', (e) => {
+			const i = cells.indexOf(document.activeElement as HTMLButtonElement);
+			if (i < 0) return;
+			const step: Record<string, number> = { ArrowLeft: i % 8 ? -1 : 0, ArrowRight: i % 8 < 7 ? 1 : 0, ArrowUp: i > 7 ? -8 : 0, ArrowDown: i < 56 ? 8 : 0 };
+			if (e.key in step) {
+				e.preventDefault();
+				cells[i].tabIndex = -1;
+				cells[i + step[e.key]].tabIndex = 0;
+				cells[i + step[e.key]].focus();
+			} else if (e.key === ' ' || e.key === 'Enter') {
+				e.preventDefault();
+				set(i, lit[i] ? 0 : 1);
+			}
+		});
+
+		fig.querySelector('[data-act="next"]')!.addEventListener('click', () => show(Math.floor(pick() * count)));
+		fig.querySelector('[data-act="clear"]')!.addEventListener('click', () => {
+			lit.fill(0);
+			shown = null;
+			status.textContent = 'Draw a digit, or take one';
+			read();
+		});
+		fig.querySelector('[data-act="reroll"]')!.addEventListener('click', () => {
+			seed += 1;
+			remake();
+			status.textContent = 'A new grid, with its own bad luck';
+		});
+		for (const k of ['error', 'dead']) slider(k).addEventListener('input', remake);
+		new ResizeObserver(drawMap).observe(map);
+
+		// start on a 7 that the perfect grid reads
+		for (let n = 0; n < count; n++) if (labels[n] === '7' && winner(currents(grid, digit(n))) === 7) {
+			show(n);
+			break;
+		}
+		remake();
+	}
+</script>
+
+<style>
+	.digit-grid {
+		margin: 2.25rem 0 2.75rem;
+	}
+	.dg-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem 1.1rem;
+		margin-bottom: 0.55rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.07em;
+		line-height: 1.3;
+		text-transform: uppercase;
+	}
+	.dg-status {
+		color: var(--accent);
+		letter-spacing: 0.02em;
+		text-align: right;
+		text-transform: none;
+	}
+	.dg-top {
+		display: grid;
+		grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr);
+		align-items: start;
+		gap: 1.5rem;
+		padding: 1rem;
+		border: 1px solid var(--rule);
+		border-bottom: 0;
+		background: var(--plate);
+	}
+	.dg-pad {
+		display: grid;
+		grid-template-columns: repeat(8, 1fr);
+		gap: 1px;
+		border: 1px solid var(--hole);
+		background: var(--hole);
+		touch-action: none;
+	}
+	.dg-pad button {
+		aspect-ratio: 1;
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		background: var(--paper);
+		cursor: crosshair;
+	}
+	.dg-pad .is-usual {
+		background: var(--wash);
+	}
+	.dg-pad button[aria-pressed='true'] {
+		background: var(--ink);
+	}
+	.dg-pad button:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
+	.dg-buttons {
+		display: flex;
+		gap: 0.5rem;
+		margin-top: 0.6rem;
+	}
+	.dg-buttons button,
+	.dg-controls button {
+		appearance: none;
+		margin: 0;
+		padding: 0.45rem 0.7rem;
+		border: 1px solid var(--rule);
+		background: var(--paper);
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		font-weight: 500;
+		letter-spacing: 0.04em;
+		cursor: pointer;
+	}
+	.dg-buttons button:hover,
+	.dg-controls button:hover {
+		color: var(--accent);
+	}
+	.dg-buttons button:focus-visible,
+	.dg-controls button:focus-visible,
+	.dg-slider input:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.dg-answer {
+		margin: 0 0 0.6rem;
+		color: var(--ink);
+		font-family: var(--sans);
+		font-size: var(--fs-ui);
+		line-height: 1.4;
+	}
+	.dg-answer output {
+		font-size: 1.35em;
+		font-weight: 700;
+	}
+	.dg-answer .is-wrong {
+		color: var(--rail-red);
+	}
+	.dg-row {
+		display: grid;
+		grid-template-columns: 1rem minmax(0, 1fr) 2.6rem;
+		align-items: center;
+		gap: 0.5rem;
+		color: var(--ink-3);
+		font-family: var(--mono);
+		font-size: var(--fs-label);
+		line-height: 1.2rem;
+	}
+	.dg-row output {
+		text-align: right;
+	}
+	.dg-track {
+		height: 0.65rem;
+		background: var(--wash);
+	}
+	.dg-track i {
+		display: block;
+		width: 0;
+		height: 100%;
+		background: var(--hole);
+	}
+	.dg-row.is-best {
+		color: var(--ink);
+		font-weight: 600;
+	}
+	.dg-row.is-best .dg-track i {
+		background: var(--accent);
+	}
+	.dg-note {
+		margin: 0.45rem 0 0;
+		color: var(--ink-3);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.45;
+	}
+	.dg-stage {
+		padding: 0 1rem 1rem;
+		border: 1px solid var(--rule);
+		border-top: 0;
+		background: var(--plate);
+	}
+	.dg-map {
+		display: block;
+		width: 100%;
+		height: 7.25rem;
+	}
+	.dg-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.6rem 1.3rem;
+		margin-top: 0.8rem;
+	}
+	.dg-slider {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		cursor: pointer;
+	}
+	.dg-slider input {
+		width: 8rem;
+		accent-color: var(--accent);
+	}
+	.dg-slider output {
+		min-width: 2.3rem;
+		color: var(--text);
+		font-family: var(--mono);
+		font-weight: 500;
+	}
+	.dg-score {
+		margin: 0.75rem 0 0;
+		color: var(--ink);
+		font-family: var(--sans);
+		font-size: var(--fs-ui);
+		font-weight: 500;
+		line-height: 1.45;
+	}
+	figcaption {
+		margin-top: 0.85rem;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: var(--fs-small);
+		line-height: 1.55;
+	}
+	@media (max-width: 560px) {
+		.dg-top {
+			grid-template-columns: 1fr;
+			gap: 1rem;
+		}
+		.dg-pad {
+			max-width: 15rem;
+		}
+		.dg-slider {
+			width: 100%;
+		}
+		.dg-slider input {
+			flex: 1;
+			width: auto;
+		}
+	}
+</style>

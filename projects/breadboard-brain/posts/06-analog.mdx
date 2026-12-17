@@ -398,3 +398,5 @@ The next shrink puts this neuron into a layout, the shapes on a chip's layers, o
 *Corrected 13 December 2026, after a review: the weight's leak had included the simulator's own conductance. At the setting its check needed, a weight left alone rises 58% in ten minutes, not 112%, and one of the 35 training trials, trial 22, no longer fires as in part 1. Smaller numbers were corrected too: the transistor's straight line spans about five decades, not eight, and the axon-hillock fires at 142 Hz below the DPI neuron's rheobase, not 146.*
 
 *Corrected again 17 December 2026: trial 22 stayed silent because of my calibration, not because its weight fell just short, as this post said. With the firing level set at the right simulator setting, the circuit matches all 35 trials.*
+
+*Added 17 December 2026: part 8 does put a floating gate on this process. One layer of polysilicon turned out to be enough, and ngspice can follow the tunnelling when it is given the formula.*
