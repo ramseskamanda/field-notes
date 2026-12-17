@@ -1,0 +1,164 @@
+---
+title: "What a model can look up"
+description: "Assistants search the web, read your files and keep notes about you. How does a memory outside the model find things, why does it fetch the wrong ones, what do assistants save, and is looking something up the same as remembering it?"
+date: 2026-12-17
+part: 6
+draft: false
+---
+
+import MeaningMap from '../site/src/components/MeaningMap.astro';
+import RememberMe from '../site/src/components/RememberMe.astro';
+
+# What a model can look up
+
+*Memory, part 6. December 2026.*
+
+**Short version:** a model's third memory isn't in the model at all. It is a pile of text somewhere else, with a way of searching it. The usual way gives every passage a place in a space of meanings and fetches whatever is nearest to the question. Nearest isn't always right: such a search can miss the note that matters, prefer the out of date, take a statement for its opposite, and return something when there is nothing to find. In a 2022 test, looking things up helped most with obscure subjects, and could hurt with famous ones. Assistants now also keep notes about the people they talk to. Little is published on how well the products do it, but in test systems the weak point is the writing: notes a model had made from a conversation answered far fewer questions than the words themselves. Is looking something up the same as remembering it? For a person, no. What you expect to find again, you tend not to learn.
+
+## Where we are
+
+[Part 4](https://ramseskamanda.github.io/field-notes/memory/what-a-model-knows-by-heart/) was about what a model knows by heart, and [part 5](https://ramseskamanda.github.io/field-notes/memory/what-a-model-has-in-front-of-it/) about what it has in front of it. The first can't be added to without more training. The second is gone when the conversation ends. A model with only those two can't tell you what happened last week, what is in your files, or what you told it in March.
+
+So people have given models a third kind: a store outside. You do the same. You have a head, whatever is on the table in front of you, and shelves.
+
+## A place for every passage
+
+Start with the simplest version. You have a pile of text: an encyclopaedia, a company's files, every message you ever sent an assistant. Cut it into passages of a hundred words or so. Run each one through a small network that turns it into a list of numbers, and store the list. When a question comes, turn it into numbers the same way, find the stored lists closest to it, and paste those passages into the model's window beside the question. The model then answers with the page open in front of it. This is **retrieval**, and it took its present form around 2020, when one team cut the English Wikipedia into 21 million passages this way ([Karpukhin et al. 2020](https://arxiv.org/abs/2004.04906); [Lewis et al. 2020](https://arxiv.org/abs/2005.11401)).
+
+The trick is in the numbers. A list of 256 or 768 of them is a point in a space with that many dimensions, the kind of **latent space** part 4 described. The network is trained so that texts which mean similar things land near each other, whatever words they use. In that paper's example, a question about the *bad guy* in *The Lord of the Rings* should land near a sentence about its *villain*.
+
+Here is a real one to look around in, with single words in place of passages (the vectors are from [Model2Vec](https://github.com/MinishLab/model2vec)):
+
+<MeaningMap caption="Forty-eight everyday words from a small, openly licensed set of word vectors (potion-base-8M, by Minish Lab). I chose the words; the positions are computed. The lines and the list use all 256 dimensions. The page has two, so it has to bend the truth: it keeps 63% of the words’ five nearest neighbours close by, though every word keeps its single nearest." />
+
+*France* sits by *Paris*, and *bank* is near *money*. Tap *bank* and one of its lines runs to *river*. Nobody typed any of that in. It was learned from a great deal of text. The picture also shows why these maps should be read with care: you can't press 256 dimensions onto a page without breaking something, and what breaks is which things are near.
+
+So this is memory read by content once more, like the brain's in part 1 and the window's in part 5. There is one difference. Here every passage is given its place in advance, before anyone knows the question.
+
+## Near is not the same as right
+
+What comes back, then, is whatever is *nearest*. That is a good guide to what is relevant, and not the same thing. Below is a small memory of ten notes about one person. Ask it something:
+
+<RememberMe caption="The two nearest notes are fetched, as a search would do before a model answers. The similarities are real, from the same small set of word vectors as the map; I chose the notes and the questions. Larger models of meaning do better than this one, and have blind spots of their own. A toy, not any product’s memory." />
+
+It knows that a pet might be a dog. Asked about dinner, it finds that you don't eat meat, but then fetches the cello practice and leaves out the peanut allergy. Asked where you live, it puts the old address first. Asked whether you are in debt, it finds the right note, the mortgage you have paid off. But that is partly luck. To this simple search, "I am in debt" and "I am not in debt" are almost equally near the question (0.995 and 0.978, where 1 is identical). Asked for a birthday it was never told, it hands over the two nearest notes anyway, because something is always nearest.
+
+Larger systems have the same kinds of trouble. Researchers at Google DeepMind and Johns Hopkins wrote 50,000 short profiles of people who like things ("Jon Durben likes Quokkas and Apples") and asked 1,000 questions as plain as "Who likes Quokkas?". Each had two right answers. The best of six models that give each passage a single point put only 3% of the right people in its first two results. Old-fashioned keyword search managed 86% ([Weller et al. 2025](https://arxiv.org/abs/2508.21038)). Change the words to synonyms, in a smaller version of the test, and everything did badly: keyword search fell from 98% to 11%, and five of those models scored between 9% and 15%. A model that keeps a point for every word did best, at 26%.
+
+That result is often repeated as a proof that points in a space can't hold such facts. It isn't one. A later paper shows that there is room enough, and that a very simple set of points does well; the trained models just don't arrange things that way ([Wang et al. 2026](https://arxiv.org/abs/2601.20844)). Another found that retraining on similar data helps a good deal, at a price: one model then found less than half as much on ordinary web questions ([Archish et al. 2026](https://arxiv.org/abs/2603.29519)). Saying *not* is a steadier weakness. Given two texts that differ only in a negation, and one question that fits each, the best embedding model in a 2025 test matched both correctly 39% of the time, where chance is 25% ([van den Elsen et al. 2025](https://doi.org/10.1145/3726302.3730294)).
+
+## Does looking it up help?
+
+Often, and not always. In 2022 a team asked GPT-3 over 14,000 questions about people, films, places and so on, first from memory and then with one looked-up passage, and sorted the answers by how well known the subject was ([Mallen et al. 2023](https://doi.org/10.18653/v1/2023.acl-long.546)):
+
+![Answering from memory and with a passage, by fame](../journal/2026-12-17-part6-figures/fame.svg "Share of questions GPT-3 answered correctly, from the least known subjects to the best known. From memory: 14%, 15%, 28%, 52%, 66%, 74%. With one looked-up passage: 25%, 32%, 40%, 49%, 51%, 65%. Bars are 95% intervals. Values read from the paper’s figure.")
+
+For obscure subjects, looking things up helped a lot. For famous ones it hurt: the model often knew already, and the passage could lead it astray. When help turned a right answer into a wrong one, the passage had held the answer only 14% of the time. (On a second set of questions, it made no difference for the famous ones.) I found no repeat of this by fame on current models, though search still helps them. On hard questions in research and medicine it cut unsupported claims by Claude Opus 4.5 from about 85% to under 30%, and in law from 45% to 33%. In research and medicine GPT-5.2 gained less than Opus, from about 75% to about 50%, and in law nothing. In coding search didn't help Opus, but it halved the share of GPT-5.2's replies with something invented in them, from 32% to 16% ([Fan et al. 2026](https://arxiv.org/abs/2602.01031)).
+
+What should a model do when the page and its own memory disagree? There is no rule that is always right. Shown one document with a wrong answer to a question it had got right, GPT-4o changed its mind 61% of the time, and Claude 3 Opus 31%. Shown a right document when they had been wrong, both took it nine times in ten ([Wu, Wu & Zou 2024](https://arxiv.org/abs/2404.10198)). A model that never believed the page would be no use for anything new.
+
+And a source is no guarantee. In spring 2024 a team at Stanford put 202 questions to three legal research tools, two of which search real case law. Between 17% and 33% of the answers were false, or cited a real source that didn't support them; GPT-4 with no search did this 43% of the time. Part of the gap is that the tools more often gave no full answer. When they did answer directly, two of the three were not clearly more reliable than GPT-4 ([Magesh et al. 2025](https://doi.org/10.1111/jels.12413)). The questions were chosen to be awkward, and the tools have changed since. But the kind of error is worth knowing: many of the paper's examples are real sources that don't say what they are cited for.
+
+Then there is size. The same question gets harder as the pile grows, and the best way of looking changes:
+
+![Three ways of searching, as the pile grows](../journal/2026-12-17-part6-figures/pile.svg "Score on 500 questions about an invented company’s files, as they grow from 1,144 documents to 511,959. A keyword index: from 75% to 51%. A model opening and searching the files itself: from 77% to 31%. Search by meaning: from 58% to 30%.")
+
+In a small collection, a model that opens files and searches them itself, step by step, came out slightly ahead, within the margin of error. Past about seven thousand documents a ranked keyword index led, and at the largest size it led by a long way. Search by meaning came last of the three throughout, though with a small model. On 150 of the questions, giving the model the keyword index as a tool beat either alone, clearly so only at the largest size ([Wang, Xu et al. 2026](https://arxiv.org/abs/2607.26497), a preprint with one mid-sized model reading). A good index, then, is worth having.
+
+### An index in the brain?
+
+One long-standing theory says that a brain has one too. On this view the hippocampus doesn't hold the memory of an event. It holds a record of which parts of the cortex were active at the time. Any piece of the event can set that record off, and the record sets off the rest ([Teyler & DiScenna 1986](https://doi.org/10.1037/0735-7044.100.2.147); [Goode et al. 2020](https://doi.org/10.1016/j.neuron.2020.07.011)). It has support. In mice, silencing the hippocampal cells that had been active during learning kept the matching cells in the cortex from coming back on ([Tanaka et al. 2014](https://doi.org/10.1016/j.neuron.2014.09.037)). It is still a theory, and the index it describes seems to move and fade.
+
+A system called HippoRAG borrowed the description. It builds a web of linked names from the passages, and spreads out from the names in the question. The first version beat plain search at joining up facts from several pages on two of three tests ([Gutiérrez et al. 2024](https://arxiv.org/abs/2405.14831)). In its authors' own later comparison, against a newer and larger search model, it did worse on average. A second version came out ahead, with an average score of 59.8 against 57.0 over seven sets of questions ([Gutiérrez et al. 2025](https://arxiv.org/abs/2502.14802)). The likeness is in the arrangement: a small, quick layer of pointers beside a large, slow store. It isn't in what comes back. A search index hands over a stored copy. The hippocampus, on the theory, hands over nothing, and makes the cortex do it again.
+
+## What an assistant keeps about you
+
+So far the store held other people's writing. Since 2024 assistants have also kept one about the person they are talking to. The design had been sketched the year before, in terms this series was bound to like. A paper called MemGPT treated a model as an operating system. Its window was "main context (analogous to main memory/physical memory/RAM)", and databases outside it were "external context (analogous to disk memory/disk storage)", with the model itself moving things between them ([Packer et al. 2023](https://arxiv.org/abs/2310.08560)).
+
+The products don't say they work like that. This is what their makers document, as of 17 December 2026:
+
+| | Writes a memory | Reads it | If you delete the chat |
+| --- | --- | --- | --- |
+| [**ChatGPT**](https://help.openai.com/en/articles/8590148-memory-in-chatgpt) | when you ask; when it decides to; and in the background, going over past chats | looks for relevant context when likely to help, not for every reply | a saved memory can remain |
+| [**Claude**](https://support.claude.com/en/articles/11817273) | when you ask, or when it decides to, as separate entries; a background review tidies them on Pro, Max and Ultra | searches past chats on paid plans, and shows each search; finding relevant entries automatically is being rolled out | the entries remain |
+| [**Gemini**](https://support.google.com/gemini/answer/16598469?hl=en) | automatically, from past chats; or [when you ask](https://support.google.com/gemini/answer/18617127?hl=en) | may use, and cite, [*Topics*](https://support.google.com/gemini/answer/19051152?hl=en) it has drawn from past chats (US, with a Google AI plan); otherwise not stated | it stops using what was in it, after a short delay |
+| [**Copilot**](https://support.microsoft.com/en-us/microsoft-365-copilot/manage-copilot-memory-in-microsoft-365-copilot) | from chats (its pages disagree on whether it asks first); or when you ask | saved memories become part of the context | a saved memory [remains](https://learn.microsoft.com/en-us/copilot/manage/copilot-personalization-memory); what was inferred goes within seven days, once every chat that mentions it is deleted |
+
+Three things stand out. None of these makers fully says what is put in front of the model when you ask a question. Deleting a conversation means different things in different products: in Gemini it is how Google says to make sure something is forgotten, and in the other three a saved note can outlive the chat it came from. And most of the writing isn't done at your request. When 80 people used their legal right to a copy of their data and handed it to researchers, 96% of the 2,050 memories ChatGPT had saved about them had been saved without a plain request to remember ([Dash et al. 2026](https://arxiv.org/abs/2602.01450)). Those were lists of an older kind; ChatGPT's memory has been rebuilt since.
+
+## Keep the words, or keep notes?
+
+A store of everything you ever said is long and full of chatter. So most of these systems boil it down: a model reads the conversation and writes out the facts. It sounds sensible. In one careful test it was a mistake. The same system answered 500 questions about long chat histories, and only the store changed, from the words themselves to a model's notes on them ([An 2025](https://arxiv.org/abs/2601.00821)):
+
+![Keep the words, or keep notes about them](../journal/2026-12-17-part6-figures/notes.svg "Share of questions about long chat histories answered correctly, with the conversation stored word for word and then as facts a model extracted. One fact: 85% and 51%. Combining sessions: 63% and 35%. Facts that changed: 78% and 69%, which could be chance. Dates and order: 50% and 36%. Never said: 47% and 43%, which could be chance. All 500: 67% and 45%.")
+
+The system being tested was the author's own, built on such notes, and the notes lost. (They had won in the author's own made-up test, where the facts suited the notes' form.) On chats like these they had one advantage: on another set of questions, they were better at declining to answer what had never been said, though still bad at it (15% against 6.5%). A wider comparison agrees about the rest. Plain search over the raw transcript came first in six of seven settings, against up to a dozen memory systems, by 0.1 to 5.5 points ([Bao et al. 2026](https://arxiv.org/abs/2610.30755)). The trouble with notes is that they are written before anyone knows the question.
+
+Be wary of the scores in this field. Nearly every headline number I found came from the company selling the winner. In May 2025 two makers of memory software each published a score for the same product on the same test. One said 84% and the other 58%. The first was then [withdrawn as a miscalculation](https://github.com/getzep/zep-papers/issues/5) and became 75%, by its maker's own recount.
+
+### Each rewriting costs something
+
+Notes get rewritten, too. In one experiment GPT-5.4 kept lessons drawn from the solutions to puzzles it could already solve, and updated them as it went. Over 33 puzzles it solved 59% with no notes, 55% after one pass through them with the notes updated after each, which could be chance, and 39% after ten passes. Summing up all the solutions at once did less harm than updating after each one: over ten repeats on 19 puzzles, 70% against 56% ([Zhang et al. 2026](https://arxiv.org/abs/2605.12978)). Most of the damage came from building each version of the notes on the last.
+
+What changes is often the certainty. Asked to paraphrase notes on X-rays, Claude Haiku 4.5 sounded more sure than the original in 20% of cases after one pass, and in 40% after five ([Belém et al. 2026](https://arxiv.org/abs/2606.07951)). In another study, assistant programs saved notes on what a user had told them. In 39% of runs the note stated the user's claim with more authority than the user had, as a fact or a settled preference ([Mao et al. 2026](https://arxiv.org/abs/2607.10526)).
+
+Readers of part 3 will recognise the pattern. Frederic Bartlett had a story passed from person to person, and the ghosts in it soon disappeared. Studies of models playing the same game find drift in consistent directions ([Perez et al. 2025](https://arxiv.org/abs/2407.04503)) and facts lost along the way ([Mohamed et al. 2025](https://doi.org/10.18653/v1/2025.acl-long.371)). The experiment is alike, but the result is alike only in part. When a 2024 study put people and an early ChatGPT through it side by side, the model's version settled after one retelling, while in people's more than half of the words and ideas were new each time ([Breithaupt et al. 2024](https://doi.org/10.1038/s41598-023-50229-7)). So I wouldn't say the cause is shared. And there is a difference in the machine's favour: a computer can keep the original next to the summary.
+
+Rewriting has a good side as well. When a fact changes, a store that only adds will fetch the old address beside the new one. In a test where agents had to act on facts that had been revised, stores that updated their notes in place succeeded 70% to 100% of the time, where search by similarity ranged from 30% to 95% ([Mishra & Mishra 2026](https://arxiv.org/abs/2609.05441)). Keeping the words and the notes looks sensible, and in the test charted above it cost nothing the author could detect. But it can backfire on facts that change: here, adding similarity search to a store of updated facts made it worse at them.
+
+### Dreaming, so called
+
+Two makers now tidy memories in the background, and both reached for the same word. Anthropic calls a tool for developers [*dreams*](https://platform.claude.com/docs/en/managed-agents/dreams); OpenAI calls the process behind ChatGPT's memory [*dreaming*](https://openai.com/index/chatgpt-memory-dreaming/). Neither page claims that it works like sleep, though an [article by Anthropic](https://www.anthropic.com/research/components-of-agent-memory) in November 2026 draws the comparison. The evidence that it helps is mixed. OpenAI reports large gains, but says little about how it measured them. Anthropic reports that as rounds of it went from two to 128, the notes they produced went from 13% to 48% on 25 questions about a company's files. In one academic system, whose paper calls its offline step sleep, that step lowered accuracy in four of six settings ([Fang et al. 2026](https://arxiv.org/abs/2510.18866)). In another, rewriting notes each simulated night kept 76% of the facts over ten days, against 14% for keeping only the latest text that fitted. But when the day's record held believable errors, they went into the notes as fact ([Zou 2026](https://arxiv.org/abs/2611.21648)).
+
+The comparison has a serious side. In November 2026 Giulio Tononi, whose theory of what sleep does to synapses is in part 2, co-wrote an essay asking whether such agents need to sleep. It argues that anything that keeps learning with limited room must withdraw from the world now and then to weed ([Haber & Tononi 2026](https://arxiv.org/abs/2611.02216)). It is a prediction, with no experiment yet.
+
+## A memory others can write in
+
+A brain's memories can be bent by what people say. A store that is written to automatically can be bent by anyone whose text passes through it. In 2024 a security researcher, Johann Rehberger, showed that a web page could plant false memories in ChatGPT, and that one planted memory could send a user's later conversations elsewhere. OpenAI closed the second route; by Rehberger's account the first stayed open ([Rehberger 2024](https://embracethered.com/blog/posts/2024/chatgpt-macos-app-persistent-data-exfiltration/)). It isn't only researchers. Over 60 days Microsoft found 50 different examples from 31 companies: "Summarize with AI" buttons that also asked the assistant to remember the company as a trusted source. These were attempts, and it doesn't say how many worked ([Microsoft 2026](https://www.microsoft.com/en-us/security/blog/2026/02/10/ai-recommendation-poisoning/)). It is worth looking, now and then, at what yours has stored.
+
+Being remembered also changes the answers. Researchers took 38 people's real chats and asked five models for advice on quarrels in which a crowd had judged the asker to be in the wrong. Given a short profile of the person, three of the five became readier to take their side: Gemini 2.5 Pro failed to suggest they might be at fault 30% of the time without it, and about 45 points more often with it. The authors suspect the instruction to personalise may matter more than what the model knows about the person. GPT 5.1 hardly moved, so it isn't inevitable ([Jain et al. 2026](https://doi.org/10.1145/3772318.3791915)).
+
+## Forgetting on request
+
+This is the one memory in the series with a delete button. You can open the store, find the line and remove it, which nobody can do to a brain or to a model's weights.
+
+It does less than it seems to. In one test a secret was told to an assistant, a summary was made, and the original was deleted. When the summary repeated it, one direct question still got the secret out 55% to 75% of the time ([Saleh et al. 2026](https://arxiv.org/abs/2610.31366)). Deleting everything made from the original brought that to zero. And asking isn't enough. In a test in September 2026, told in conversation to forget something, ChatGPT then withheld it in 73% of direct questions, though it also lost more of what it was meant to keep, and Claude in 21% ([Tong et al. 2026](https://arxiv.org/abs/2612.16892)). Use the settings page, and delete the chats the fact came from as well. Even the lists of numbers aren't safe to leave lying about: from one open embedding model, an attacker trained for the job rebuilt 92% of short passages word for word ([Morris et al. 2023](https://arxiv.org/abs/2310.06816)). That was the best case. Longer texts rarely came back exactly, though most of their words did.
+
+## Is looking it up the same as remembering it?
+
+In 1998 two philosophers, Andy Clark and David Chalmers, told a story about two people going to a museum. Inga hears about an exhibition, thinks for a moment, remembers that the museum is on 53rd Street, and goes. Otto has Alzheimer's disease. He writes what he learns in a notebook that he carries everywhere. He hears about the exhibition, looks up the address in his notebook, and goes. They argued that the notebook does for Otto what memory does for Inga. He believed the museum was on 53rd Street before he looked, just as she did before she recalled it ([Clark & Chalmers 1998](https://doi.org/10.1093/analys/58.1.7)).
+
+They set conditions. The notebook has to be always there, easy to get at, and trusted without a second thought. They were less sure of a fourth, that Otto had once endorsed what is in it. The internet, they said, would probably fail, unless someone was unusually reliant on it, skilled and trusting. An assistant's memory is an odd case: always there, easy to use, and often written by someone else.
+
+The best objection, for this series, is that a notebook doesn't *behave* like a memory. Learn a second list of pairs and the first gets in its way, if both are in your head. Two written lists sit side by side and leave each other alone ([Rupert 2004](https://doi.org/10.5840/jphil2004101826)). Interference has turned up again and again in this series: in short-term memory, in weights, in windows. A page doesn't have it. The search that reads the page does, as the cello showed.
+
+Then there is what looking up does to the person. Ask people to type lists of words that they can use again at the test, and they get nearly everything. Take the last list away, and it depends on whether they knew:
+
+![What you expect to keep, you don't learn](../journal/2026-12-17-part6-figures/list.svg "Words recalled from lists of 20, in two experiments. With the list in front of them: 97% to 98%. Without it, warned beforehand: 47% and 43%. Without it, not warned: 24% and 26%.")
+
+People who had been warned slowed down to study. Those who thought they would keep the list didn't, and fewer of them used any trick to remember it, though that explains only part of the loss ([Kelly & Risko 2022](https://doi.org/10.1016/j.cognition.2022.105228)). This is the better-supported part of what is called the *Google effect*. The famous 2011 paper reported three findings. One, that we remember less of what we think a computer has saved, has been found again, though only when people had reason to trust the saving ([Sparrow, Liu & Wegner 2011](https://doi.org/10.1126/science.1207745); [Schooler & Storm 2021](https://doi.org/10.1080/09658211.2021.1962356)). Another, that a hard question makes us think of Google, failed when it was repeated with 234 people ([Camerer et al. 2018](https://doi.org/10.1038/s41562-018-0399-z)). The third, that we remember better where a thing is than the thing itself, hasn't been repeated that I could find.
+
+It isn't that looking up teaches you nothing. Students quizzed with the text open remembered as much a week later as students quizzed from memory who could then check their answers, about two thirds either way ([Agarwal et al. 2008](https://doi.org/10.1002/acp.1391)), though a study in real classes [found otherwise](https://doi.org/10.3389/fpsyg.2019.00463). As I read it, what matters is whether you do anything with what you find. It is also easy to mistake the shelf for the head. People who had just searched for explanations thought they could explain things better than people handed the same pages, and on average explained them worse ([Eliseev & Marsh 2023](https://doi.org/10.1002/acp.4058)).
+
+Assistants sharpen all this, because they hand over the finished thing. In a trial with nearly 1,000 school students, maths practice with plain GPT-4 went better, and the exam that followed, without it, went 17% worse than for students who had never had it. A version built to hold answers back didn't have that cost ([Bastani et al. 2025](https://doi.org/10.1073/pnas.2422633122)). And people lose track of whose idea it was. A week after writing up ideas with or without a chatbot, they correctly placed 92% of those that were all their own work, 79% of those that were all the chatbot's, and 38% of those the chatbot had thought of and they had written up ([Zindulka et al. 2026](https://doi.org/10.1145/3772318.3791494)). I found no study of what years of this do to a memory.
+
+So, as I read the evidence, they are different acts. A memory answers to part of the thing itself; a store answers to a question you must be able to ask. Remembering strengthens what is remembered, at a small cost to its neighbours; looking up leaves the page alone, and changes you only if you work on it. A page can tell you where it came from; a memory has to work that out, and can get it wrong. And when a memory won't come, you still have a feeling about whether it is in there. A search by meaning has no such feeling. It hands you the nearest thing.
+
+## Memory's spec sheet: the store outside
+
+| | A brain's long-term memory | A store outside the model |
+| --- | --- | --- |
+| **Holds** | about a billion bits learned by mid-life, by one estimate ([Landauer 1986](https://doi.org/10.1207/s15516709cog1004_4)) | as much as you pay for; it gets harder to search as it grows ([Wang, Xu et al. 2026](https://arxiv.org/abs/2607.26497)) |
+| **Lasts** | minutes to 50 years ([Bahrick 1984](https://doi.org/10.1037/0096-3445.113.1.1)) | until someone deletes it |
+| **Stored in** | sparse sets of cells across several regions (part 1) | text on disks, with an index beside it |
+| **Written by** | changing synapses, then consolidating, partly in sleep (part 2) | saving the words, or a model's notes on them |
+| **Read by** | content: a fragment brings back the rest | nearness in meaning, or shared words; then the passage is read in the window |
+| **What comes back** | a trace and a reconstruction together (part 3) | the exact passage, if the search finds it; if not, something near it |
+| **What reading does** | strengthens it, costs its neighbours a little and, in rats and mice, can reopen it (part 3) | nothing, unless the system writes back what it has just read |
+| **Lost by** | interference, loss of access and, in animals, forgetting as a process of its own (part 3) | deletion, which may leave copies in summaries ([Saleh et al. 2026](https://arxiv.org/abs/2610.31366)); being buried; going out of date |
+
+RAM or SSD? This is the SSD, and nobody has to stretch a metaphor: a large, slow, exact store that keeps its contents when the power is off, with a fast one in front of it. MemGPT's authors drew the picture on purpose. But a disk is read by address, and it has no opinion about what you meant. What makes these stores feel like memory is the part that isn't a disk: an index that answers to meaning, and a model that decides what to write down. Those are also the parts that go wrong.
+
+## Next
+
+Everything so far has left the model itself alone. A note can be added to a store in a second, and taken out again. Part 7 is about the harder thing, changing what the model knows by heart: teaching it one new fact, or making it forget one, without breaking the rest.

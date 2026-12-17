@@ -1,0 +1,225 @@
+---
+// A flat map of a latent space: 48 words from a real set of word vectors, 256 numbers each, squashed onto a page. Tap a word and
+// lines run to its five true nearest, measured in all 256 dimensions, wherever the flattening has put them. Positions and
+// neighbours are in map-data.ts, written by parts/06-memory-outside-the-model/flat_map.py. Styles are global, scoped under
+// .meanmap, prefixed mm-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="meanmap" data-meanmap>
+	<div class="mm-head">
+		<p class="mm-label">A map of meaning</p>
+		<p class="mm-hint">Tap a word</p>
+	</div>
+	<svg class="mm-map" viewBox="0 0 640 600" role="group" aria-label="48 words placed by meaning. Use the arrow keys to move between words." data-map>
+		<g data-lines></g>
+		<g data-words></g>
+	</svg>
+	<p class="mm-status" role="status" aria-live="polite" data-status></p>
+	<ol class="mm-list" data-list></ol>
+	<p class="mm-caption">{caption ?? 'Forty-eight words from a small set of word vectors, flattened from 256 dimensions to two. The list and the lines use all 256.'}</p>
+</section>
+
+<script>
+	import { WORDS } from './map-data';
+
+	const NS = 'http://www.w3.org/2000/svg';
+	// The vectors know only lower case; places get their capitals back for reading.
+	const PLACES = new Set(['lisbon', 'portugal', 'madrid', 'spain', 'paris', 'france']);
+	const nice = (w: string) => (PLACES.has(w) ? w[0].toUpperCase() + w.slice(1) : w);
+	const el = <K extends keyof SVGElementTagNameMap>(name: K, attrs: Record<string, string | number>) => {
+		const e = document.createElementNS(NS, name);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		return e;
+	};
+	for (const root of document.querySelectorAll<HTMLElement>('[data-meanmap]')) {
+		const q = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('[data-map]');
+		const lines = q<SVGGElement>('[data-lines]');
+		let at = WORDS.findIndex((w) => w.w === 'bank');
+
+		const marks = WORDS.map((w, i) => {
+			const g = el('g', { class: 'mm-word', role: 'button', tabindex: -1, 'aria-label': nice(w.w) });
+			const label = el('text', { x: w.x + 9, y: w.y });
+			label.textContent = nice(w.w);
+			g.append(el('circle', { cx: w.x, cy: w.y, r: 4 }), label);
+			g.addEventListener('keydown', (e) => {
+				const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+				if (!step) return;
+				e.preventDefault();
+				show((i + step + WORDS.length) % WORDS.length);
+				marks[at].focus();
+			});
+			q<SVGGElement>('[data-words]').append(g);
+			return g;
+		});
+		const show = (i: number) => {
+			at = i;
+			const me = WORDS[i];
+			const near = new Set(me.n.map(([j]) => j));
+			marks.forEach((g, j) => {
+				g.setAttribute('class', `mm-word${j === i ? ' mm-on' : near.has(j) ? ' mm-near' : ''}`);
+				g.setAttribute('aria-pressed', String(j === i));
+				g.setAttribute('tabindex', j === i ? '0' : '-1');
+			});
+			lines.replaceChildren(...me.n.map(([j, s]) => el('line', { x1: me.x, y1: me.y, x2: WORDS[j].x, y2: WORDS[j].y, 'stroke-width': (1 + 4 * s).toFixed(2) })));
+			const kept = me.near.filter(Boolean).length;
+			q('[data-status]').textContent = `Nearest to “${nice(me.w)}”, in all 256 dimensions. The flat map keeps ${kept} of the 5 close by.`;
+			q('[data-list]').replaceChildren(
+				...me.n.map(([j, s], k) => {
+					const li = document.createElement('li');
+					const name = document.createElement('span');
+					name.textContent = nice(WORDS[j].w);
+					const bar = document.createElement('i');
+					bar.style.setProperty('--s', String(Math.max(0, s)));
+					const num = document.createElement('b');
+					num.textContent = s.toFixed(2);
+					const far = document.createElement('em');
+					far.textContent = me.near[k] ? '' : 'far on the map';
+					li.append(name, bar, num, far);
+					return li;
+				}),
+			);
+		};
+		// A tap picks the closest word, so small labels are easy to hit on a phone.
+		svg.addEventListener('click', (e) => {
+			const box = svg.getBoundingClientRect();
+			const x = ((e.clientX - box.left) / box.width) * 640;
+			const y = ((e.clientY - box.top) / box.height) * 600;
+			const gap = (w: (typeof WORDS)[number]) => Math.hypot(Math.max(w.x - 8 - x, 0, x - (w.x + 12 + w.w.length * 9)), (y - w.y) * 1.2);
+			show(WORDS.reduce((best, w, i) => (gap(w) < gap(WORDS[best]) ? i : best), 0));
+		});
+		show(at);
+	}
+</script>
+
+<style is:global>
+	.meanmap {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.meanmap .mm-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.meanmap .mm-label {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.meanmap .mm-hint {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--ink-3, #6b6a66);
+	}
+	.meanmap .mm-map {
+		display: block;
+		width: 100%;
+		height: auto;
+		margin-top: 0.75rem;
+		cursor: pointer;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+	}
+	.meanmap .mm-map line {
+		stroke: var(--accent, #1f4ebf);
+		stroke-opacity: 0.35;
+		stroke-linecap: round;
+	}
+	.meanmap .mm-word {
+		outline: none;
+	}
+	.meanmap .mm-word circle {
+		fill: var(--ink-3, #6b6a66);
+	}
+	.meanmap .mm-word text {
+		font-size: 14px;
+		dominant-baseline: central;
+		fill: var(--ink-3, #6b6a66);
+		paint-order: stroke;
+		stroke: var(--paper, #fff);
+		stroke-width: 4px;
+		stroke-linejoin: round;
+		user-select: none;
+	}
+	.meanmap .mm-near circle,
+	.meanmap .mm-near text {
+		fill: var(--ink, #0b0b0b);
+	}
+	.meanmap .mm-on circle,
+	.meanmap .mm-on text {
+		fill: var(--accent, #1f4ebf);
+	}
+	.meanmap .mm-on text {
+		font-weight: 600;
+	}
+	.meanmap .mm-word:focus-visible circle {
+		stroke: var(--accent, #1f4ebf);
+		stroke-width: 3px;
+		stroke-opacity: 0.4;
+	}
+	.meanmap .mm-status {
+		margin: 0.75rem 0 0;
+		font-size: var(--fs-ui, 0.9375rem);
+		line-height: 1.45;
+	}
+	.meanmap .mm-list {
+		margin: 0.5rem 0 0;
+		padding: 0;
+		list-style: none;
+		font-size: var(--fs-small, 0.8125rem);
+	}
+	.meanmap .mm-list li {
+		display: grid;
+		grid-template-columns: 5.5rem 1fr 2.25rem 6rem;
+		align-items: center;
+		gap: 0.625rem;
+		margin: 0;
+		padding: 0.25rem 0;
+	}
+	.meanmap .mm-list i {
+		display: block;
+		height: 4px;
+		border-radius: 2px;
+		background: linear-gradient(to right, var(--accent, #1f4ebf) calc(var(--s) * 100%), var(--wash, #f3f3f1) calc(var(--s) * 100%));
+	}
+	.meanmap .mm-list b {
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+	}
+	.meanmap .mm-list em {
+		font-style: normal;
+		color: var(--ink-3, #6b6a66);
+	}
+	.meanmap .mm-caption {
+		margin: 1rem 0 0;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+	@media (max-width: 560px) {
+		.meanmap .mm-word text {
+			font-size: 20px;
+		}
+		.meanmap .mm-word circle {
+			r: 5px;
+		}
+		.meanmap .mm-status {
+			min-height: 2.9em;
+		}
+	}
+</style>

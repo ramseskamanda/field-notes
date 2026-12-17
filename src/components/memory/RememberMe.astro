@@ -1,0 +1,261 @@
+---
+// A small memory of ten notes about one person. Ask something, and a search by meaning fetches the two nearest notes, as a
+// retrieval system would before a model answers. Tap a note to delete it and see what comes back in its place. Similarities are
+// real ones, computed beforehand from word vectors by parts/06-memory-outside-the-model/remember.py (remember-data.ts).
+// Styles are global, scoped under .remme, prefixed rm-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="remme" data-remme>
+	<div class="rm-head">
+		<p class="rm-label">Remember me</p>
+		<button type="button" class="rm-reset" data-reset hidden>Restore the notes</button>
+	</div>
+	<div class="rm-asks" role="group" aria-label="Ask something" data-asks></div>
+	<p class="rm-sub">Ten saved notes, and how near each is to the question. The two nearest are fetched. Tap a note to delete it.</p>
+	<ul class="rm-notes" data-notes></ul>
+	<p class="rm-status" role="status" aria-live="polite" data-status></p>
+	<p class="rm-caption">{caption ?? 'Real similarities from a small set of word vectors. A toy memory, not any product’s.'}</p>
+</section>
+
+<script>
+	import { ASKS, NOTES, SIM } from './remember-data';
+
+	const FETCH = 2;
+	const nice = (t: string) => t.replaceAll("'", '’');
+	const note = (start: string) => NOTES.findIndex((n) => n.startsWith(start));
+	const PEANUTS = note("I'm allergic");
+	const LISBON = note('I live in Lisbon');
+	const OSLO = note('I moved to Oslo');
+	const place = (n: number) => ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'][n];
+	// What to say about the result. Each remark is made only when it is true of what was fetched.
+	const REMARKS: ((got: number[], rank: (i: number) => number) => string)[] = [
+		(got) => (got[0] === note('My dog') ? 'Right. “Pet” and “dog” share no letters, but they are near in meaning.' : 'The dog is gone, so something else comes back.'),
+		(got) => (got[0] === note("I'm afraid") ? 'Useful, and not a word in common: New York is a flight away.' : 'Without the note about flying, nothing here is much help.'),
+		(got) => (got[0] === note('I like short') ? 'Right again: “message” is near “emails”.' : 'Nothing about writing is left, and it still returns two notes.'),
+		(got, rank) =>
+			got.includes(PEANUTS)
+				? 'Now the allergy is fetched.'
+				: rank(PEANUTS) < 0
+					? 'The allergy isn’t there to be found.'
+					: `The allergy came ${place(rank(PEANUTS))}. Nothing tied it closely enough to cooking, so the model would never see it.`,
+		(got) => (got[0] === LISBON ? (got.includes(OSLO) ? 'The old address beats the newer one. Near is not the same as true now.' : 'The old address comes first.') : got[0] === OSLO ? 'With the old note gone, the new one wins.' : 'No address is left, and it still returns two notes.'),
+		(got) => (got[0] === note('I paid off') ? 'The right note. But to this search, “I am in debt” and “I am not in debt” would be almost equally near.' : 'Nothing about debt is left, and it still returns two notes.'),
+		() => 'It was never told. A search by nearness always has a nearest, so it returns something anyway.',
+	];
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-remme]')) {
+		const q = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s)!;
+		const gone = new Set<number>();
+		let ask = 0;
+		const chips = ASKS.map((text, i) => {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.className = 'rm-chip';
+			b.textContent = text;
+			b.addEventListener('click', () => {
+				ask = i;
+				render();
+			});
+			q('[data-asks]').append(b);
+			return b;
+		});
+		const rows = NOTES.map((text, i) => {
+			const li = document.createElement('li');
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.className = 'rm-note';
+			const t = document.createElement('span');
+			t.textContent = nice(text);
+			const bar = document.createElement('i');
+			const num = document.createElement('b');
+			b.append(t, bar, num);
+			b.addEventListener('click', () => {
+				if (!gone.delete(i) && gone.size < NOTES.length - FETCH) gone.add(i);
+				render();
+			});
+			li.append(b);
+			q('[data-notes]').append(li);
+			return { b, bar, num };
+		});
+		const render = () => {
+			const s = SIM[ask];
+			const order = NOTES.map((_, i) => i).filter((i) => !gone.has(i)).sort((a, b) => s[b] - s[a]);
+			const got = order.slice(0, FETCH);
+			chips.forEach((c, i) => c.setAttribute('aria-pressed', String(i === ask)));
+			rows.forEach(({ b, bar, num }, i) => {
+				const k = got.indexOf(i);
+				b.className = `rm-note${gone.has(i) ? ' rm-gone' : k >= 0 ? ' rm-got' : ''}`;
+				bar.style.setProperty('--s', gone.has(i) ? '0' : String(Math.max(0, s[i]) / 0.6));
+				num.textContent = gone.has(i) ? '–' : s[i].toFixed(2).replace('-', '−');
+				b.setAttribute('aria-label', gone.has(i) ? `${nice(NOTES[i])}: deleted. Restore it` : `${nice(NOTES[i])}: ${s[i].toFixed(2)}${k >= 0 ? `, fetched ${place(k)}` : ''}. Delete it`);
+			});
+			q('[data-reset]').hidden = gone.size === 0;
+			q('[data-status]').textContent = REMARKS[ask](got, (i) => order.indexOf(i));
+		};
+		q('[data-reset]').addEventListener('click', () => {
+			gone.clear();
+			render();
+		});
+		render();
+	}
+</script>
+
+<style is:global>
+	.remme {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.remme .rm-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		min-height: 1.75rem;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.remme .rm-label {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.remme .rm-reset {
+		padding: 0;
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--accent, #1f4ebf);
+		background: none;
+		border: 0;
+		cursor: pointer;
+	}
+	.remme .rm-asks {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
+		padding-top: 1.125rem;
+	}
+	.remme .rm-chip {
+		min-height: 2rem;
+		padding: 0.25rem 0.8rem;
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--text, #1b1b19);
+		background: var(--paper, #fff);
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 999px;
+		cursor: pointer;
+		touch-action: manipulation;
+	}
+	.remme .rm-chip:hover,
+	.remme .rm-chip:focus-visible,
+	.remme .rm-chip[aria-pressed='true'] {
+		border-color: var(--accent, #1f4ebf);
+	}
+	.remme .rm-chip[aria-pressed='true'] {
+		color: var(--accent, #1f4ebf);
+	}
+	.remme .rm-sub {
+		margin: 1rem 0 0.5rem;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+	.remme .rm-notes {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.remme .rm-notes li {
+		margin: 0;
+		padding: 0;
+	}
+	.remme .rm-note {
+		display: grid;
+		grid-template-columns: minmax(0, 16rem) 1fr 2.5rem;
+		align-items: center;
+		gap: 0.75rem;
+		width: 100%;
+		min-height: 2.125rem;
+		padding: 0.25rem 0;
+		font: inherit;
+		font-size: var(--fs-ui, 0.9375rem);
+		text-align: left;
+		color: var(--ink-3, #6b6a66);
+		background: none;
+		border: 0;
+		border-bottom: 1px solid var(--wash, #f3f3f1);
+		cursor: pointer;
+		touch-action: manipulation;
+	}
+	.remme .rm-note i {
+		display: block;
+		height: 4px;
+		border-radius: 2px;
+		background: linear-gradient(to right, var(--ink-3, #6b6a66) calc(var(--s) * 100%), var(--wash, #f3f3f1) calc(var(--s) * 100%));
+	}
+	.remme .rm-note b {
+		font-weight: 400;
+		font-size: var(--fs-small, 0.8125rem);
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+	}
+	.remme .rm-got {
+		color: var(--accent, #1f4ebf);
+	}
+	.remme .rm-got span,
+	.remme .rm-got b {
+		font-weight: 500;
+	}
+	.remme .rm-got i {
+		background: linear-gradient(to right, var(--accent, #1f4ebf) calc(var(--s) * 100%), var(--wash, #f3f3f1) calc(var(--s) * 100%));
+	}
+	.remme .rm-gone span {
+		text-decoration: line-through;
+		opacity: 0.6;
+	}
+	.remme .rm-note:hover span {
+		text-decoration: line-through;
+	}
+	.remme .rm-note:focus-visible {
+		outline: 2px solid var(--accent, #1f4ebf);
+		outline-offset: 2px;
+	}
+	.remme .rm-status {
+		min-height: 2.9em;
+		margin: 0.875rem 0 0;
+		font-size: var(--fs-ui, 0.9375rem);
+		line-height: 1.45;
+	}
+	.remme .rm-caption {
+		margin: 0.75rem 0 0;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+	@media (max-width: 560px) {
+		.remme .rm-note {
+			grid-template-columns: minmax(0, 1fr) 3.5rem 2.25rem;
+			gap: 0.5rem;
+			min-height: 2.5rem;
+			font-size: 0.875rem;
+		}
+		.remme .rm-status {
+			min-height: 4.4em;
+		}
+	}
+	@media (hover: none) {
+		.remme .rm-note:not(.rm-gone):hover span {
+			text-decoration: none;
+		}
+	}
+</style>
