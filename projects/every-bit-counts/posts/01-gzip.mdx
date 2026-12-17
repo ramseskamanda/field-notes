@@ -145,7 +145,7 @@ The fastest unzipping I measured ran at 7.95 GB/s on all 12 CPU cores: 3.5% of t
 This is why lossless compression of weights is a storage trick, not a speed trick:
 
 - **DFloat11's speedups are against something slower.** It decodes its Huffman-coded exponents on an NVIDIA GPU, and its gains are measured against moving the weights in from the CPU, for models too big for the GPU's memory. Its own paper notes it adds latency when the model already fits.
-- **Unpacking inside the arithmetic is the only way to gain speed.** A code decoded inside the matrix multiply itself, like the fixed 12-bit format [NF12](https://neurips.cc/virtual/2026/poster/153072), can turn fewer bytes into speed. Even then, the ceiling is $16 / 10.5 \approx 1.5\times$, and NF12 reports 1.21× on NVIDIA GPUs.
+- **Unpacking inside the arithmetic is the only way to gain speed.** A code decoded inside the matrix multiply itself, like the fixed 12-bit format [NF12](https://neurips.cc/virtual/2026/poster/153072), can turn fewer bytes into speed. Even then, the ceiling is $16 / 10.5 \approx 1.5\times$, and NF12 reports up to 1.21× on NVIDIA GPUs.
 - **On Apple's GPU, such decoders are only just appearing.** One library says it supports NF12 there, and a port of DFloat11's decoder is in early testing; I haven't tried either.
 
 <details>
@@ -180,8 +180,8 @@ The papers' central claims reproduced:
 Their headline sizes, which I had set as targets, did not quite: my codes came out *smaller* every time.
 
 - **DFloat11** reports 10.81 to 11.12 bits per weight on other models; my version of its idea reached 10.65 to 10.67.
-- **ZipNN's** exponent split with zstd reports 11.01 bits on a Llama model; mine reached 10.66 to 10.69, just outside the 0.3-bit margin I had allowed.
-- **An [independent study](https://github.com/ArnauFerma/bf16-exponent-compression) of Qwen3-0.6B** matched me on two of three numbers within 0.004 bits, and missed the third by 0.057 against a 0.05 margin. It measured the post-trained model, mine is the Base one, and training moves the weights a little.
+- **ZipNN's** exponent split with zstd reports 68.8% of the original size on a Llama model, which is 11.01 bits; mine reached 10.66 to 10.69, just outside the 0.3-bit margin I had allowed.
+- **An [independent study](https://github.com/WeightLab/bf16-exponent-compression) of Qwen3-0.6B** matched me on two of three numbers within 0.004 bits, and missed the third by 0.057 against a 0.05 margin. It measured the post-trained model, mine is the Base one, and training moves the weights a little.
 
 None of them measured these exact models in these exact formats. DFloat11's format also carries indexes that let a GPU decode in parallel, which mine doesn't need. I report all three as misses, as I said I would.
 
@@ -198,3 +198,5 @@ None of them measured these exact models in these exact formats. DFloat11's form
 A MacBook Pro (Apple M4 Pro, 24 GB). Python 3.14.6 with its own zlib, bz2, lzma and zstd, plus Homebrew's libzstd 1.6.0 for timing zstd; MLX 0.32.5 and mlx-lm 0.32.2. Qwen3-1.7B-Base at revision `ea980cb0`, Qwen3-0.6B-Base at `da87bfb6`, Qwen3-8B at `b968826d`; MMLU (`cais/mmlu`) at `c30699e8`. Intervals: 10,000 bootstrap resamples over questions, seed 0.
 
 **Next, in part 2:** rounding. Sixteen bits down to four, and what it costs in accuracy.
+
+*Corrected 13 December 2026: NF12's speedup is "up to" 1.21×, as its abstract says; ZipNN's figure is given as its paper states it; and a link was updated.*

@@ -12,11 +12,11 @@ import SnapToGrid from '../site/src/components/SnapToGrid.astro';
 
 *Every Bit Counts, part 2. December 2026.*
 
-**Short answer: four, and not three.** Rounded to 4 bits per weight, a 3.44 GB language model shrinks to 0.97 GB, writes 2.9 times as many words a second on my laptop, and loses 2.8 points on a test it scores 61.1% on. At 3 bits it loses 27 points; at 2 it is guessing. What decides it most is how many weights share a scale. And on the way I found one weight, out of 1.7 billion, that leaves the model close to guessing when set to zero.
+**Short answer: four, and not three, when all you do is round.** Rounded to 4 bits per weight, a 3.44 GB language model shrinks to 0.97 GB, writes 2.9 times as many words a second on my laptop, and loses 2.8 points on a test it scores 61.1% on. At 3 bits it loses 27 points; at 2 it is guessing. What decides it most is how many weights share a scale. And on the way I found one weight, out of 1.7 billion, that leaves the model close to guessing when set to zero.
 
 ## Changing the weights a little
 
-[Part 1](./01-gzip.mdx) asked whether a model file can be zipped. It can, by about a third, and no further: most of each 16-bit weight is noise, and noise doesn't compress. To go further, the weights themselves have to change. The simplest change is to round them: keep each weight only roughly, with fewer bits, and accept a small error in every one.
+[Part 1](./01-gzip.mdx) asked whether a model file can be zipped. It can, by about a third, and no further: most of each 16-bit weight is noise, and noise doesn't compress. To go further, the weights themselves have to change. The simplest change is to round them: keep each weight only roughly, with fewer bits, and accept a small error in every one. That is all this part does: no calibration data, and no retraining. Methods that choose each rounding with some data in hand ([GPTQ](https://arxiv.org/abs/2210.17323), [AWQ](https://arxiv.org/abs/2306.00978)), or that train with the rounding in place, are known to hold up at fewer bits. The numbers below are for plain rounding.
 
 The question is how small "small" can be. A weight rounded to 8 bits is off by at most 0.2% of its group's range. At 4 bits, by up to 3.3%; at 2 bits, by up to 17%. Somewhere in between, the model stops working.
 
@@ -163,7 +163,7 @@ MLX at batch 1, as in Part 1: the same 128-token prompt, then 256 generated toke
 
 ## Why do some weights matter more?
 
-Rounding moves every weight a little. Does it matter which ones? In 2024, [Yu et al.](https://arxiv.org/abs/2411.07191) found that large language models carry a handful of *super weights*: single numbers, in the down-projection of an early layer, without which the model collapses. They are the source of the [massive activations](https://arxiv.org/abs/2402.17762) earlier work had found: a few values inside the model, far larger than all the rest, that appear on the first word and stay.
+Rounding moves every weight a little. Does it matter which ones? In 2024, [Yu et al.](https://arxiv.org/abs/2411.07191) found that large language models carry a handful of *super weights*: single numbers, in the down-projection of an early layer, without which the model collapses. They appear to be the source of the [massive activations](https://arxiv.org/abs/2402.17762) earlier work had found: a few values inside the model, far larger than all the rest, that appear on the first word and stay.
 
 I looked for Qwen3-1.7B-Base's with one prompt, as their recipe says: run a sentence through, find the layer whose output spikes, and find the weight that writes the spike. There was one. In layer 2's down-projection, the weight at row 1,793, column 1,821, equal to −0.820, writes 99.8% of an output of 11,712 on the first word: 225 times the largest output of a typical layer. From there, a value of 11,776 rides in the same position of the model's working state through layer 26.
 
@@ -171,7 +171,7 @@ I looked for Qwen3-1.7B-Base's with one prompt, as their recipe says: run a sent
 
 **Set that one weight to zero, and accuracy falls from 59.2% to 28.9%** on the practice questions, near chance. Set the 1,000 next-largest weights of the same matrix to zero instead, and it falls by 0.4 points.
 
-I had predicted it wouldn't collapse. An [independent write-up](https://github.com/fanpu/linear-attn/blob/main/art/to-scale/README.md) had found this weight before me and measured only a doubling of the model's perplexity, a smoother measure of how well it predicts text. On questions with four answers, that doubling is the difference between knowing and guessing.
+I had predicted it wouldn't collapse. An [independent write-up](https://github.com/fanpu/linear-attn/blob/main/art/to-scale/README.md) had found this weight before me and measured, on this Base model, only a doubling of its perplexity, a smoother measure of how well it predicts text. On questions with four answers, that doubling is the difference between knowing and guessing.
 
 The 0.6B model is different. Its spike is written by a committee of six weights of about the same size, all in one row of the same layer. Zeroing all six drops it to 26.3%, near chance. Zeroing only the one the recipe picks *raised* its accuracy by 1.7 points (0.5 to 3.0): with five others writing the same spike, one member barely matters.
 
@@ -196,7 +196,7 @@ Two experiments followed from that:
 **[An Empirical Study of Qwen3 Quantization](https://arxiv.org/abs/2505.02214)** rounds each row of each matrix on its own, with no groups, and reports that at 4 bits this costs Qwen3-1.7B-Base 8.5 points of MMLU. Its 8-bit and 2-bit numbers reproduced here; its 4-bit number did not:
 
 - **The 1.7B lost 18.8 points at 4 bits, not 8.5.** The study asked with five worked examples per question; I ask with none.
-- **The 0.6B lost less, not more:** 8.1 points, against the study's claim that the smaller model suffers about twice as much.
+- **The 0.6B lost less, not more:** 8.1 points, against the study's own table, where the smaller model loses about twice as much.
 
 Most of the extra loss is one letter. The rounded 1.7B answers "A" to **68% of the questions**, against 20% unrounded. Removing a fixed lean toward each letter (fitted on the same questions, so this flatters it) lifts it from 42.2% to 51.9%. MLX's 3-bit model does the same, answering "A" 84% of the time: its knowledge is damaged, but much of its loss is the answer collapsing onto one letter. Five worked examples probably anchor a model against that, and a question with none doesn't; checking it would need new runs, which I didn't plan. It isn't the super weight: putting it back unrounded changed nothing.
 
@@ -229,6 +229,7 @@ Four of the misses say as much about my thresholds as about the models, and I re
 
 ## Caveats
 
+- **Plain rounding only.** Every result here rounds each weight to its nearest level, with no calibration data and no retraining. Calibrated methods such as GPTQ and AWQ lose less at 3 and 4 bits, so the cliff between them is plain rounding's, not a law.
 - **One family of models, one test.** Qwen3's small models are heavily trained, and [heavily trained models are more fragile under rounding](https://arxiv.org/abs/2411.04330). Other families may bend later.
 - **No worked examples.** The scoreboard asks 0-shot. That probably makes low-bit models look worse than they would with examples, through the collapse onto one letter; I haven't tested it.
 - **The practice questions are few.** With 1,531 of them, intervals are 2 to 3 points wide; the headline numbers are on the 14,042 test questions.
@@ -239,3 +240,5 @@ Four of the misses say as much about my thresholds as about the models, and I re
 A MacBook Pro (Apple M4 Pro, 24 GB). MLX 0.32.5 and mlx-lm 0.32.2. Qwen3-1.7B-Base at revision `ea980cb0`, Qwen3-0.6B-Base at `da87bfb6`; MMLU (`cais/mmlu`) at `c30699e8`. Intervals: 10,000 bootstrap resamples over questions, seed 0, paired between settings.
 
 **Next, in part 3:** weights that aren't stored at all, but grown from a seed.
+
+*Corrected 13 December 2026: the post now says throughout that it measures plain rounding, with no calibration data and no retraining; the comparison with the Qwen3 study quotes its table rather than a claim it doesn't make; and the link between super weights and massive activations is stated as the paper states it.*
