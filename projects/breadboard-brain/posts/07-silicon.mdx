@@ -1,6 +1,6 @@
 ---
 title: "Shrank: the neuron as it would be made"
-description: "Part 6's three transistor neurons, drawn as the layers of a real chip, checked against the factory's rules and simulated again with everything the drawing adds. Why a neuron is mostly capacitor, why six transistors can take more room than nine hundred, what a thousand times faster buys, and how all of it compares with a neuron in the brain."
+description: "Part 6's three transistor neurons, drawn as the layers of a real chip, checked against the factory's rules and simulated again with everything the drawing adds. Why a neuron is mostly capacitor, why six transistors can take more room than nine hundred, what a thousand times faster buys, what a working processor would still need, and how all of it compares with a neuron in the brain."
 date: 2026-12-17
 part: 7
 draft: false
@@ -14,7 +14,7 @@ import LayoutViewer from '../site/src/components/LayoutViewer.astro';
 
 *Breadboard Brain, part 7. December 2026.*
 
-**Short version:** [part 6](./06-analog.mdx) built part 1's neuron from a few dozen transistors, but only as a list of parts and wires. This part draws it: every shape on every layer of a chip, on SkyWater's open SKY130 process, small enough to fit on Tiny Tapeout's shared chips. Three neurons are drawn: Carver Mead's axon-hillock, which is the simplest; part 6's closest copy of part 1's neuron; and Pavlov's neuron, which learns. Each is checked against the factory's rules and against its circuit, then simulated again with the unwanted capacitance that the drawing itself adds. All three work, though two of them had to be drawn more than once. What takes the room is a surprise: two thirds to four fifths of each neuron is capacitor, because these neurons are slow, and slowness needs somewhere to keep its charge. The simplest one can also be drawn in half the area or, on paper, made about 1,000 times faster and far smaller. Along the way, one drawing kept every rule, matched its circuit exactly, and never fired a proper spike, because of one stray capacitance 3,600 times smaller than its membrane's. And beside a neuron in your cortex, the simplest one here takes more room, seen from above, and has no synapses.
+**Short version:** [part 6](./06-analog.mdx) built part 1's neuron from a few dozen transistors, but only as a list of parts and wires. This part draws it: every shape on every layer of a chip, on SkyWater's open SKY130 process, small enough to fit on Tiny Tapeout's shared chips. Three neurons are drawn: Carver Mead's axon-hillock, which is the simplest; part 6's closest copy of part 1's neuron; and Pavlov's neuron, which learns. Each is checked against the factory's rules and against its circuit, then simulated again with the unwanted capacitance that the drawing itself adds. All three work, though two of them had to be drawn more than once. What takes the room is a surprise: two thirds to four fifths of each neuron is capacitor, because these neurons are slow, and slowness needs somewhere to keep its charge. The simplest one can also be drawn in half the area or, on paper, made about 1,000 times faster and far smaller. Along the way, one drawing kept every rule, matched its circuit exactly, and never fired a proper spike, because of one stray capacitance 3,600 times smaller than its membrane's. Turning them into a processor would take thousands of synapses, and the trouble there is memory: on a real chip of analog neurons, the neurons themselves take half a percent of the area. And beside a neuron in your cortex, the simplest one here takes more room, seen from above, and has no synapses.
 
 **How to read this post.** The text tells the story in plain words; you don't need any electronics or maths to follow it. The equations, the part values and the measured numbers sit in blocks marked *Technical*, closed by default.
 
@@ -84,7 +84,7 @@ The first check is a spelling checker: it knows if every word is allowed, not if
 
 ## What a drawing adds
 
-Any two pieces of metal near each other form a small capacitor, whether you want one or not. A drawn neuron is full of them: wires over wires, wires beside wires, plates over silicon. Each is tiny, a few thousandths of the membrane's or less, but none of them was in the circuit.
+Any two pieces of metal near each other form a small capacitor, whether you want one or not. A drawn neuron is full of them. Each is tiny, a few thousandths of the membrane's or less, but none of them was in the circuit.
 
 Two wires matter in the axon-hillock: the membrane and the output. Any stray capacitance between them adds to the feedback capacitor, which sets the firing rate. From the drawing I predicted that the neuron would fire 0.40% slower. Simulated as drawn, it fires 0.47% slower.
 
@@ -141,9 +141,9 @@ A transistor's gate would hold about four times as much per area as these plates
 
 ### Why six transistors take more room than nine hundred
 
-While drawing this, one comparison kept bothering me. The axon-hillock has six transistors and is 56 µm wide. An adder, the circuit in every processor that adds two 32-bit numbers, has hundreds of transistors, and on a modern chip it fits in a few micrometres. How can six be so much bigger than hundreds?
+While drawing this, one comparison kept bothering me. The axon-hillock has six transistors and is 56 µm wide. An adder, the circuit in every processor that adds two 32-bit numbers, has hundreds of transistors, and on a modern chip it fits in a few micrometres. How can six be so much bigger?
 
-The process is part of it, but not the main part. In the same SKY130 process, a simple 32-bit adder is about 900 transistors in about 640 µm², before its wiring is counted. That's a third of the axon-hillock.
+The process is only part of it. In the same SKY130 process, a simple 32-bit adder is about 900 transistors in about 640 µm², before its wiring is counted. That's a third of the axon-hillock.
 
 The main difference is what each has to store. An adder stores nothing. Its transistors are fully on or fully off, and they keep pushing every wire of the answer up or down for as long as the inputs stay. When a processor has to remember a number, it uses loops of transistors that keep each other in place, like part 5's registers. The neuron's "answer so far" is a pile of charge, gathered over the best part of a second, and the pile needs room.
 
@@ -165,7 +165,7 @@ My first drawing of it kept every rule, and the comparison said it was the right
 
 The culprit was a stray capacitance of 1.4 femtofarads, between two wires that happened to run side by side. A femtofarad is a tiny thing: the membrane's capacitor holds 5,000 of them. But one of those two wires carries the start of the spike, and at that moment it is held up by a few tens of picoamps, hardly anything. The other wire drops sharply as the spike begins. Through that tiny capacitance it dragged the first one down with it, and the spike cut itself short.
 
-Moving the wires apart fixed it, and the second drawing passed. While looking for the culprit, though, I had seen how little it took: a tenth of a femtofarad between those wires was enough to spoil the spike. I wrote that down as something to fix in the next part. Then a review of the design asked the question I hadn't: where did that weakness come from, and why did no check catch it?
+Moving the wires apart fixed it, and the second drawing passed. While looking for the culprit, though, I had seen how little it took: a tenth of a femtofarad between those wires was enough to spoil the spike. I wrote that down as something to fix later. Then a review of the design asked the question I hadn't: where did that weakness come from, and why did no check catch it?
 
 <Aside kind="plain">
 I had put it there myself, in part 6. To save energy, part 6 limited the neuron's output stages to a trickle of current. That cut the cost of a spike tenfold, and the checks on its rate, its timing and its leak still passed. But the neuron had quietly become more than ten times easier to upset, and no check asked how much it could take.
@@ -226,7 +226,7 @@ The fix was three small switches that park those wires near the memory's own vol
 | The factory's rules | 0 errors | 0 errors |
 | Against the circuit | all 129 devices match | all |
 
-Trial 22 is a strict test of a drawing, but not of a chip. Two real copies of this neuron would differ by far more than 0.13%.
+Two real copies of this neuron would differ by far more than trial 22's 0.13%.
 
 One weakness remains from part 6. Left alone for ten minutes, the weight still creeps up by 58%, as the memory's voltage slowly leaks away. Expect more on a real chip: the capacitor itself must leak a little too, the kit's model leaves that out, and I found no published figure for it.
 
@@ -243,9 +243,7 @@ One weakness remains from part 6. Left alone for ten minutes, the weight still c
 
 ## How small can it go?
 
-If the capacitors are the neuron, there are two ways to shrink it: smaller capacitors, or a better use of the room under them.
-
-The axon-hillock allows both. Its feedback capacitor sets the pace, but its membrane is about twice as large as it needs to be, so half of it can go. And SKY130 lets transistors sit underneath a capacitor, which uses only the upper metals. So I drew it again, with half the membrane, and with all six transistors under one of the plates.
+The axon-hillock can shrink in two ways. Its feedback capacitor sets the pace, but its membrane is about twice as large as it needs to be, so half of it can go. And SKY130 lets transistors sit underneath a capacitor, which uses only the upper metals. So I drew it again, with half the membrane, and with all six transistors under one of the plates.
 
 ![The axon-hillock drawn twice](../journal/2026-12-17-post/compact.png "The same neuron drawn twice, to one scale. The compact one has half the membrane, and its transistors are underneath the middle capacitor. Below: the two fire together, but the compact one's membrane swings much further.")
 
@@ -285,7 +283,7 @@ Speed makes each spike cheaper, too, though not in the way I expected. The neuro
 
 Both ideas have been made. BrainScaleS-2, a chip from Heidelberg, runs its neurons about 1,000 times faster than the brain's, so that a day of a network's life takes a minute and a half. And Sourikopoulos and colleagues, in Lille, built a neuron of 35 µm² with a membrane of 4 fF, firing up to 26,000 times a second. Even there, they report, capacitors take 65% of the area.
 
-The catch is that such a neuron can't listen to a voice or feel a touch. To it, one spoken word lasts several minutes. Part 6's neurons run at the pace of the world because they were meant to.
+The catch is that such a neuron can't listen to a voice or feel a touch. To it, one spoken word lasts several minutes.
 
 Here are the neurons of this part among published ones.
 
@@ -313,7 +311,7 @@ A finer process helps mainly if the capacitors shrink with it. ROLLS, a chip fro
 - **The area** is the box round the six transistors in the compact drawing, 9.38 × 12.52 µm, with the small capacitor on top of it.
 - **The same neuron with 1,000 times the current,** capacitors unchanged, reaches 901 to 935 times, at the same cost per spike. So it is the speed that saves energy, not the size.
 - **Published neurons:** ROLLS 918 µm² at 180 nm ([Qiao et al. 2015](https://doi.org/10.3389/fnins.2015.00141)); BrainScaleS-2 about 2,575 µm² at 65 nm ([Billaudelle et al. 2022](https://arxiv.org/abs/2209.09280)); 200 and 35 µm² at 65 nm, measured chips with membranes of 50 and 4 fF, the second at 4 fJ per spike ([Sourikopoulos et al. 2017](https://doi.org/10.3389/fnins.2017.00123), where a figure's caption gives the first as 300). Qiao & Indiveri's 28 nm neuron is a design that was simulated: about 20 µm² of circuit under capacitors that would need about 50.
-- **Digital chips:** TrueNorth, 0.095 mm² for 256 neurons at 28 nm, and Loihi, 0.4 mm² for up to 1,024 at 14 nm, both from Table II of [Frenkel et al.](https://arxiv.org/abs/2106.01288)
+- **Digital chips:** TrueNorth, 0.095 mm² for 256 neurons at 28 nm, and Loihi, 0.4 mm² for up to 1,024 at 14 nm, both from Table IV of [Frenkel et al.](https://arxiv.org/abs/2106.01288)
 
 </Details>
 
@@ -321,16 +319,44 @@ A finer process helps mainly if the capacitors shrink with it. ROLLS, a chip fro
 
 Tiny Tapeout checks every design before accepting it. I ran those checks here on the final drawing of each neuron, set in a bare tile, and all of them pass, 19 of 19.
 
-So the drawings are legal. They are not yet a chip you could use. Nothing here brings a picoamp in from outside or carries a spike out, and nothing on the chip makes the fixed voltages that set each neuron's currents. Pavlov's neuron alone needs twelve of those, and a tile has six analog pins.
-
-And some things no simulation here can show:
+So the drawings are legal. They are not yet a chip you could use: nothing brings a picoamp in or carries a spike out, and Pavlov's neuron alone needs twelve fixed voltages from outside, where a tile has six analog pins. And some things no simulation here can show:
 
 - **Neighbours matter.** How close a transistor sits to the edge of the patch of silicon it's built in, its *well*, changes its threshold. In one published process the shift reaches 100 mV, which in these neurons would change a current more than tenfold. SKY130's models know nothing about it. So the drawing follows the trade's rules of thumb where it can: transistors that must match share a centre, with dummies at their ends, equally far from the edges. One matched pair is only about 1 µm from them, closer than the rules of thumb ask.
-- **Chips differ, and warm up.** The kit lets its capacitors come out 10% larger or smaller, and every rate moves with them. On fixed voltages, at twice its smallest input, the DPI neuron's circuit goes silent at one of the five process corners (the extremes a factory promises to stay between), and at 70 °C. The axon-hillock works at all five, and fires 16% slower at 70 °C. Real chips adjust those voltages to suit. I haven't tried Pavlov's neuron at any of this.
+- **Chips differ, and warm up.** The kit lets its capacitors come out 10% larger or smaller, and every rate moves with them. On fixed voltages, at twice its smallest input, the DPI neuron's circuit goes silent at one of the five process corners (the extremes a factory promises to stay between), and at 70 °C. The axon-hillock works at all five, and fires 16% slower at 70 °C. I haven't tried Pavlov's neuron at any of this.
 
 <Details summary="On another process">
 
 IHP's open 130 nm process, in Germany, is the other one Tiny Tapeout offers at this size. Its thin transistors run at 1.2 V, not 1.8 V, and the version Tiny Tapeout uses by default has no layer for this kind of capacitor. These circuits would have to be designed again for it, not just redrawn.
+
+</Details>
+
+## What a processor would need
+
+All of this makes neurons. It doesn't make a chip that does anything with them. Suppose you wanted one that reads handwritten digits, the usual first test. Five things are missing.
+
+1. **A way in, and out.** A picture has to become spikes: a train of them for each bright pixel, say. Some cameras make spikes by themselves, whenever the light on a pixel changes. At the other end, something has to count which neuron fires most.
+2. **Synapses, by the thousand.** The simplest network for the job joins every pixel to ten neurons, one for each digit. With pictures of 28 × 28 pixels that is 7,840 synapses for ten neurons. Each one turns an arriving spike into a small push of current, as large as its weight says, so each has a weight to remember. Such a network gets about 88 digits in 100 right.
+3. **Wiring.** A wire for every pair of neurons would never fit. Chips send a spike as an *address*, the number of the neuron that fired, over one shared set of wires. At the far end, the address is turned back into a pulse on the right synapses. A wire is so much faster than a neuron that thousands can take turns on it.
+4. **Neurons that hold still.** With its threshold at a fixed voltage, the smallest input that fires my DPI neuron varies 600-fold, between the extremes a factory allows and from 0 to 50 °C. A small extra circuit, which copies the neuron's own switching point, holds it within about 20% in simulation.
+5. **Training.** The weights have to come from somewhere, and no two neurons on the chip agree. One answer is to train with the chip in the loop: show it a picture, read what its neurons really did, and adjust. BrainScaleS-2 learned to read digits that way, with 246 analog neurons between picture and answer and about 65,000 weights, and got 97.6% of them right. Its neurons all differed, and the training made up for it.
+
+Real chips have solved four of these, in one way or another. The second, the synapses, decides how big the chip is.
+
+![Where a neuromorphic chip's area goes, and the room its memory needs](../journal/2026-12-17-post/processor.png "Top: how ROLLS, the Zurich chip, spends its area. The thin red line is its neurons. Bottom: the room that 7,840 weights would take as three kinds of memory, with NVIDIA's chip drawn as a square for scale. They don't remember equally well. The capacitor holds any value, but for minutes. A learning synapse on ROLLS ends up at one of two values, and TrueNorth keeps single bits, so both would need more of them for the same job. TrueNorth is also made in a much finer process.")
+
+Built like Pavlov's memory, those 7,840 weights would cover half of one of the largest chips made, and drift by more than half in ten minutes. ROLLS makes a learning synapse 200 times smaller by asking less of it: in the long run its weight only has to be one of two values, and a circuit keeps nudging it back to the nearer one. The other half of its synapses don't learn, and each holds one of four preset strengths. Even so, synapses take 65% of that chip, and its neurons half a percent.
+
+Digital memory is far smaller, and many chips use it, BrainScaleS-2 among them. But a cell of it holds one bit, so a finer weight takes several, and it forgets when the power goes off.
+
+So the neuron is the small part. What a brain-like chip needs is thousands of small memories for every neuron: each finer than a single bit, right where it is used, and keeping its value by itself. The brain comes much closer to that.
+
+<Details summary="The numbers behind this section">
+
+- **One layer on digits:** 784 pixels × 10 neurons. LeCun and colleagues report 12% errors for such a network, with ordinary numbers as its weights ([LeCun et al. 1998](https://doi.org/10.1109/5.726791)).
+- **With the chip in the loop:** 97.6 ± 0.1%, with 256 inputs (the pictures cut down to 16 × 16), 246 neurons and ten outputs, which is 65,436 weights of 6 bits and a sign, kept in digital memory beside each synapse ([Cramer et al. 2022](https://doi.org/10.1073/pnas.2109194119)). When they added spread to the neurons on purpose, learning was hardly affected up to 30%.
+- **Cameras that make spikes:** for example [Lichtsteiner et al. 2008](https://doi.org/10.1109/JSSC.2007.914337). **Spikes as addresses:** [Boahen 2000](https://doi.org/10.1109/82.842110).
+- **One weight's area:** 53,772 µm² as Pavlov's capacitor cells alone, so 422 mm² for 7,840; 252 µm² as a whole learning synapse on ROLLS, 2.0 mm²; 1.45 µm² on TrueNorth, its core's area over its 65,536 single-bit synapses, 0.01 mm². ROLLS's shares are from its Table 1, and its other synapses' four strengths from section 2.2.3 ([Qiao et al. 2015](https://doi.org/10.3389/fnins.2015.00141)); TrueNorth's numbers from Table IV of [Frenkel et al.](https://arxiv.org/abs/2106.01288); the H100's 814 mm² from NVIDIA.
+- **The threshold:** in eleven cases, the five process corners at 27 °C and others from 0 to 50 °C, the smallest input ran from 0.07 to 44 nA with the threshold fixed at 0.751 V, and from 1.39 to 1.85 nA with the extra circuit: eleven transistors and 1 pF, which settle at a fixed ratio above the neuron's own switching point. At 70 °C it loses about half. It was simulated with this part's neuron and ideal currents, not drawn, and not with mismatched transistors.
 
 </Details>
 
@@ -346,7 +372,7 @@ Seen from above, that is less room than the axon-hillock takes. And cortex has d
 
 Each of them has thousands of synapses, every one with a strength of its own. The axon-hillock has none. Pavlov's neuron has one that learns, and seen from above its memory alone takes the room of 34 to 92 human neurons.
 
-Some of that gap is only speed. At the pace of a real cell, the DPI neuron's membrane could be five to seven times smaller. Some of it is materials: for each volt, a cell's membrane stores between two and five times as much charge per area as SKY130's capacitor does, though the chip's plates can take far more volts. And a lot of it is folding. A cell wraps its membrane through three dimensions, where a chip lays its plates out flat.
+Some of that gap is only speed: at the pace of a real cell, the DPI neuron's membrane could be five to seven times smaller. Some is materials: for each volt, a cell's membrane stores between two and five times as much charge per area as SKY130's capacitor, though the chip's plates can take far more volts. And a lot is folding: a cell wraps its membrane through three dimensions, where a chip lays its plates out flat.
 
 <Details summary="Where the sizes come from">
 
@@ -376,7 +402,7 @@ Part 1's recipe card turned each term of a neuron model into a part. From now on
 | learning weight | the synapse's size, at least 26 different ones | a capacitor charged through a switch | a register, updated each tick | a current stored on a 100 pF capacitor, in a second DPI |
 | time | real time | real time | a clock, 10,240 ticks a second | real time |
 
-The row that stands out is the weight. The brain keeps one synapse's strength in the size of a contact that covers, on average, less than a tenth of a square micrometre. This chip needs more than 50,000 square micrometres for one, and ten minutes later it has drifted by more than half. Chips that must remember for longer don't use a bare capacitor; part 6 says what they do instead.
+The row that stands out is, again, the weight. The brain keeps one synapse's strength in the size of a contact that covers, on average, less than a tenth of a square micrometre. Pavlov's neuron needs more than 50,000 for one.
 
 <Details summary="The brain's column, with its sources">
 
@@ -394,27 +420,30 @@ Each number was read in its source, some only in the paper's summary.
 
 ## How I checked all this
 
-The spec was frozen before anything was drawn. It has been amended seven times since, each time in writing, with the reason. Most of its checks passed. These didn't at first, or changed:
+The spec was frozen before anything was drawn. It has been amended eight times since, each time in writing, with the reason. Most of its checks passed. These didn't at first, or changed:
 
-- **The tool's double count is left out of every result above.** I decided that after the first prediction, which showed that the tool's own number would fail, and before any drawn neuron was simulated. On the tool's numbers the DPI neuron still passes, but the axon-hillock would fail, 4.5% slow against a limit of 3%, and so would Pavlov's trial 22, short of its level by 0.03% of the weight's range.
+- **The tool's double count is left out of every result above.** I decided that after the first prediction showed that the tool's own number would fail, and before any drawn neuron was simulated. On the tool's numbers the DPI neuron still passes; the axon-hillock and Pavlov's trial 22 would not.
 - **Pavlov's first drawing failed** on trial 22, and that stays on the record. The spec allowed two. The second, which also has the three parking switches, passed.
-- **One rule changed after I had seen a result it affects.** The level for trial 22 was first set with an outdated full weight, the same slip that part 6's post now corrects. Setting it properly made the circuit pass, and the first drawing still failed.
+- **One rule changed after I had seen a result it affects.** The level for trial 22 was first set with an outdated full weight, the slip that part 6's post now corrects. Setting it properly made the circuit pass, and the first drawing still failed.
 - **The DPI neuron was redesigned after it had passed,** because of the review. Its new check, 1 fF, was written before the new neuron was drawn, though simulations had already shown the new circuit surviving ten times that.
-- **A check once printed "pass" when it should have stopped.** The first ten-minute test of the drawn memory reported no drift at all. The simulator had failed to find its starting point and had begun with the capacitor empty, at 0 V instead of 0.95 V. The drawn neuron's own trials gave it away, since they do drift. The check now refuses a run that doesn't start where it should.
+- **A check once printed "pass" when it should have stopped.** The first ten-minute test of the drawn memory reported no drift at all, because the simulator had quietly started with the capacitor empty. The check now refuses a run that doesn't start where it should.
 
-Some smaller things I'd flag:
+And two things I'd flag:
 
-- **The predictions came first,** committed before each run they predict. Most landed: the axon-hillock's slowdown, the compact one's area and swing, the DPI neuron's time constant, the start of trial 22 in the second drawing. The two that mattered most didn't. I predicted that the first DPI drawing would fire one to two percent slower, and it never fired. I predicted that Pavlov's first drawing would fire on trial 22, and it stayed silent. Smaller misses: the DPI neuron's rest after a spike grew by 1.2%, not 2.2%, unexplained; its spike reaches 1.30 V, not the 1.45 V I had said, because its output wire runs beside one that falls; and the first fast neuron missed by 30%.
+- **The predictions came first,** committed before each run. Most landed. The two that mattered most didn't: I predicted that the first DPI drawing would fire one to two percent slower, and it never fired; and that Pavlov's first drawing would fire on trial 22, and it stayed silent. Smaller misses: the DPI neuron's rest after a spike grew by 1.2%, not 2.2%, unexplained; its spike reaches 1.30 V, not 1.45; and the first fast neuron missed by 30%.
 - **The models aren't the last word.** SkyWater's kit carries two sets of the same transistor models, a few millivolts apart. I used part 6's. With the other, the DPI neuron stays silent just above its smallest input and fires 11 to 24% slower at larger ones. A real chip could sit that far from either.
 
 ## What's next
 
-The next part gives these neurons a chip of their own, and something to do on it.
+The next part goes after the memory: devices that remember by changing, not by holding a charge.
 
 ## Sources
 
 - **Silicon neurons:** Mead 1989, *Analog VLSI and Neural Systems*, Addison-Wesley. Chicca, Stefanini, Bartolozzi & Indiveri 2014, ["Neuromorphic electronic circuits for building autonomous cognitive systems", *Proc. IEEE* 102(9):1367–1388](https://doi.org/10.1109/JPROC.2014.2313954). Qiao et al. 2015, ["A reconfigurable on-line learning spiking neuromorphic processor comprising 256 neurons and 128K synapses", *Front. Neurosci.* 9:141](https://doi.org/10.3389/fnins.2015.00141). Sourikopoulos et al. 2017, ["A 4-fJ/spike artificial neuron in 65 nm CMOS technology", *Front. Neurosci.* 11:123](https://doi.org/10.3389/fnins.2017.00123). Billaudelle et al. 2022, ["An accurate and flexible analog emulation of AdEx neuron dynamics in silicon"](https://arxiv.org/abs/2209.09280). Qiao & Indiveri 2016, ["Scaling mixed-signal neuromorphic processors to 28 nm FD-SOI technologies", IEEE BioCAS](https://arxiv.org/abs/1908.07411) (posted 2019). Joubert et al. 2012, [IJCNN](https://zenodo.org/record/1273289). Rubino et al. 2021, [*IEEE TCAS-I*](https://doi.org/10.1109/TCSI.2020.3035575). Frenkel et al., ["Bottom-up and top-down approaches for the design of neuromorphic processing systems"](https://arxiv.org/abs/2106.01288), for TrueNorth and Loihi.
+- **Towards a processor:** Cramer et al. 2022, ["Surrogate gradients for analog neuromorphic computing", *PNAS* 119(4)](https://doi.org/10.1073/pnas.2109194119). LeCun et al. 1998, ["Gradient-based learning applied to document recognition", *Proc. IEEE* 86(11):2278–2324](https://doi.org/10.1109/5.726791). Lichtsteiner, Posch & Delbruck 2008, [*IEEE JSSC* 43(2):566–576](https://doi.org/10.1109/JSSC.2007.914337). Boahen 2000, ["Point-to-point connectivity between neuromorphic chips using address events", *IEEE TCAS-II* 47(5):416–434](https://doi.org/10.1109/82.842110).
 - **Layout:** Hook et al. 2003, ["Lateral ion implant straggle and mask proximity effect", *IEEE Trans. Electron Devices* 50(9):1946](https://doi.org/10.1109/TED.2003.815371), for the well's edge.
 - **The brain:** the papers linked in *The brain's column, with its sources* and *Where the sizes come from*, above. Allen Institute for Brain Science, [Allen Cell Types Database](https://celltypes.brain-map.org).
 - **The process and tools:** SkyWater's open PDK and its [process stack diagram](https://github.com/google/skywater-pdk/blob/main/docs/_static/metal_stack.svg); [open_pdks](https://github.com/RTimothyEdwards/open_pdks); [Magic](http://opencircuitdesign.com/magic/), [netgen](http://opencircuitdesign.com/netgen/), [KLayout](https://www.klayout.de/) and [ngspice](https://ngspice.sourceforge.io/); [Tiny Tapeout](https://tinytapeout.com/) and its precheck; [IHP's open PDK](https://github.com/IHP-GmbH/IHP-Open-PDK). Stills rendered in [Blender](https://www.blender.org/); the live model runs on [three.js](https://threejs.org/).
 - **The adder's comparison:** NVIDIA, ["NVIDIA Hopper architecture in-depth"](https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/), 2022; SkyWater's standard cells, [sky130_fd_sc_hd](https://github.com/fossi-foundation/skywater-pdk-libs-sky130_fd_sc_hd).
+
+*Added 17 December 2026: the section on what a processor would need, and its figure.*
