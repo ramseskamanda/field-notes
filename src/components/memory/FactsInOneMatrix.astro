@@ -1,0 +1,370 @@
+---
+// Facts in one matrix: a linear associative memory the reader teaches capital cities, eight at a time, then asks. Every
+// fact is added to the same 256 weights, so old answers drown in new ones, and a country it was never taught gets a
+// confident answer too. "Show it 3 more times" strengthens one fact at the others' expense. The model, the facts and
+// the fixed random patterns are in matrix-data.ts. A toy, not a language model. Computed in the page. Styles are
+// global, scoped under .factmx, prefixed fm-.
+interface Props {
+	caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<section class="factmx" data-factmx>
+	<div class="fm-head">
+		<p class="fm-label">Facts in one matrix</p>
+		<p class="fm-hint">Teach it, then ask</p>
+	</div>
+
+	<div class="fm-body">
+		<div class="fm-gridwrap">
+			<svg class="fm-grid" viewBox="0 0 256 256" role="img" aria-labelledby="fm-t fm-d" data-grid>
+				<title id="fm-t">The memory: 256 weights</title>
+				<desc id="fm-d">
+					A 16 by 16 grid of dots, one per weight. A bigger dot is a stronger weight; filled dots are positive and rings
+					are negative. Every fact taught changes all of them.
+				</desc>
+			</svg>
+			<p class="fm-small">All its memory: 256 weights. Every fact changes every one.</p>
+		</div>
+
+		<div class="fm-side">
+			<p class="fm-cname" id="fm-asklabel">Ask for the capital of</p>
+			<div class="fm-chips" role="group" aria-labelledby="fm-asklabel" data-chips></div>
+			<p class="fm-answer" aria-live="polite" data-answer>&nbsp;</p>
+			<p class="fm-small fm-match">Best matches (a fact stored alone scores 1)</p>
+			<svg class="fm-bars" viewBox="0 0 300 92" role="img" aria-label="How well the three best answers match" data-bars></svg>
+		</div>
+	</div>
+
+	<div class="fm-row">
+		<button type="button" class="fm-btn fm-primary" data-teach>Teach 8 more facts</button>
+		<button type="button" class="fm-btn" data-again>Show this fact 3 more times</button>
+		<button type="button" class="fm-btn" data-reset>Start over</button>
+	</div>
+	<p class="fm-status" role="status" aria-live="polite" data-status>&nbsp;</p>
+
+	<p class="fm-caption">{caption ?? 'A linear associative memory. A toy, not a language model.'}</p>
+</section>
+
+<script>
+	import { blank, store, ask, best, FACTS, UNKNOWN, D } from './matrix-data';
+
+	const SVGNS = 'http://www.w3.org/2000/svg';
+	const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) => {
+		const e = document.createElementNS(SVGNS, tag);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		parent?.append(e);
+		return e;
+	};
+	const SEED = 584; // a set of patterns that fails at the average rate (see the check script)
+	const STEP = 8;
+	const NONE = FACTS.length; // the index of the country never taught
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-factmx]')) {
+		const q = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s)!;
+		const answer = q('[data-answer]');
+		const status = q('[data-status]');
+		const teach = q<HTMLButtonElement>('[data-teach]');
+		const again = q<HTMLButtonElement>('[data-again]');
+		let mem = blank(SEED);
+		let taught = 0;
+		let asked = 0;
+		let shown = new Array<number>(FACTS.length).fill(0);
+
+		const grid = q<SVGSVGElement>('[data-grid]');
+		const dots = Array.from({ length: D }, (_, i) =>
+			Array.from({ length: D }, (_, j) => el('circle', { cx: 8 + j * 16, cy: 8 + i * 16, r: 1, class: 'fm-w' }, grid)),
+		);
+
+		const bars = q<SVGSVGElement>('[data-bars]');
+		const rows = [0, 1, 2].map((i) => {
+			const y = 14 + i * 31;
+			return {
+				name: el('text', { x: 0, y: y - 2, class: 'fm-t' }, bars),
+				num: el('text', { x: 300, y: y - 2, class: 'fm-t fm-tend' }, bars),
+				track: el('line', { x1: 2, x2: 298, y1: y + 8, y2: y + 8, class: 'fm-track' }, bars),
+				bar: el('line', { x1: 2, x2: 2, y1: y + 8, y2: y + 8, class: 'fm-bar' }, bars),
+			};
+		});
+
+		const chips = [...Array.from({ length: STEP }, (_, f) => f), NONE].map((f) => {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.className = 'fm-chip' + (f === NONE ? ' fm-never' : '');
+			const dot = document.createElement('span');
+			dot.className = 'fm-state';
+			dot.setAttribute('aria-hidden', 'true');
+			b.append(dot, f === NONE ? UNKNOWN : FACTS[f][0]);
+			b.addEventListener('click', () => {
+				asked = f;
+				render();
+			});
+			q('[data-chips]').append(b);
+			return { f, b };
+		});
+
+		const right = (f: number) => best(ask(mem, f)) === f;
+		const render = () => {
+			const max = Math.max(1, ...mem.w.flat().map(Math.abs));
+			mem.w.forEach((row, i) =>
+				row.forEach((v, j) => {
+					const c = dots[i][j];
+					c.setAttribute('r', (v === 0 ? 1 : 1.6 + (4.9 * Math.abs(v)) / max).toFixed(2));
+					c.setAttribute('class', v === 0 ? 'fm-w' : v > 0 ? 'fm-w fm-pos' : 'fm-w fm-neg');
+				}),
+			);
+			const scores = ask(mem, asked);
+			const order = scores.map((s, i) => [s, i] as const).sort((a, b) => b[0] - a[0]);
+			const top = order[0][1];
+			const never = asked === NONE;
+			const country = never ? UNKNOWN : FACTS[asked][0];
+			const ok = !never && top === asked;
+			answer.textContent = `${country}? ${FACTS[top][1]}.`;
+			answer.classList.toggle('fm-wrong', !ok);
+			const scale = Math.max(1.5, order[0][0]);
+			rows.forEach((r, i) => {
+				const [s, f] = order[i];
+				r.name.textContent = FACTS[f][1];
+				r.num.textContent = s.toFixed(2);
+				r.bar.setAttribute('x2', String(2 + (Math.max(0, s) / scale) * 296));
+				r.bar.setAttribute('class', !never && f === asked ? 'fm-bar fm-true' : 'fm-bar');
+			});
+			let known = 0;
+			for (let f = 0; f < taught; f++) if (right(f)) known++;
+			chips.forEach(({ f, b }) => {
+				const on = f !== NONE && right(f);
+				b.setAttribute('aria-pressed', String(f === asked));
+				b.classList.toggle('fm-ok', on);
+				b.title = f === NONE ? 'never taught' : on ? 'answered right' : 'answered wrong';
+			});
+			const note = never
+				? ` It was never taught ${UNKNOWN}, and answers anyway, with a match of ${order[0][0].toFixed(2)}.`
+				: ok
+					? ` ${country} is one of them${shown[asked] > 1 ? `, shown ${shown[asked]} times` : ''}.`
+					: ` ${country} should be ${FACTS[asked][1]}.`;
+			status.textContent = `${taught} facts taught, ${known} answered right.${note}`;
+			teach.disabled = taught >= FACTS.length;
+			again.disabled = never;
+		};
+		const teachMore = () => {
+			for (let f = taught; f < Math.min(taught + STEP, FACTS.length); f++) {
+				store(mem, f);
+				shown[f] = 1;
+			}
+			taught = Math.min(taught + STEP, FACTS.length);
+			render();
+		};
+		const start = () => {
+			mem = blank(SEED);
+			shown = new Array(FACTS.length).fill(0);
+			taught = 0;
+			asked = 0;
+			teachMore();
+		};
+		teach.addEventListener('click', teachMore);
+		again.addEventListener('click', () => {
+			if (asked === NONE) return;
+			store(mem, asked, 3);
+			shown[asked] += 3;
+			render();
+		});
+		q('[data-reset]').addEventListener('click', start);
+		start();
+	}
+</script>
+
+<style is:global>
+	.factmx {
+		margin: 2rem 0;
+		font-family: var(--sans, ui-sans-serif, system-ui, sans-serif);
+		color: var(--text, #1b1b19);
+	}
+	.factmx .fm-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding-bottom: 0.625rem;
+		border-bottom: 1px solid var(--rule, #e4e3df);
+	}
+	.factmx .fm-label,
+	.factmx .fm-cname {
+		margin: 0;
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: var(--fs-label, 0.6875rem);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3, #6b6a66);
+	}
+	.factmx .fm-hint,
+	.factmx .fm-small {
+		margin: 0;
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.45;
+		color: var(--ink-3, #6b6a66);
+	}
+	.factmx .fm-body {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+		gap: 1.75rem;
+		padding-top: 1.25rem;
+	}
+	.factmx .fm-grid {
+		display: block;
+		width: 100%;
+		height: auto;
+		margin-bottom: 0.625rem;
+	}
+	.factmx .fm-w {
+		fill: var(--hole, #d6d5d0);
+		transition: r 160ms ease-out;
+	}
+	.factmx .fm-w.fm-pos {
+		fill: var(--ink, #0b0b0b);
+	}
+	.factmx .fm-w.fm-neg {
+		fill: var(--paper, #fff);
+		stroke: var(--ink-3, #6b6a66);
+		stroke-width: 1.25;
+	}
+	.factmx .fm-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
+		padding: 0.625rem 0 1rem;
+	}
+	.factmx .fm-chip,
+	.factmx .fm-btn {
+		font: inherit;
+		font-size: var(--fs-small, 0.8125rem);
+		color: var(--text, #1b1b19);
+		background: var(--paper, #fff);
+		border: 1px solid var(--rule, #e4e3df);
+		border-radius: 999px;
+		cursor: pointer;
+		touch-action: manipulation;
+	}
+	.factmx .fm-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+		min-height: 2rem;
+		padding: 0.25rem 0.75rem;
+	}
+	.factmx .fm-state {
+		width: 7px;
+		height: 7px;
+		border: 1.5px solid var(--ink-3, #6b6a66);
+		border-radius: 50%;
+	}
+	.factmx .fm-ok .fm-state {
+		background: var(--accent, #1f4ebf);
+		border-color: var(--accent, #1f4ebf);
+	}
+	.factmx .fm-never .fm-state {
+		visibility: hidden;
+		width: 0;
+		margin-right: -0.375rem;
+		border: 0;
+	}
+	.factmx .fm-never {
+		border-style: dashed;
+	}
+	.factmx .fm-chip:hover,
+	.factmx .fm-chip:focus-visible,
+	.factmx .fm-btn:not(:disabled):hover,
+	.factmx .fm-btn:focus-visible,
+	.factmx .fm-chip[aria-pressed='true'] {
+		border-color: var(--accent, #1f4ebf);
+	}
+	.factmx .fm-chip[aria-pressed='true'] {
+		color: var(--accent, #1f4ebf);
+	}
+	.factmx .fm-answer {
+		margin: 0 0 0.25rem;
+		font-size: 1.25rem;
+		font-weight: 500;
+		color: var(--accent, #1f4ebf);
+	}
+	.factmx .fm-answer.fm-wrong {
+		color: var(--text, #1b1b19);
+	}
+	.factmx .fm-match {
+		margin-bottom: 0.5rem;
+	}
+	.factmx .fm-bars {
+		display: block;
+		width: 100%;
+		max-width: 22rem;
+		height: auto;
+	}
+	.factmx .fm-t {
+		font-size: 12px;
+		fill: var(--ink-3, #6b6a66);
+	}
+	.factmx .fm-tend {
+		text-anchor: end;
+	}
+	.factmx .fm-track,
+	.factmx .fm-bar {
+		stroke: var(--wash, #f3f3f1);
+		stroke-width: 4;
+		stroke-linecap: round;
+	}
+	.factmx .fm-bar {
+		stroke: var(--ink-3, #6b6a66);
+	}
+	.factmx .fm-bar.fm-true {
+		stroke: var(--accent, #1f4ebf);
+	}
+	.factmx .fm-row {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.5rem;
+		padding-top: 1.25rem;
+	}
+	.factmx .fm-btn {
+		padding: 0.4rem 0.9rem;
+	}
+	.factmx .fm-btn:disabled {
+		color: var(--ink-4, #8a8984);
+		cursor: default;
+	}
+	.factmx .fm-btn.fm-primary:not(:disabled) {
+		color: var(--paper, #fff);
+		background: var(--accent, #1f4ebf);
+		border-color: var(--accent, #1f4ebf);
+	}
+	.factmx .fm-status {
+		min-height: 2.8em;
+		margin: 0.875rem 0 0;
+		font-size: var(--fs-ui, 0.9375rem);
+		line-height: 1.45;
+		text-align: center;
+	}
+	.factmx .fm-caption {
+		margin: 1rem 0 0;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--rule, #e4e3df);
+		font-size: var(--fs-small, 0.8125rem);
+		line-height: 1.5;
+		color: var(--ink-3, #6b6a66);
+	}
+	@media (max-width: 560px) {
+		.factmx .fm-body {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 1.25rem;
+		}
+		.factmx .fm-gridwrap {
+			max-width: 16rem;
+			margin: 0 auto;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.factmx .fm-w {
+			transition: none;
+		}
+	}
+</style>

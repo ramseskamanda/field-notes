@@ -1,0 +1,195 @@
+---
+title: "What a model knows by heart"
+description: "A language model can name the capital of Peru without looking it up. Where is that fact, how much of the world fits in the weights, how often must a model see something to keep it, and what does it do when the fact isn't there?"
+date: 2026-12-17
+part: 4
+draft: false
+---
+
+import FactsInOneMatrix from '../site/src/components/FactsInOneMatrix.astro';
+
+# What a model knows by heart
+
+*Memory, part 4. December 2026.*
+
+**Short version:** a language model's long-term memory is its weights: billions of numbers, set during training, with no file and no address for any one fact. In the models studied, a fact is put together across several layers rather than fetched from one. How much fits can be measured, but the well-known figures count different things. A model keeps what its training kept coming back to; something seen once leaves almost nothing you can ask for. The strongest models tested had stored nearly all of a set of Wikipedia facts, and still failed to produce a good share of them when asked. When there is nothing to find, a model will often make something up: predicting text well pushes it that way, and most tests reward a guess over "I don't know".
+
+## Where we are
+
+Parts [1](https://ramseskamanda.github.io/field-notes/memory/what-a-memory-is-made-of/), [2](https://ramseskamanda.github.io/field-notes/memory/how-a-new-memory-becomes-an-old-one/) and [3](https://ramseskamanda.github.io/field-notes/memory/holding-rewriting-letting-go/) described how a brain remembers. Its long-term memory is written into synapses, and made to last slowly, with help from sleep. It is read by content, rebuilt as much as replayed, and changed by being read. Now the series turns to machines and asks the same questions of a language model: where a memory is, how much fits, how it gets in, how it comes out, and how it is lost.
+
+A model has two memories of its own. One is its **weights**, the numbers fixed when training ends. The other is its **context window**, the text it is working on right now. This part is about the weights. Part 5 takes the window, and part 6 the notes and databases people attach to a model from outside.
+
+## Facts without a file
+
+Ask a language model for the capital of Peru, with no internet and no documents, and it says Lima. That was not obvious in advance. In 2019 a team led by Fabio Petroni tested BERT, an early model trained mainly to fill in missing words, on sentences such as "Dante was born in ___". With no extra training it did about as well as a system built to extract facts from text with a helping hand, each right about a third of the time ([Petroni et al. 2019](https://arxiv.org/abs/1909.01066)). Their title ended in a question mark, *Language models as knowledge bases?*, and the answer was a qualified yes.
+
+The word *base* is where it breaks down. A knowledge base has rows. You can list them, count them, delete one. A model has a few kinds of large matrix, and its facts share the same numbers, with no row of their own. The knowledge also stops where the training text did. In December 2026, the makers of the main commercial models put that date between March and June of this year ([Anthropic's](https://platform.claude.com/docs/en/about-claude/models/overview), for example, is June).
+
+How can one matrix hold many facts? The idea is older than language models. In 1972 James Anderson and Teuvo Kohonen each described a memory made of a single grid of connections ([Anderson 1972](https://doi.org/10.1016/0025-5564(72)90075-2); [Kohonen 1972](https://doi.org/10.1109/TC.1972.5008975)). Turn the question into a pattern of numbers and the answer into another. Storing the fact means adding one small adjustment to every connection in the grid. Asking means passing the question's pattern through. It is a cousin of the Hopfield network in part 1, and it fills up too, though it fails more gently. Here is one to teach:
+
+<FactsInOneMatrix caption="A linear associative memory with 256 weights, taught capital cities eight at a time. Filled dots are positive weights, rings are negative, and size is strength. Every fact is added on top of the others. On average, over thousands of random set-ups, it never gets past about 19 right answers, however many of these 48 facts it is taught, and its match for a country it was never taught grows until it equals a true fact’s. In this one, Atlantis goes higher still. A toy, not a language model." />
+
+Three things in that toy are worth carrying through the rest of this post. No fact is ever erased; each new one adds a little noise to all the others, until some can't be heard. Repetition saves a fact, at the others' expense. And a pattern always comes out, so the grid always names a capital, even for Atlantis. At first the poor match gives it away. The fuller the grid gets, the less it can tell what it doesn't know.
+
+<details>
+<summary>The memory, in full</summary>
+
+Each country $k_f$ and each capital $v_f$ is a fixed random pattern of 16 numbers, each $+1$ or $-1$. The memory is one $16 \times 16$ matrix:
+
+$$
+W = \sum_f n_f \, v_f k_f^{\top}, \qquad \text{match}(a \mid q) = \frac{v_a^{\top} W k_q}{16^2}
+$$
+
+where $n_f$ is how many times fact $f$ has been shown. Asked about country $q$, the memory names whichever of the 48 capitals $a$ has the highest match, taught yet or not. A fact stored alone has a match of exactly 1. With others stored, each adds a little noise to every match, the right one included, because two random patterns are rarely quite unrelated. When a wrong capital's match comes out higher, it wins.
+
+Averaged over 4,000 random sets of patterns, it answers 7.8 of 8 facts, 13.7 of 16, 16.9 of 24, 18.3 of 32, 18.8 of 40 and 19.0 of 48. With a longer list the number falls: 17.4 of 64, 12.3 of 128. The best match for a country it was never taught rises from 0.44 to 1.01. With 48 facts taught, showing one forgotten fact three more times brought it back in all of 1,000 runs, and cost about four others.
+
+</details>
+
+## Where a fact sits
+
+A modern model is a stack of layers, each with two parts. **Attention** moves information between words. A **feed-forward** block then works on each word by itself. The feed-forward blocks hold about two-thirds of the weights, and in 2021 Mor Geva and colleagues showed, in one model, that they can be read as a memory too, though not quite like the grid above: each unit responds to a pattern in the text and, in the upper layers, pushes towards particular next words ([Geva et al. 2021](https://arxiv.org/abs/2012.14913)).
+
+What passes between the layers has a shape of its own. Each word is carried as a long list of numbers: a point in a space with hundreds or thousands of dimensions, usually called a **latent space**. Words used in similar ways land near each other, and some relations turn into directions. In 2013 Tomas Mikolov and colleagues flattened a 1,000-dimensional space of words onto a page, and the arrows from countries to their capitals all pointed roughly the same way, though the model had seen only ordinary text, with no labels saying which words were capitals ([Mikolov et al. 2013](https://arxiv.org/abs/1310.4546)). In a full language model this is only part of the story. Researchers tested 47 kinds of relation in one, GPT-J. For about half of them, a single linear step, fitted once for the whole relation, gave the model's own answer most of the time; a plain arrow did worse ([Hernandez et al. 2023](https://arxiv.org/abs/2308.09124)). The space is probably crowded, too. Toy networks can pack in more features than they have dimensions, by letting rare ones overlap and paying for it in interference ([Elhage et al. 2022](https://arxiv.org/abs/2209.10652)), which is much the bargain the grid above makes. But a point in this space is what a model has in hand, not where it keeps things. The long-term memory is the weights, which set where each word starts and then move it.
+
+So can you point to the fact? In 2022 Kevin Meng and colleagues tried on GPT-2 XL, a model with 48 layers. They blurred the subject of a sentence until the model could no longer finish it, then restored its inner state one place at a time to see what brought the answer back. The effect peaked in the middle layers, at the last word of the subject ([Meng et al. 2022](https://arxiv.org/abs/2202.05262)). They could also edit the weights there, and so change the fact.
+
+It is a beautiful experiment, and it is often told as if it had found the drawer. Later work is less tidy:
+
+- **The peak depends on the method.** Swap the subject for another real one, instead of blurring it, and the peak nearly disappears ([Zhang & Nanda 2024](https://arxiv.org/abs/2309.16042)).
+- **An edit that works doesn't show where the fact was.** How well an edit takes has almost nothing to do with where the tracing pointed ([Hase et al. 2023](https://arxiv.org/abs/2301.04213)).
+- **There is more than one way there.** In two 8-billion-weight models, most facts could be reached by more than one set of layers, each enough by itself when the others were blocked. Whether a model uses the spare routes in normal running isn't known ([Hochman, Shapira & Goldberg 2026](https://doi.org/10.18653/v1/2026.acl-long.2168)).
+- **Recall is a process.** In GPT-2 XL and GPT-J, early layers first gather facts about the subject; the question arrives; then attention pulls out the one that was asked for ([Geva et al. 2023](https://arxiv.org/abs/2304.14767)). Other families of model may divide the work differently ([Choe et al. 2025](https://arxiv.org/abs/2509.08778)).
+- **The details resist.** A team at Google DeepMind took one model and one kind of fact, which sport an athlete plays. They could narrow the lookup to a few early layers, but not to particular neurons, and wrote that they had "[fallen short](https://www.alignmentforum.org/posts/iGuwZTHWb6DFY3sKB/fact-finding-attempting-to-reverse-engineer-factual-recall)" of their main goal.
+
+There is a finding that pulls the other way. In one model, Qwen2.5-7B, a 2026 study found single neurons that seemed to stand for single people, places or things. Push down the "Obama" neuron and the model lost its facts about Obama, and kept its facts about Trump. It worked for 131 of 200 well-known names, including 26 of the 48 people on the list, and far less well in four other models, and the authors read such neurons as the way in to a spread-out memory, not as the place where the facts are ([Yona et al. 2026](https://arxiv.org/abs/2604.01404)).
+
+If this sounds familiar, it should. Part 1 told the same story about the brain. A memory there isn't in one place either; it is in a sparse set of cells across several regions, some of which, in mice, can be used to switch part of it back on. That is a likeness in organisation, as I read it, not in mechanism. I found no study that compares the two directly.
+
+## How much fits
+
+Two numbers are quoted for how much a model can hold, and they are often set against each other.
+
+**About 2 bits per weight, of facts.** Zeyuan Allen-Zhu and Yuanzhi Li trained models from scratch on invented biographies and counted how much information about people each one held. The best reached about 2 bits for every weight, after each fact had been seen about 1,000 times in different words. After 100 times, it was about 1 bit ([Allen-Zhu & Li 2024](https://arxiv.org/abs/2404.05405)). Two later studies, also with small models and invented facts, found about 2 and about 1.7, counting every weight ([Basareh et al. 2026](https://arxiv.org/abs/2610.34553); [Paudel & Venkanna Sheshappanavar 2026](https://arxiv.org/abs/2609.32902)).
+
+**About 3.6 bits per weight, of noise.** John Morris and colleagues trained small models on random strings, which have no pattern to learn, and measured how much of them stuck ([Morris et al. 2025](https://arxiv.org/abs/2505.24832)).
+
+Morris's team sets the two side by side. As I read them, they don't measure the same thing. The first counts facts you can get back out by asking. The second counts raw capacity, for data with nothing in it to understand. Part 1's numbers for the brain are different again:
+
+| | What was counted | Amount |
+| --- | --- | --- |
+| **A model's weight, facts** | who was born where, and so on, after 1,000 sightings each | about 2 bits ([Allen-Zhu & Li 2024](https://arxiv.org/abs/2404.05405)) |
+| **A model's weight, noise** | random strings | about 3.6 bits ([Morris et al. 2025](https://arxiv.org/abs/2505.24832)) |
+| **A synapse** | how many sizes could be told apart, in one study of rats | about 4.7 bits ([Bartol et al. 2015](https://doi.org/10.7554/eLife.10778)) |
+| **A person** | what a person has kept by mid-life, estimated from laboratory rates | about a billion bits in all ([Landauer 1986](https://doi.org/10.1207/s15516709cog1004_4)) |
+
+It is tempting to divide one by another. A model with 8 billion weights at 2 bits each could hold 16 billion bits of facts, some sixteen times Landauer's person. I wouldn't lean on it. The 2 bits come from ideal conditions. When seven-eighths of the training text was junk and each fact appeared 100 times, the capacity for the useful facts fell about twentyfold, from 1 bit a weight to a twentieth of one. Even with 1,000 sightings, it stayed a little below what 100 gave without the junk. And Landauer's bits come from tests of reading and of pictures, not from birthdays.
+
+One practical aside. My series [Every Bit Counts](https://ramseskamanda.github.io/field-notes/every-bit-counts/) is about storing weights in fewer bits. By Allen-Zhu and Li's measurements, squeezing each weight to 8 bits costs almost no knowledge, and squeezing to 4 bits costs more than half of what such a model can hold. That is for models filled to the brim, which deployed models may not be.
+
+## How often, and when
+
+People can keep something they met once. A model mostly can't, at least in its weights.
+
+The best test I found is a set of models called Hubble. Into a large training text its makers slipped extra passages, among them quiz questions with their answers, each assigned at random to appear 0, 1, 4, 16, 64 or 256 times. Then they asked the same questions ([Wei et al. 2025](https://arxiv.org/abs/2510.19811)):
+
+![How often, and when, a model must see something](../journal/2026-12-17-part4-figures/copies.svg "Left: the share of inserted questions an 8-billion-weight model answers, by how many copies were in its training text. In the smaller text, 16% with none, 21% with one, 41% with 4, 97% with 16. In a text five times as large, 21%, 25%, 27% and 53%. Right: a 1-billion-weight model shown the same questions 256 times, tested at the end of training. Shown in the first quarter: 1%. Second: 4%. Third: 13%. Last: 100%. Spread over the whole of training: 100%. Values recovered from the paper’s plots.")
+
+Three things stand out.
+
+**Once is nearly nothing.** One sighting added about 4 points in the 8-billion-weight model, and nothing clear in a smaller one. It was not quite nothing: on other questions, where the model only had to pick the right answer from a few, one sighting added about 10 to 16 points in the smaller text. People, too, recognise more than they can recall. The likeness is in the result; I know of no evidence that the cause is shared.
+
+**More text needs more repetition.** In a text five times as large, the same 16 copies did far less. What seems to count is how often something comes up relative to everything else. Copies needn't be exact: for remembering exact words, passages that share most of them count for up to 0.8 of a repeat, though a paraphrase counts for much less ([Shilov, Meeus & de Montjoye 2026](https://doi.org/10.1038/s41467-026-68603-0)).
+
+**What isn't repeated is lost.** This is the right-hand side. Questions shown 256 times in the first quarter of training could no longer be answered by the end. The same ones, spread through training, all could. These are single runs of a small model, so the exact numbers may not travel. But another team, inserting invented facts into a 7-billion-weight model, watched the same thing happen at close range: each sighting gave a small push, which then faded in a straight line against the logarithm of time ([Chang et al. 2024](https://arxiv.org/abs/2406.11813)).
+
+That looks like part 1's forgetting curve, and it is worth being careful. For a model, "time" means other training. Left alone, weights don't fade at all. So if this is like anything in people it is like interference, where new learning disturbs old, and not like decay. It is also the problem my series [Continuous Learning](https://ramseskamanda.github.io/field-notes/continuous-learning/) keeps running into: a model that goes on learning tends to forget. Not always on balance, though. Six models were given more training on fresh web pages, many of them new versions of old ones. Five came out better at questions about older facts, though all of them also lost answers they used to get right ([Öncel et al. 2026](https://arxiv.org/abs/2609.23916)).
+
+One more comparison is unsettled. Part 3's last experiment was about spacing, which helps people a good deal. In a test on a small model, a few repeats spread through training changed how much survived by only about a tenth of a percentage point, whatever the gap between them ([Tirumala et al. 2022](https://arxiv.org/abs/2205.10770)). But a 2026 preprint borrowed the schedule used by flashcard programs to decide which old texts a model should see again, and when, and it scored 6 to 37 points higher on older material than training with no review, and about 5 to 24 points higher than the same amount of review picked at random ([Atreya et al. 2026](https://arxiv.org/abs/2608.17530)). That schedule adapts to what the model is forgetting, so it isn't a test of spacing alone.
+
+All this leaves a mark on the finished product. When one to ten documents in its training text named both the subject and the answer, the 176-billion-weight BLOOM got about a quarter of questions right. With hundreds of thousands, it got 62%. In a separate test the authors trained a smaller model twice, the second time without the relevant documents. Its scores fell, mostly on the well-covered questions, so the link is at least partly cause ([Kandpal et al. 2023](https://arxiv.org/abs/2211.08411)).
+
+## Word for word
+
+Sometimes a model keeps not only the fact but the sentence. In 2021 researchers got GPT-2 to repeat 604 passages of its training text, including names, phone numbers and email addresses ([Carlini et al. 2021](https://arxiv.org/abs/2012.07805)). In 2023 a commercial model, told to repeat one word for ever, sometimes broke off after a few hundred repeats and, now and then, began to recite. With about $200 of such requests, researchers collected over 10,000 passages ([Nasr et al. 2023](https://arxiv.org/abs/2311.17035)).
+
+How much is in there is very uneven. A study of 200 books and 14 open models found that Llama 3.1 70B holds nearly all of the first *Harry Potter*: 96%, if a passage counts when the model has at least a 1-in-1,000 chance of reproducing it exactly, and 43% if the chance must be one in two. By the first measure, the median book is about 1% ([Cooper et al. 2025](https://arxiv.org/abs/2505.12546)). Commercial models are not exempt. In tests run in August and September 2025, researchers recovered most of the same book, nearly word for word, from three of the four they tried, two of them without a jailbreak. Most of their attempts on other in-copyright books got a tenth or less, though one model also gave up nearly all of *1984* ([Ahmed et al. 2026](https://arxiv.org/abs/2601.02671), a preprint whose authors warn against using it to rank the models).
+
+Courts have begun to ask whether a model *contains* such texts. In November 2025 a Munich court held that it does: nine song lyrics were “reproducibly contained” (my translation) in two of OpenAI's models, and it made no difference that they were there only as weights, scattered through the whole ([GEMA v OpenAI](https://www.gesetze-bayern.de/Content/Document/Y-300-Z-GRURRS-B-2025-N-30204), under appeal). In December 2026 the English Court of Appeal ruled for the maker of an image model, mainly because the law Getty relied on covers physical objects, not downloaded files. There both sides accepted that the model held no copy of the pictures, and nobody suggested it had memorised them ([Getty Images v Stability AI](https://caselaw.nationalarchives.gov.uk/ewca/civ/2026/1599)). So the two courts weren't answering the same question. The engineer's answer, as I read the studies above, is that it depends on the model and on the text.
+
+Why some texts and not others? The likely reason is the previous section. Famous books are copied and quoted everywhere, and repetition is probably what does it, though nobody counted the copies here. The study also shows something the next section needs. For *Beloved*, the share that could be drawn out of the same Llama model went from about 12.5% to nearly 80% when it was given a longer passage to start from. The words were there. What was missing was the cue.
+
+## Stored, but not found
+
+Part 3 also raised the idea that some of what people forget is out of reach rather than gone. The same turns out to be true of models, and it can be shown more cleanly, because with a model you can control everything it ever read.
+
+Allen-Zhu and Li gave small models 100,000 invented biographies to learn by heart. Every model could complete the texts. Then they taught each one to answer questions about half the people, and asked it about the other half:
+
+![Facts learned in one wording](../journal/2026-12-17-part4-figures/wording.svg "Share of questions a small model answered about people whose biographies it had memorised, by how each biography had appeared in training. Always guessing the commonest answer: 2.7%. One wording: 9.7%. Five wordings with the facts in the same order: 41%. One wording with the facts in five different orders: 70%. Five wordings, each in a new order: 97%.")
+
+A model that met each life in one fixed wording could recite it and answer almost nothing about it. Met in five wordings, each in a new order, the same facts became answers ([Allen-Zhu & Li 2023](https://arxiv.org/abs/2309.14316)). Memorising a text and knowing what it says were two different things.
+
+A related failure has a name, the **reversal curse**. Taught invented facts in one direction, "the composer of *this* is *that person*", GPT-3 answered 97% of questions in the same direction and 0.1% in the other ([Berglund et al. 2023](https://arxiv.org/abs/2309.12288)). Put the sentence in front of the model and it turns the fact around with ease, so logic isn't the trouble. The next study found that current models can often pick the reversed answer from a list when they can't produce it, which its authors read as a failure of recall.
+
+Those are laboratory models, or made-up facts. What about the models people use? A 2026 study asked 13 of them about 2,150 facts from Wikipedia. It counted a fact as *stored* if the model, shown the passage up to the point where the fact comes, could finish the sentence or answer a question, and as *recalled* only if it could then answer four questions about it without the passage, two of them asked backwards ([Calderon et al. 2026](https://arxiv.org/abs/2602.14080); the authors are at Google Research, and 8 of the 13 models are Google's):
+
+![Empty shelves or lost keys](../journal/2026-12-17-part4-figures/shelves.svg "For 2,150 Wikipedia facts, the share each model recalls directly, recalls only when it thinks first, has stored but can't recall, and hasn't stored. Gemma 3 with 1 billion weights: 1, under 1, 13 and 85%. With 27 billion: 36, 9, 32 and 23%. GPT-5: 62, 22, 12 and 4%. Gemini 3 Pro: 72, 15, 11 and 2%.")
+
+The small models have empty shelves. The strongest mostly have lost keys: most of what they got wrong was about facts they had stored. GPT-5 had stored about 95% of these facts, and could produce 62% on request. Allowed to write out some reasoning first, it found another 22%. The authors compare that to having a word on the tip of your tongue, and are careful to say that they don't claim the process is the same. A study done at the same time, by some of the same authors, suggests why it helps. Having more steps helps in itself; and the model writes down related facts, which act as a cue. A made-up one makes a wrong answer more likely ([Gekhman et al. 2026](https://arxiv.org/abs/2603.09906)).
+
+A cue can come from outside, too. When six open models had failed to name a word from its definition 21 times running, giving them its first letter raised their success in English from 11%, for just trying again, to 62%. A wrong letter lowered it ([Xia et al. 2026](https://arxiv.org/abs/2611.35380)). Anyone who has groped for a name will recognise the trick. It worked for words, though, and not for facts: on 300 capitals, chemical elements and multiplications, the same cue rescued 2%. And the authors say their tests can't tell remembering from a narrowed search.
+
+A caution about "stored". Having the passage that leads up to a fact allows some good guessing. The authors screened out the easy guesses, but the shelves may still be a little emptier than they look.
+
+## When there is nothing to find
+
+The toy grid named a capital for Atlantis. Language models do this too, and the usual word for it is *hallucination*.
+
+Part of the reason is arithmetic. Adam Kalai, Santosh Vempala and colleagues proved, in a simplified setting, that a model which has only been trained to predict text, and does so in a well-calibrated way, must get some facts wrong. For facts with no pattern to them, like birthdays, the share it gets wrong is at least roughly the share that appeared exactly once in its training ([Kalai & Vempala 2024](https://doi.org/10.1145/3618260.3649777); [Kalai et al. 2026](https://doi.org/10.1038/s41586-026-10549-w)). Why once? Because the share of mentions that are one-offs is a good estimate of how often the next one will be something the model has never seen at all. Nothing was misremembered. For those facts there was nothing to remember.
+
+That bound is about a model before it is tuned to be an assistant, and it has a way out: say "I don't know". The second half of their argument is about why models so rarely do. Of ten influential tests they checked, nine gave no credit for it: a point for a right answer, and nothing for a wrong one or for none. Under that rule a guess never hurts:
+
+![Guessing pays](../journal/2026-12-17-part4-figures/guessing.svg "Two small OpenAI models on 4,326 short factual questions. o4-mini, given only the question: 21% right, 77% wrong, 3% no answer. GPT-5-mini, given only the question: 16% right, 21% wrong, 63% no answer. GPT-5-mini, told that only right answers score: 22% right, 77% wrong, 1.5% no answer.")
+
+The careful model was right less often than the guesser, and wrong far less often. Told that only right answers score, it became the guesser. (Three of the four authors have worked at OpenAI, whose models these are.)
+
+Is there anything inside a model that knows the shelf is empty? Something close. In a small model, Gemma 2, researchers found a signal that switches on for names the model doesn't know. Turned up, it made the model decline about 82% to 100% of questions about such names, against 7% to 67% before. In one example it declined even on LeBron James. The effect was weaker in two larger models ([Ferrando et al. 2024](https://arxiv.org/abs/2411.14257)). Anthropic described a similar circuit in one of its own models, Claude 3.5 Haiku: declining is the default, and recognising a name switches it off ([Lindsey et al. 2025](https://transformer-circuits.pub/2025/attribution-graphs/biology.html)). That suggests how some errors happen. The name is familiar, so the brake comes off, and the facts don't come. People know the feeling: the face rings a bell, and nothing follows. The comparison is mine.
+
+Tuning a model to be a good assistant can make this worse. Across six open models in a 2026 test, the chat versions were more accurate than the originals, but their confidence was a poorer guide to whether they were right ([Sanz-Guerrero, Mager & von der Wense 2026](https://doi.org/10.18653/v1/2026.findings-acl.1570)).
+
+### Is it like a false memory?
+
+Some researchers prefer *confabulation*, the clinical word for filling gaps in memory with inventions, sincerely and without noticing ([Smith, Greaves & Panch 2023](https://doi.org/10.1371/journal.pdig.0000388)). It fits better than *hallucination*: a model isn't seeing things. Others object that any word for a symptom makes the errors sound special, when the model is doing exactly what it does when it is right ([Hicks, Humphries & Slater 2024](https://doi.org/10.1007/s10676-024-09775-5)).
+
+Part 3's false memories make a useful test. In outcome they look alike: fluent, plausible, shaped by what usually goes together, and held with too much confidence. But part 3's were nearly all about *events*. Someone saw a film, or lived through a day, and the record was bent. A model's weights hold no memory of the reading itself, and no reliable note of where a fact came from ([de Boer et al. 2026](https://doi.org/10.1038/s44277-026-00064-1)). There may be a faint date stamp: in one small model, researchers could tell early-learned names from late-learned ones about 90% of the time from its inner state ([Krasheninnikov, Turner & Krueger 2025](https://arxiv.org/abs/2509.14223)). So the fairer match, as I read it, is not a false memory. It is a confident wrong answer in a pub quiz.
+
+## Why keep the rare things at all?
+
+Part 3 made a case for forgetting: it stops a brain from clinging to single events that won't repeat. Machine learning has a case for the opposite. Vitaly Feldman proved, for any learner in a simplified model of the world, that when many cases are rare, the best way to sort them is to memorise the label of even an example seen once, oddities included, because you can't tell in advance which rare thing is real and will come back ([Feldman 2020](https://doi.org/10.1145/3357713.3384290)).
+
+The two arguments don't collide as hard as they seem to. Feldman's result is about sorting examples, not about facts, and his world stands still: what was true in training stays true. The brain's doesn't. Put together, they say something sensible, which neither paper says: forget what may mislead you, and keep what is rare and still true. The trouble is telling them apart.
+
+## Memory's spec sheet: the weights
+
+A new column, beside the brain's long-term memory from part 3.
+
+| | A brain's long-term memory | A model's weights |
+| --- | --- | --- |
+| **Holds** | about a billion bits learned by mid-life, by one estimate ([Landauer 1986](https://doi.org/10.1207/s15516709cog1004_4)) | up to about 2 bits of facts per weight, under ideal training ([Allen-Zhu & Li 2024](https://arxiv.org/abs/2404.05405)) |
+| **Lasts** | minutes to 50 years ([Bahrick 1984](https://doi.org/10.1037/0096-3445.113.1.1)) | unchanged until it is trained again |
+| **Stored in** | sparse sets of cells across several regions ([Josselyn & Tonegawa 2020](https://doi.org/10.1126/science.aaw4325)) | several layers at once, by more than one route; feed-forward blocks carry much of it in the models first studied ([Geva et al. 2023](https://arxiv.org/abs/2304.14767); [Hochman, Shapira & Goldberg 2026](https://doi.org/10.18653/v1/2026.acl-long.2168)) |
+| **Written by** | changing synapses, then consolidating, partly in sleep (part 2) | small changes spread through the weights, adding up over many repetitions ([Chang et al. 2024](https://arxiv.org/abs/2406.11813)) |
+| **From one exposure** | one can be enough: the hippocampus learns in one go, on the theory in part 2 ([McClelland, McNaughton & O'Reilly 1995](https://doi.org/10.1037/0033-295X.102.3.419)) | very little that can be recalled ([Wei et al. 2025](https://arxiv.org/abs/2510.19811)) |
+| **Read by** | content: a fragment brings back the rest ([Marr 1971](https://doi.org/10.1098/rstb.1971.0078)) | content: the question's own words bring up the answer, if training put the fact in more than one form ([Allen-Zhu & Li 2023](https://arxiv.org/abs/2309.14316)) |
+| **What comes back** | a trace and a reconstruction together ([Ranganath & Ritchey 2026](https://doi.org/10.1146/annurev-psych-042126-090849)) | likely next words: sometimes the exact text, usually a paraphrase, sometimes an invention |
+| **What reading does** | strengthens it, and costs its neighbours a little ([Roediger & Karpicke 2006](https://doi.org/10.1111/j.1467-9280.2006.01693.x); [Murayama et al. 2014](https://doi.org/10.1037/a0037505)); in rats and mice it can reopen it ([Nader, Schafe & LeDoux 2000](https://doi.org/10.1038/35021052)) | nothing |
+| **Lost by** | interference, loss of access and, in animals, forgetting as a process of its own (part 3) | further training, which works like interference ([Wei et al. 2025](https://arxiv.org/abs/2510.19811)); some facts are stored but not reached by a plain question ([Calderon et al. 2026](https://arxiv.org/abs/2602.14080)) |
+
+RAM or SSD? Neither fits well yet. Like an SSD, the weights keep their contents with the power off, and reading leaves them alone. Like a brain, they have no address for any one memory, every memory shares its hardware with the others, and what comes back may be a good guess.
+
+The line is starting to blur. In 2026 DeepSeek described a model with a second store beside the network: a large table, looked up by address from the last two or three word-pieces, which can sit in the host computer's ordinary memory ([Cheng et al. 2026](https://doi.org/10.18653/v1/2026.acl-long.226)). Each entry is filed under a short run of text, not under a fact. But when the authors switched the table off, the model's scores on factual questions fell to between 29% and 44% of what they had been. That shows how far it had come to lean on the table, not how much the table added: a model of the same size without one did nearly as well. Still, it is the first thing in this part that a computer engineer would call a memory.
+
+## Next
+
+The weights are what a model knew before you arrived. Part 5 is about what it holds while you talk: the context window, what it costs to keep a conversation in mind, why the middle of a long text gets lost, and whether a window of a million tokens is anything like a working memory of four things.
