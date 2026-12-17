@@ -19,7 +19,7 @@ Only one dev server runs at a time (Astro allows one per project, and both use `
 ## Pages
 
 - `/` the landing page: a sun of dots rising over a horizon (`src/components/RisingSun.astro`) and Feynman's line. The sun follows the pointer up and down (a finger drags it) and settles back when let go.
-- `/projects/` a card per project: its title over its live figure, which works right there.
+- `/projects/` the Research page, a card per project: its title over its live figure, which works right there. The project that changed last comes first (see below).
 - `/philosophy/` a short credo, centred.
 - `/<project>/` the project's page: title, live figure, about, posts.
 - `/<project>/<post>/` a post. `00-does-a-system-one-model-know-connect-four.md` in System Zero becomes `/system-zero/does-a-system-one-model-know-connect-four/`.
@@ -30,7 +30,9 @@ Only one dev server runs at a time (Astro allows one per project, and both use `
   - A component with no caption or text to give stops the build.
 - `/llms.txt` ([llmstxt.org](https://llmstxt.org)): what the site is, and every post's Markdown version. It sits under the base path, since GitHub Pages serves the site under `/field-notes/`.
 
-The projects, their order, titles, taglines, about text and marks are in `src/projects.ts`.
+The projects, their titles, taglines, about text and marks are in `src/projects.ts`.
+
+**Order on the Research page:** whenever `bun run sync` adds, changes or removes a file of a project, it writes the time to `projects/<project>/changed.json` (committed with the rest of that sync). The page lists the project with the latest time first (`src/lib/changed.ts`); projects with the same time, or none, keep their order in `src/projects.ts`, which is also the order of `/llms.txt`.
 
 ## Downloads: GitHub releases
 

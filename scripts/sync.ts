@@ -1,5 +1,6 @@
 // Copies each project's finished posts, and only the files they use, into projects/<id>/. Downloads are listed in
 // downloads.json and staged in releases/ for their GitHub release. Nothing is written if any check fails.
+// A project whose files changed gets the time in its changed.json: the Research page lists the last changed first.
 //   bun run sync                    finished posts, into projects/
 //   bun run sync --only system-zero one project
 //   bun run sync --drafts           drafts too, into .drafts/ (never committed)
@@ -7,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { CHANGED } from '../src/lib/content.ts';
 import { MANIFEST, releaseTag, type Manifest } from '../src/lib/downloads.ts';
 import { PROJECTS } from '../src/projects.ts';
 import { collect } from './collect.ts';
@@ -91,6 +93,7 @@ for (const p of PROJECTS.filter((p) => !only || p.id === only)) {
 	}
 	const wanted = [...new Set([...used.posts, ...used.media, ...used.files])].sort();
 	if (wanted.includes(MANIFEST)) problems.push(`${p.id}: a post uses ${MANIFEST}, the name the site keeps for its list of downloads`);
+	if (wanted.includes(CHANGED)) problems.push(`${p.id}: a post uses ${CHANGED}, the name the site keeps for the time a project last changed`);
 
 	// The repository's own pre-publication scan, if it has one.
 	const scan = path.join(repo, 'private/publish/scan_files.py');
@@ -133,11 +136,14 @@ for (const { id, repo, out, wanted, posts, manifest } of plans) {
 			lines.push(`${before === null ? '+' : '~'} ${MANIFEST}`);
 		}
 	}
+	if (wanted.length) want.add(CHANGED); // the project's own stamp is kept, and is not itself a change
 	for (const rel of filesUnder(out)) {
 		if (want.has(rel)) continue;
 		unlinkSync(path.join(out, rel));
 		lines.push(`- ${rel}`);
 	}
+	// Anything added, changed or removed moves the project to the top of the Research page.
+	if (lines.length && wanted.length) writeFileSync(path.join(out, CHANGED), `${JSON.stringify({ changed: new Date().toISOString() }, null, '\t')}\n`);
 	removeEmptyDirs(out);
 	console.log(`${id}: ${posts.length} post${posts.length === 1 ? '' : 's'}, ${wanted.length} files${lines.length ? '' : ', no changes'}`);
 	for (const l of lines) console.log(`  ${l}`);

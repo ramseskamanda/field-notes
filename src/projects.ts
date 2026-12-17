@@ -1,4 +1,5 @@
-// The projects, in the order the Projects page shows them.
+// The projects. The Research page lists the one that changed last first (src/lib/changed.ts); this order breaks ties,
+// and is the order of /llms.txt.
 
 export interface Project {
 	/** URL segment and folder under projects/. */

@@ -1,24 +1,25 @@
 ---
 import ProjectFigure from '../../components/ProjectFigure.astro';
 import Base from '../../layouts/Base.astro';
+import { byLastChange } from '../../lib/changed';
 import { getPosts, projectOf } from '../../lib/posts';
 import { url } from '../../lib/url';
-import { PROJECTS } from '../../projects';
 
 const posts = await getPosts();
+const projects = byLastChange(); // the series that changed last comes first
 const two = (n: number) => String(n).padStart(2, '0');
 const count = (id: string) => posts.filter((p) => projectOf(p) === id).length;
 ---
 
-<Base title="Projects" description="Everything I’m working on, one project at a time." section="projects">
+<Base title="Research" description="Everything I’m working on, one series at a time." section="projects">
 	<div class="page projects">
 		<header class="projects-head">
-			<h1 class="label">Projects</h1>
-			<span class="label count" aria-hidden="true">{two(PROJECTS.length)}</span>
+			<h1 class="label">Research</h1>
+			<span class="label count" aria-hidden="true">{two(projects.length)}</span>
 		</header>
 		<ol class="cards">
 			{
-				PROJECTS.map((p, i) => {
+				projects.map((p, i) => {
 					const n = count(p.id);
 					return (
 						<li class="card">
